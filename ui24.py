@@ -1,6 +1,7 @@
 import projects26
 import brief27
 import desktop27
+import jobs28
 from textual.widgets import Button, Static, Select, Input, TextArea, Checkbox, RichLog, Collapsible, TabbedContent, ProgressBar
 from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
@@ -32,32 +33,15 @@ def task_view():
             yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief27.TEMPLATES)],id='template',prompt='Шаблон задания')
             yield TextArea('',id='jobtext',soft_wrap=True)
             yield Checkbox('Продолжить с прошлого запуска',id='continuejob')
-            yield text(id='jobs')
             yield from brief27.view()
-            with Collapsible(title='Режим, тесты и очередь',id='advanced'):
+            with Collapsible(title='Режим и тесты',id='advanced'):
                 yield text('Как работать с копией')
                 yield Select(MODES,allow_blank=False,id='access')
                 yield text('Проверка после правок',id='testcaption')
                 yield Select([('Без тестов','no'),('Docker · unittest','docker'),('На компьютере · unittest','unit'),('На компьютере · pytest','pytest')],allow_blank=False,id='checks')
                 yield Checkbox('Разрешаю выполнять тесты из копии на этом компьютере',id='localok')
-                yield text('Очередь выполняется в одной копии. Порядок — сверху вниз. При закрытии список сбрасывается.',classes='dim')
-                yield buttons(('taskfile','Прочитать TASK.md'),('addjob','Добавить в очередь'),('removejob','Вернуть последнее'))
-        with Vertical(id='running'):
-            yield text('Выполнение задания',classes='heading')
-            yield text(id='phase')
-            yield text(id='currentjob')
-            yield Button('Прервать выполнение · F8',id='killjob',variant='error')
-        with Vertical(id='finished'):
-            yield text(id='summary',classes='heading')
-            yield text(id='resulthelp')
-            yield buttons(('jobdir','Открыть копию'),('diffjob','Посмотреть правки'),('joblog','Ответ агента'),('applyjob','Перенести в проект…'))
-            with Vertical(id='applyconfirm'):
-                yield text(id='applywarning')
-                with Horizontal():
-                    yield Button('Отмена',id='cancelapply')
-                    yield Button('Перенести правки',id='confirmapply',variant='error')
-            yield Button('К заданию',id='backjob')
-        yield RichLog(id='jobstatus',wrap=True,max_lines=200)
+                yield buttons(('taskfile','Прочитать TASK.md'))
+        yield from jobs28.view()
         with Collapsible(title='Предыдущие запуски',id='past'):
             yield from projects26.history()
     with Vertical(id='goarea'):
@@ -69,7 +53,7 @@ def task_view():
             yield Button('Настроить модель',id='fixmodel')
             yield Button('Сменить проверку',id='fixcheck')
 
-class Layout(Extras):
+class Layout(jobs28.Jobs,Extras):
     def init24(self):
         self.init23()
         self.operation=None
@@ -89,23 +73,11 @@ class Layout(Extras):
         self.w('abortupdate').display=False
         self.w('progress').display=False
         self.w('updateinfo').update('Сначала проверьте версию. Скачивание начнётся только по вашей команде.')
-        self.screenjob('form')
+        self.pending_apply=None
+        self.init_jobs()
         self.refresh_brief()
         self.set_interval(.6,self.hints)
         self.hints()
-    def screenjob(self,stage):
-        self.stage=stage
-        self.pending_apply=None
-        self.w('applyconfirm').display=False
-        self.w('goarea').display=stage=='form'
-        for k in ('form','running','finished'):
-            self.w(k).display=k==stage
-        self.w('jobstatus').display=stage!='form'
-        self.w('past').display=stage!='running'
-        self.w('flow').scroll_home(animate=False)
-        if stage=='finished':self.list_runs()
-        if stage=='form':
-            self.hints()
     def hints(self):
         if not self.is_running:return
         if not getattr(self,'tabready',False):return
@@ -120,26 +92,23 @@ class Layout(Extras):
         w('localok').display=local
         w('checks').display=w('testcaption').display=mode=='dev'
         ready=False
+        ahead=len(self.jobq)+(self.job is not None)
         w('runjobs').label='Выполнить L3' if demo else 'Выполнить задание'
         if mode=='assist':w('runjobs').label='Открыть OpenCode'
         elif mode=='read':w('runjobs').label='Начать анализ'
-        if self.queue:
-            w('runjobs').label='Выполнить очередь ('+str(len(self.queue))+')'
-        w('jobs').display=bool(self.queue)
-        w('removejob').disabled=not self.queue or bool(w('jobtext').text.strip())
+        if ahead and mode!='assist':w('runjobs').label=f'В очередь · впереди {ahead}'
         # Offered while the last run of this project has edits that were not applied to it.
         previous=None
         if not demo and Path(w('src').value.strip().strip(chr(34))).is_absolute():
             try:previous=work.last_run(Path(w('src').value.strip().strip(chr(34))))
             except OSError:pass
-        w('continuejob').display=previous is not None and mode!='assist'
-        if previous is None:w('continuejob').value=False
+        queued_same=any(j.source==Path(w('src').value.strip().strip(chr(34))) for j in [*self.jobq,*([self.job] if self.job else [])])
+        w('continuejob').display=(previous is not None or queued_same) and mode!='assist'
+        if not w('continuejob').display:w('continuejob').value=False
+        elif queued_same:w('continuejob').label='Продолжить с результата задания этого проекта, которое идёт или стоит в очереди перед ним'
         else:w('continuejob').label=f'Продолжить с прошлого запуска {previous.name[6:8]}.{previous.name[4:6]} {previous.name[9:11]}:{previous.name[11:13]} · его правки ещё не перенесены в проект'
-        w('sourcekind').disabled=bool(self.queue) or self.busy
+        w('sourcekind').disabled=self.busy
         w('taskfile').disabled=bool(w('jobtext').text.strip())
-        w('addjob').disabled=not w('jobtext').text.strip() or mode=='assist'
-        w('projects').disabled=w('src').disabled=w('browse').disabled=bool(self.queue)
-        w('access').disabled=bool(self.queue)
         w('localok').disabled=not local
         w('stop').display=self.s.alive()
         w('start').display=not self.s.alive()
@@ -154,7 +123,7 @@ class Layout(Extras):
         w('halt').display=self.operation=='series'
         w('toolsout').disabled=not self.s.alive()
         w('toolsout').tooltip='Сначала запустите сервер на вкладке «Модель».'
-        w('stop').disabled=self.busy
+        w('stop').disabled=self.busy or self.jobs_active()
         w('checkmodel').disabled=self.busy or not isinstance(w('model').value,str)
         w('repo').disabled=not isinstance(w('model').value,str)
         w('save').disabled=self.busy
@@ -168,7 +137,7 @@ class Layout(Extras):
             sel=None
             valid=False
         different=self.s.alive() and (self.s.active!=sel or self.running_args!=core.PROFILES.get(sel[2] if sel else None))
-        w('start').disabled=w('restart').disabled=not valid
+        w('start').disabled=w('restart').disabled=not valid or self.jobs_active()
         if not valid:
             model='Проверьте путь к llama-server.exe и каталог GGUF в settings.json. Затем нажмите F6.'
         elif different:
@@ -187,11 +156,8 @@ class Layout(Extras):
             reason='Сначала выберите папку проекта.'
         elif not demo and not Path(w('src').value.strip().strip(chr(34))).is_absolute():
             reason='Вставьте полный путь к папке или нажмите «Обзор…».'
-        elif not self.queue and not w('jobtext').text.strip():
-            reason='Опишите задачу или загрузите TASK.md в дополнительных настройках.'
-        elif self.queue and w('jobtext').text.strip():
-            reason='В редакторе есть ещё текст. Добавьте его в очередь или очистите редактор.'
-            primary='fixcheck'
+        elif not w('jobtext').text.strip():
+            reason='Опишите задачу, выберите шаблон или загрузите TASK.md в настройках режима.'
         elif local and not w('localok').value:
             reason='Подтвердите локальные тесты в настройках или выберите Docker.'
             primary='fixcheck'
@@ -200,21 +166,16 @@ class Layout(Extras):
         elif test=='docker' and not shutil.which('docker'):
             primary='fixcheck'
             reason='Docker не найден. Выберите другой способ проверки.'
+        elif mode=='assist' and self.interactive is not None:
+            reason='Окно OpenCode уже открыто. Закройте его, чтобы открыть новое.'
         else:
             ready=True
-            reason='Можно запускать. Сервер запустится автоматически.'
+            reason='Задание встанет в очередь. Пока оно идёт, можно готовить следующие.' if ahead and mode!='assist' else 'Можно запускать. Сервер запустится автоматически.'
         w('nextstep').update(reason)
         w('nextstep').display=bool(reason)
-        w('fixcheck').label='Открыть очередь' if self.queue and w('jobtext').text.strip() else 'Настроить проверку'
+        w('fixcheck').label='Настроить проверку'
         for k in ('runjobs','fixmodel','fixcheck'): w(k).display=k==primary
         w('runjobs').disabled=self.busy or not ready
-        if self.stage=='running':
-            w('currentjob').update(self.lastmsg)
-    def feedback(self,msg):
-        super().feedback(msg)
-        if 'Копир' in msg or 'Git' in msg:self.w('phase').update('Подготовка рабочей копии')
-        if 'попытка' in msg:self.w('phase').update(msg)
-        if 'проверка' in msg:self.w('phase').update('Проверка изменений')
     def pulse(self):
         if not self.is_running:return
         super().pulse()
@@ -260,53 +221,36 @@ class Layout(Extras):
             self.w('checks').value='docker' if self.lastkind=='demo' else 'no'
         self.call_after_refresh(self.hints)
     async def run_flow(self):
-        if self.queue and self.w('jobtext').text.strip():
-            raise ValueError('Сначала добавьте текст в очередь или очистите редактор.')
-        previous=self.current
-        self.jobresult=None
-        started=time.monotonic()
-        self.w('jobstatus').clear()
-        self.w('phase').update('Подготовка модели')
-        self.screenjob('running')
-        try:
-            if self.val('access')=='dev' and self.val('checks')=='docker':
-                self.feedback('Проверяю Docker Desktop…')
-                try:
-                    r=await asyncio.to_thread(subprocess.run,['docker','info','--format','{{.OSType}}'],capture_output=True,text=True,timeout=15)
-                    if r.returncode or r.stdout.strip()!='linux':raise ValueError()
-                except Exception:
-                    self.w('advanced').collapsed=False
-                    raise ValueError('Запустите Docker Desktop с Linux-контейнерами или смените проверку в настройках задачи.')
-            await self.jobs_run()
-            if self.interactive:
-                summary,hint='Открыто окно OpenCode','В отдельном окне введите «Выполни LOCALAI_JOB.md».'
-            elif self.jobresult=='nochange':
-                summary,hint='Агент не изменил файлы','Откройте «Ответ агента»: возможно, он только описал решение или ждал уточнений. Уточните задание и запустите снова.'
-            elif self.val('access')=='read':
-                summary,hint='Анализ завершён','Ответ агента ниже. Исходный проект не изменялся.'
-            else:
-                summary='Задание завершено · '+('тесты прошли' if self.val('checks')!='no' else 'без тестов')
-                hint=('Проверьте правки. Исходный проект пока не изменён: «Перенести в проект…» применит правки, и следующее задание продолжит с них.'
-                    if self.val('sourcekind')=='own' else 'Посмотрите ответ агента и проверьте правки. Учебный пример не изменяется.')
-            self.w('summary').update(summary)
-            self.w('resulthelp').update(hint)
-            if not self.interactive:
-                logs=sorted(self.current.parent.glob('*-agent.log'),key=lambda p:p.stat().st_mtime)
-                if logs:self.w('jobstatus').write(logs[-1].read_text(encoding='utf8',errors='replace')[-3500:])
-        except Exception as e:
-            self.w('summary').update('Задание остановлено' if isinstance(e,InterruptedError) else 'Не удалось завершить задание')
-            self.w('resulthelp').update(str(e))
-            raise
-        finally:
-            has=self.current is not None and previous!=self.current
-            self.w('jobdir').display=self.w('diffjob').display=has
-            self.w('joblog').display=has and bool(list(self.current.parent.glob('*-agent.log')))
-            self.w('applyjob').display=has and self.val('sourcekind')=='own' and self.val('access')!='read'
-            self.screenjob('finished')
-            # A job takes minutes: tell the user even when the window is in the background.
-            if time.monotonic()-started>20 and not self.interactive:
-                desktop27.toast(core.NAME+' · '+str(self.w('summary').content),str(self.w('resulthelp').content))
-                self.bell()
+        """Put the task from the form into the job queue. The interactive mode opens OpenCode at once."""
+        mode=self.val('access')
+        test=self.val('checks') if mode=='dev' else 'no'
+        task=self.w('jobtext').text.strip()
+        if not task:raise ValueError('Введите задание')
+        if mode=='dev' and test in ('unit','pytest') and not self.w('localok').value:
+            raise ValueError('Для локальных тестов нужно отметить разрешение или выбрать Docker')
+        src=self.srcpath()
+        demo=self.val('sourcekind')=='demo'
+        agents=self.w('brief').text if not demo else ''
+        if mode=='assist':
+            return await self.open_interactive(src,task,agents)
+        self.enqueue(jobs28.Job(source=src,task=task,mode=mode,test=test,agents=agents,
+            cont=bool(self.w('continuejob').value and self.w('continuejob').display),demo=demo))
+        # The editor is cleared for the next task; the built-in example keeps its text.
+        if not demo:self.w('jobtext').load_text('')
+        self.w('continuejob').value=False
+        self.note('Задание в очереди · его состояние в таблице «Задания»' if len(self.jobq)>1 or self.job else 'Задание запущено · состояние в таблице «Задания»')
+    async def open_interactive(self,src,task,agents):
+        if self.interactive is not None:raise ValueError('Закройте интерактивный OpenCode')
+        if self.jobs_active():raise ValueError('Идут задания из очереди: интерактивный OpenCode откроется после них')
+        model,ctx,url=await self.server_for_jobs()
+        folder=await asyncio.to_thread(work.prepare,src,model,url,ctx,'assist',task,self.feedback_thread,'no',agents)
+        jobs28.write_status(folder.parent,state='interactive',source=str(src),task=task,mode='assist')
+        self.interactive=subprocess.Popen(work.command(True),cwd=folder,env=work.environment(folder),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+        self.selected_job=folder.parent.name
+        self.refresh_jobs()
+        self.note('В новом окне введите «Выполни LOCALAI_JOB.md». Затем закройте OpenCode и нажмите «Посмотреть правки».')
+    def feedback_thread(self,msg):
+        self.call_from_thread(self.note,msg)
     async def apply_action(self,key):
         w=self.w
         token=self.pending_apply
@@ -316,8 +260,9 @@ class Layout(Extras):
             self.note('Перенос отменён. Исходный проект не изменён.')
             return
         if self.interactive is not None:raise ValueError('Сначала закройте окно OpenCode.')
-        if not self.current:raise ValueError('Нет запуска для переноса.')
+        if not self.current:raise ValueError('Выберите задание в таблице.')
         root=self.current.parent
+        if self.job and self.job.root==root:raise ValueError('Задание ещё выполняется.')
         if key=='applyjob':
             source,stats=await asyncio.to_thread(work.apply_patch,root,True)
             self.pending_apply=(root,(root/'changes.patch').read_bytes())
@@ -330,8 +275,8 @@ class Layout(Extras):
         await asyncio.to_thread(work.changes,self.current)
         if (root/'changes.patch').read_bytes()!=token[1]:raise ValueError('Правки в копии изменились. Повторите перенос.')
         source,_=await asyncio.to_thread(work.apply_patch,root)
-        w('applyjob').display=False
-        w('resulthelp').update('Правки перенесены в '+str(source)+'. Следующее задание начнётся с них.')
+        jobs28.write_status(root,hint='Правки перенесены в '+str(source)+'. Следующее задание начнётся с них.')
+        self.refresh_jobs()
         self.note('Правки перенесены в '+str(source))
     async def browse_folder(self):
         path=await asyncio.to_thread(desktop27.pick_folder,'Выберите папку проекта',self.w('src').value.strip())

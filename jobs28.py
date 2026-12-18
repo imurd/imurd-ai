@@ -1,0 +1,226 @@
+"""Jobs of any project: one queue, one runner, the status of each job in its run folder (status.json).
+One job runs at a time: jobs share one model and one KV cache, interleaved requests would evict each other."""
+import asyncio,json,shutil,subprocess,threading,time
+from dataclasses import dataclass,field
+from datetime import datetime
+from pathlib import Path
+from textual.widgets import Static,Button,DataTable,RichLog
+from textual.containers import Vertical,Horizontal
+import core,lab,work,desktop27,projects26
+
+STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
+    'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
+ACTIVE=('queued','preparing','running','testing')
+# Actions that stop or restart the model server and would break a running job.
+SERVER_KEYS={'start','restart','stop','applyprofile','bench','tune','series','experiment','quick','engine','update','setup','external'}
+
+def write_status(root,**fields):
+    path=root/'status.json'
+    data=read_status(root)
+    data.update(fields)
+    tmp=path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data,ensure_ascii=False,indent=1),encoding='utf8')
+    tmp.replace(path)
+
+def read_status(root):
+    try:return json.loads((root/'status.json').read_text(encoding='utf8'))
+    except (OSError,ValueError):return {}
+
+def describe_run(root):
+    """Status of a run folder; runs made before 2.8 have no status.json and are described from their files."""
+    s=read_status(root)
+    if not s:
+        task=root/'1-task.md'
+        s=dict(state='done' if (root/'changes.txt').exists() else 'unknown',
+            task=task.read_text(encoding='utf8',errors='replace').strip() if task.exists() else '',
+            source=(root/'source.txt').read_text(encoding='utf8').strip() if (root/'source.txt').exists() else '')
+    if (root/'applied.txt').exists():s['applied']=True
+    return s
+
+@dataclass
+class Job:
+    source:Path
+    task:str
+    mode:str
+    test:str
+    agents:str=''
+    cont:bool=False
+    demo:bool=False
+    key:str=field(default_factory=lambda:'q'+datetime.now().strftime('%H%M%S%f'))
+    root:Path|None=None
+    abort:threading.Event=field(default_factory=threading.Event)
+
+def view():
+    with Vertical(id='jobsbox'):
+        yield Static('Задания',classes='heading')
+        yield Static('Задания выполняются по одному в порядке очереди: у них одна модель. Пока они идут, можно готовить следующие и пользоваться чатом.',classes='dim')
+        yield DataTable(id='jobtable',cursor_type='row',zebra_stripes=True)
+        yield Static(id='jobinfo',markup=False)
+        with Horizontal():
+            yield Button('Открыть копию',id='jobdir')
+            yield Button('Посмотреть правки',id='diffjob')
+            yield Button('Ответ агента',id='joblog')
+            yield Button('Перенести в проект…',id='applyjob')
+            yield Button('Остановить',id='killjob',variant='error')
+        with Vertical(id='applyconfirm'):
+            yield Static(id='applywarning',markup=False)
+            with Horizontal():
+                yield Button('Отмена',id='cancelapply')
+                yield Button('Перенести правки',id='confirmapply',variant='error')
+        yield RichLog(id='jobstatus',wrap=True,max_lines=300)
+
+class Jobs:
+    def init_jobs(self):
+        self.jobq=[]
+        self.job=None
+        self.selected_job=None
+        self.job_refresh_at=0
+        self.w('jobtable').add_columns('Начато','Проект','Задание','Состояние','Попытка','Итог')
+        self.w('applyconfirm').display=False
+        self.refresh_jobs()
+    def jobs_active(self):
+        return self.job is not None or bool(self.jobq)
+    def job_rows(self):
+        rows=[]
+        for j in reversed(self.jobq):
+            rows.append((j.key,dict(state='queued',source=str(j.source),task=j.task)))
+        if self.job and self.job.root is None:
+            rows.append((self.job.key,dict(state='preparing',source=str(self.job.source),task=self.job.task)))
+        for status in sorted(work.RUNS.glob('*/source.txt'),reverse=True)[:40]:
+            rows.append((status.parent.name,describe_run(status.parent)))
+        return rows
+    def refresh_jobs(self):
+        if not self.is_running:return
+        table=self.w('jobtable')
+        keep=self.selected_job
+        table.clear()
+        self.job_index={}
+        for key,s in self.job_rows():
+            self.job_index[key]=s
+            started=key[9:11]+':'+key[11:13]+' '+key[6:8]+'.'+key[4:6] if key[:1].isdigit() else '—'
+            state=STATES.get(s.get('state'),s.get('state','—'))+(' · перенесено' if s.get('applied') else '')
+            table.add_row(started,Path(s.get('source','')).name or '—',(s.get('task') or '').splitlines()[0][:48] if s.get('task') else '—',
+                state,str(s.get('attempt') or '—'),(s.get('result') or s.get('phase') or '')[:60],key=key)
+        if keep in self.job_index:
+            table.move_cursor(row=list(self.job_index).index(keep))
+        self.show_job(keep if keep in self.job_index else None)
+    def on_data_table_row_highlighted(self,event):
+        if event.data_table.id!='jobtable' or event.row_key is None:return
+        self.show_job(event.row_key.value)
+    def show_job(self,key):
+        """Buttons and details for the highlighted job. self.current is its copy, as the actions expect."""
+        w=self.w
+        self.selected_job=key
+        s=self.job_index.get(key,{}) if key else {}
+        root=work.RUNS/key if key and key[:1].isdigit() else None
+        self.current=root/'project' if root and (root/'project').is_dir() else None
+        state=s.get('state')
+        finished=root is not None and state not in ACTIVE
+        w('jobdir').display=w('diffjob').display=self.current is not None
+        w('joblog').display=root is not None and any(root.glob('*-agent.log'))
+        w('applyjob').display=finished and s.get('mode')!='read' and not s.get('applied') and not s.get('demo') and state in ('done','nochange','failed','stopped','interactive','unknown')
+        w('killjob').display=state in ACTIVE
+        w('killjob').label='Убрать из очереди' if state=='queued' else 'Остановить'
+        if not key:
+            w('jobinfo').update('Заданий пока нет' if not self.job_index else 'Выберите задание в таблице')
+            return
+        lines=[f'{Path(s.get("source","")).name} · {STATES.get(state,state)}'+(f' · попытка {s["attempt"]}' if s.get('attempt') else '')]
+        if s.get('result'):lines.append(s['result'])
+        if s.get('error'):lines.append('Ошибка: '+s['error'])
+        if s.get('hint'):lines.append(s['hint'])
+        w('jobinfo').update('\n'.join(lines))
+        log=w('jobstatus')
+        log.clear()
+        logs=sorted(root.glob('*-agent.log'),key=lambda p:p.stat().st_mtime) if root else []
+        if logs:log.write(logs[-1].read_text(encoding='utf8',errors='replace')[-3500:])
+        elif s.get('task'):log.write(s['task'])
+    def job_report(self,job,msg):
+        """Progress from the worker thread: status file first, the table at most twice a second."""
+        if job.root:
+            state='testing' if 'проверка' in msg else 'running' if 'попытка' in msg or 'журнал' in msg else None
+            fields=dict(phase=msg[:120])
+            if state:fields['state']=state
+            if 'попытка' in msg:
+                try:fields['attempt']=int(msg.split('попытка ')[1].split('/')[0])
+                except (IndexError,ValueError):pass
+            write_status(job.root,**fields)
+        if time.monotonic()-self.job_refresh_at>.5:
+            self.job_refresh_at=time.monotonic()
+            self.call_from_thread(self.refresh_jobs)
+    def enqueue(self,job):
+        self.jobq.append(job)
+        self.refresh_jobs()
+        if self.job is None:
+            self.run_worker(self.job_loop(),group='jobs')
+    async def job_loop(self):
+        while self.jobq and self.is_running:
+            job=self.jobq.pop(0)
+            self.job=job
+            started=time.monotonic()
+            try:
+                await self.execute_job(job)
+            except Exception as e:
+                if job.root:write_status(job.root,state='stopped' if isinstance(e,InterruptedError) else 'failed',error=str(e)[:400],finished=datetime.now().isoformat(timespec='seconds'))
+                else:self.note(f'Задание не запущено · {e}')
+            finally:
+                self.job=None
+                if self.is_running:
+                    self.refresh_jobs()
+                    s=read_status(job.root) if job.root else {}
+                    if time.monotonic()-started>20:
+                        desktop27.toast(f'{core.NAME} · {job.source.name} · {STATES.get(s.get("state"),"остановлено")}',(s.get('result') or s.get('error') or job.task)[:200])
+                        self.bell()
+    async def server_for_jobs(self):
+        """Model id, context and URL of a ready server; starts the own server when needed."""
+        if not self.s.alive():
+            self.launch(self.selection())
+        if self.s.active!=self.selection() or self.running_args!=core.PROFILES[self.s.active[2]]:
+            raise ValueError('Выбор модели изменён · примените его на вкладке «Модель»')
+        await self.wait_ready()
+        ctx=await asyncio.to_thread(lab.context)
+        if ctx<1024:raise ValueError('Не удалось получить окно модели')
+        model=(await asyncio.to_thread(core.api,'/v1/models',None,8))['data'][0]['id']
+        return model,ctx,core.URL
+    async def execute_job(self,job):
+        report=lambda msg:self.job_report(job,msg)
+        if job.mode=='dev' and job.test=='docker':
+            r=await asyncio.to_thread(subprocess.run,['docker','info','--format','{{.OSType}}'],capture_output=True,text=True,timeout=15)
+            if r.returncode or r.stdout.strip()!='linux':
+                raise ValueError('Docker Desktop не запущен с Linux-контейнерами')
+        model,ctx,url=await self.server_for_jobs()
+        # Evaluated when the job starts: a queued job continues from the job that ran just before it.
+        previous=work.last_run(job.source) if job.cont else None
+        task=job.task
+        if previous:
+            done=(previous/'1-task.md').read_text(encoding='utf8',errors='replace').strip()[:1500] if (previous/'1-task.md').exists() else ''
+            task='Это продолжение работы. Изменения прошлого задания уже есть в коде.\nПрошлое задание:\n'+done+'\n\nНовое задание:\n'+task
+        folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous)
+        job.root=folder.parent
+        write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,demo=job.demo,
+            continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'))
+        if not job.demo:projects26.remember_last(job.source)
+        self.selected_job=job.root.name
+        self.refresh_jobs()
+        try:
+            result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report)
+        finally:
+            stats=await asyncio.to_thread(work.changes,folder)
+            write_status(job.root,changes=stats.strip().splitlines()[-1:] or [])
+        nochange=result.startswith(work.NOCHANGE)
+        if nochange:hint='Агент не изменил файлы. Откройте «Ответ агента»: возможно, он только описал решение. Уточните задание и запустите снова.'
+        elif job.mode=='read':hint='Анализ завершён. Исходный проект не изменялся.'
+        elif job.demo:hint='Учебный пример не изменяется. Посмотрите правки и ответ агента.'
+        else:hint='Проверьте правки. «Перенести в проект…» применит их; следующее задание с галочкой «Продолжить» начнётся с них.'
+        write_status(job.root,state='nochange' if nochange else 'done',result=result,hint=hint,finished=datetime.now().isoformat(timespec='seconds'))
+    def stop_job(self):
+        key=self.selected_job
+        queued=next((j for j in self.jobq if j.key==key),None)
+        if queued:
+            self.jobq.remove(queued)
+            self.note('Задание убрано из очереди')
+        elif self.job and (key==self.job.key or (self.job.root and key==self.job.root.name)):
+            self.job.abort.set()
+            self.note('Останавливаю задание · агент завершится в течение нескольких секунд')
+        else:
+            raise ValueError('Выберите задание из очереди или работающее')
+        self.refresh_jobs()

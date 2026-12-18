@@ -7,14 +7,13 @@ from textual.containers import Horizontal,VerticalScroll
 import work,core,updates,lab,hardware,desktop27
 
 def buttons(*rows):
-    return Horizontal(*(Button(txt,id=k,variant='success' if k in ('runjobs','addjob') else 'default') for k,txt in rows))
+    return Horizontal(*(Button(txt,id=k,variant='success' if k=='runjobs' else 'default') for k,txt in rows))
 class Extras:
     def init23(self):
         self.activity=''
         self.started=0
         self.lastmsg=''
         self.projectdb=json.loads(work.PREF.read_text(encoding='utf8')) if work.PREF.exists() else {}
-        self.queue=[]
         self.current=next(iter(sorted(work.RUNS.glob('*/project'),reverse=True)),None)
         self.interactive=None
         self.w('projects').set_options([(k,k) for k in self.projectdb])
@@ -35,8 +34,6 @@ class Extras:
         core.save(work.PREF,self.projectdb)
         self.w('projects').set_options([(k,k) for k in self.projectdb])
         self.w('projects').value=str(path)
-    def queue_line(self):
-        self.w('jobs').update(' · '.join(f'{i+1}. {s[:38]}' for i,s in enumerate(self.queue)) or 'Очередь пуста · «Запуск» выполнит текст редактора')
     def srcpath(self):
         path=Path(self.w('src').value.strip().strip('"')).expanduser()
         if not path.is_absolute() or not path.is_dir():
@@ -50,21 +47,6 @@ class Extras:
             text=(self.srcpath()/'TASK.md').read_text(encoding='utf-8-sig')
             self.w('jobtext').load_text(text)
             self.note('TASK.md загружен в редактор')
-        elif key=='addjob':
-            source=self.srcpath()
-            task=self.w('jobtext').text.strip()
-            if not task:
-                raise ValueError('Пустая задача')
-            if self.queue and source!=self.queued_source:
-                raise ValueError('Очередь принадлежит другому проекту')
-            self.queued_source=source
-            self.queue.append(task)
-            self.w('jobtext').load_text('')
-            self.queue_line()
-        elif key=='removejob':
-            if self.queue:
-                self.w('jobtext').load_text(self.queue.pop())
-            self.queue_line()
         elif key=='runs':
             work.RUNS.mkdir(exist_ok=True)
             os.startfile(str(work.RUNS))
@@ -84,64 +66,6 @@ class Extras:
                     self.note('Копия открыта в VS Code · правки во вкладке Source Control')
                 elif os.name=='nt':
                     subprocess.Popen(['notepad.exe',str(self.current.parent/'changes.patch')])
-        elif key=='runjobs':
-            await self.jobs_run()
-    async def jobs_run(self):
-        mode=self.val('access')
-        test=self.val('checks')
-        if self.interactive is not None:
-            raise ValueError('Закройте интерактивный OpenCode')
-        if mode=='dev' and test in ('unit','pytest') and not self.w('localok').value:
-            raise ValueError('Для локальных тестов нужно отметить разрешение или выбрать Docker')
-        src=self.srcpath()
-        if self.queue and self.queued_source!=src:
-            raise ValueError('Верните проект очереди')
-        tasks=self.queue.copy() or [self.w('jobtext').text.strip()]
-        if not tasks[0] or (mode=='assist' and len(tasks)>1):
-            raise ValueError('Введите задание. В интерактивном режиме доступно одно задание.')
-        if not self.s.alive():
-            self.feedback('Запуск llama.cpp…')
-            self.launch(self.selection())
-        if self.s.active!=self.selection() or self.running_args!=core.PROFILES[self.s.active[2]]:
-            raise ValueError('Выбор изменён · сначала примените настройки на вкладке «Модель»')
-        await self.wait_ready()
-        ctx=await asyncio.to_thread(lab.context)
-        if ctx<1024:
-            raise ValueError('Не удалось получить окно модели')
-        model=(await asyncio.to_thread(core.api,'/v1/models',None,8))['data'][0]['id']
-        report=lambda msg:self.call_from_thread(self.feedback,msg)
-        agents=self.w('brief').text if self.val('sourcekind')=='own' else ''
-        previous=work.last_run(src) if self.w('continuejob').value and self.w('continuejob').display else None
-        if previous:
-            done=(previous/'1-task.md').read_text(encoding='utf8',errors='replace').strip()[:1500] if (previous/'1-task.md').exists() else ''
-            tasks[0]='Это продолжение работы. Изменения прошлого задания уже есть в коде.\nПрошлое задание:\n'+done+'\n\nНовое задание:\n'+tasks[0]
-        self.current=await asyncio.to_thread(work.prepare,src,model,core.URL,ctx,mode,tasks[0],report,test,agents,previous)
-        if self.abort.is_set():
-            raise InterruptedError()
-        if self.val('sourcekind')=='own':projects26.remember_last(src)
-        self.feedback('Папка · '+str(self.current))
-        if mode=='assist':
-            self.interactive=subprocess.Popen(work.command(True),cwd=self.current,env=work.environment(self.current),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
-            self.feedback('В новом окне введите «Выполни LOCALAI_JOB.md». Затем закройте OpenCode и нажмите «Посмотреть правки».')
-            return
-        unchanged=0
-        try:
-            for i,task in enumerate(tasks,1):
-                self.feedback(f'{i}/{len(tasks)} · {task[:70]}')
-                result=await asyncio.to_thread(work.run_job,self.current,task,i,mode,test,self.abort,report)
-                unchanged+=result.startswith(work.NOCHANGE)
-                self.feedback(result)
-                if self.queue:
-                    self.queue.pop(0)
-                    self.queue_line()
-        finally:
-            diff=await asyncio.to_thread(work.changes,self.current)
-            self.w('jobstatus').write(diff or 'Без изменений')
-        self.jobresult='nochange' if unchanged else 'ok'
-        if unchanged:
-            self.note(f'Нет изменений · заданий без правок {unchanged} из {len(tasks)} · откройте «Ответ агента»')
-        else:
-            self.note(f'Завершено · {len(tasks)} · {result} · см. История')
     def update_event(self,text):
         self.note(text)
         self.w('updateinfo').update(text)

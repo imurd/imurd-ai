@@ -46,21 +46,29 @@ print('agent reply')
         await p.pause(.3)
         app.w('checks').value='unit'
         app.w('localok').value=True
-        await app.dispatch('addjob')
-        app.w('jobtext').load_text('second')
-        await app.dispatch('addjob')
-        assert len(app.queue)==2
         app.s.active=app.selection()
         app.running_args=manager.PROFILES[app.s.active[2]]
         with patch.object(app.s,'alive',return_value=True),patch('manager.ready',return_value=True),patch('lab.context',return_value=32768),patch('core.api',return_value={'data':[{'id':'qwen'}]}):
             await app.dispatch('runjobs')
-            print(app.lastmsg)
-            assert app.stage=='finished' and app.w('joblog').display
-            assert not app.queue
-            assert (app.current.parent/'changes.patch').exists()
-            assert (app.current.parent/'1-2-tests.log').is_file()
-            assert not (app.current/'.env').exists()
+            # the second job of the same project is queued behind the first and continues from its result
+            app.w('jobtext').load_text('second')
+            await p.pause(.8)
+            assert app.w('continuejob').display and app.jobs_active()
+            app.w('continuejob').value=True
+            await app.dispatch('runjobs')
+            assert 'очеред' in app.lastmsg,app.lastmsg
+            for _ in range(240):
+                await p.pause(.25)
+                if not app.jobs_active():break
+            runs=sorted(work.RUNS.glob('*/status.json'))
+            assert len(runs)==2,runs
+            first,second=(json.loads(r.read_text(encoding='utf8')) for r in runs)
+            assert first['state']=='done' and first['attempt']==2 and (runs[0].parent/'1-2-tests.log').is_file(),first
+            assert second['continued']==runs[0].parent.name and second['state']=='nochange',second
+            assert (runs[1].parent/'project/sample.py').read_text()=='value=2'
+            assert not (runs[0].parent/'project/.env').exists()
             assert not (project/'sample.py').exists()
+            assert app.w('jobtable').row_count>=2 and app.current==runs[1].parent/'project' and app.w('joblog').display
         app.query_one(TabbedContent).active='updates'
         await p.pause(.3)
         def slow(path):

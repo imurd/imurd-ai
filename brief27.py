@@ -81,14 +81,18 @@ def describe(src):
         'Только факты, которые видны в обзоре; если чего-то не видно, не придумывай. Разделы: '
         '## Назначение (1–2 строки), ## Стек и зависимости, ## Структура (ключевые файлы и за что отвечают), '
         '## Соглашения (стиль, именование, как устроены существующие функции и тесты), ## Проверка (точная команда запуска тестов, если они есть), '
-        '## Нельзя (что не трогать). Не больше 60 строк. Ответь только содержимым файла.\n\n'+digest(src))
+        '## Нельзя (что не трогать: каждый путь или маску пиши в обратных кавычках, например `migrations/` или `*.lock`; '
+        'это станет запретом на правку). Не больше 60 строк. Ответь только содержимым файла.\n\n'+digest(src))
     return strip_fence(ask([{'role':'user','content':prompt}],1500))
 
 def parse_questions(text):
     m=re.search(r'\[.*\]',text,re.S)
     if not m:raise ValueError('Модель не вернула список вопросов')
     try:items=json.loads(m[0])
-    except ValueError as e:raise ValueError('Не удалось разобрать вопросы модели') from e
+    except ValueError:
+        # Models put regular expressions like \d into strings: escape lone backslashes and retry.
+        try:items=json.loads(re.sub(r'\\(?![\\/"bfnrtu])',r'\\\\',m[0]))
+        except ValueError as e:raise ValueError('Не удалось разобрать вопросы модели') from e
     out=[]
     for x in items:
         if isinstance(x,dict) and str(x.get('q','')).strip():

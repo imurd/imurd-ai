@@ -1,5 +1,5 @@
 """Project copies and command execution. The source changes only through apply_patch after confirmation."""
-import json,os,shutil,subprocess,sys,time,uuid
+import fnmatch,json,os,re,shutil,subprocess,sys,time,uuid
 from pathlib import Path
 from datetime import datetime
 import psutil
@@ -42,7 +42,29 @@ def test_commands(mode,test):
     """Commands the agent may run itself. Only with local tests the user has allowed: they execute project code."""
     return TESTS.get(test,[]) if mode=='dev' else []
 
-def settings(model,url,ctx,mode,test='no'):
+def protected(agents_md):
+    """Paths and masks in backticks from the 'Нельзя' section of AGENTS.md: the agent must not change them."""
+    out=[]
+    section=False
+    for line in agents_md.splitlines():
+        if line.startswith('#'):
+            section=bool(re.match(r'#+\s*(Нельзя|Не трогать|Запрещено|Do not)',line,re.I))
+            continue
+        if section:
+            for item in re.findall(r'`([^`\s]+)`',line):
+                if ('/' in item or '.' in item or '*' in item) and '..' not in item and not item.startswith(('/','\\')) and ':' not in item:
+                    out.append(item.removeprefix('./'))
+    return list(dict.fromkeys(out))
+
+def touched_protected(folder,patterns):
+    """Changed files of the copy that match a protected path or mask."""
+    if not patterns:return []
+    names=git(folder,'-c','core.quotePath=false','status','--porcelain','--untracked-files=all').decode(errors='replace').splitlines()
+    files=[n[3:].split(' -> ')[-1].strip('"') for n in names]
+    hit=lambda f,p:fnmatch.fnmatch(f,p) or f==p.rstrip('/') or f.startswith(p.rstrip('/')+'/')
+    return [f for f in files if any(hit(f,p) for p in patterns)]
+
+def settings(model,url,ctx,mode,test='no',locked=()):
     access='ask' if mode=='assist' else 'deny' if mode=='read' else 'allow'
     rules=[dict(action=k,resource='*',effect=v) for k,v in [
         ('external_directory','deny'),('edit',access),('shell','ask' if mode=='assist' else 'deny'),
@@ -50,8 +72,9 @@ def settings(model,url,ctx,mode,test='no'):
     # Later rules override earlier ones, as with the protected files below.
     for command in test_commands(mode,test):
         rules.append(dict(action='shell',resource=command,effect='allow'))
-    for name in ['opencode.json','LOCALAI_JOB.md','.git/*','test_acceptance.py']:
+    for name in ['opencode.json','LOCALAI_JOB.md','.git/*','test_acceptance.py',*locked]:
         rules.append(dict(action='edit',resource=name,effect='deny'))
+        if name.endswith('/'):rules.append(dict(action='edit',resource=name+'*',effect='deny'))
     return {'providers':{'localllm':{'name':'Local Qwen','package':'@opencode/ai/providers/openai-compatible',
         'settings':{'baseURL':url+'/v1'},'models':{model:{'name':f'Local · {ctx}','limit':{'context':ctx,'output':min(16384,ctx//4)}}}}},
         'model':'localllm/'+model,'compaction':{'auto':True},
@@ -88,7 +111,9 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
     report('Копирование исходников…')
     count=copy_sources(source,folder)
     report(f'{count} файлов · подготовка Git')
-    (folder/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test),ensure_ascii=False,indent=2),encoding='utf8')
+    locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
+    if agents.strip() and not locked:locked=protected(agents)
+    (folder/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked),ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
     # A generated AGENTS.md is part of the baseline: the agent reads it, the patch never carries it.
     if agents.strip() and not (folder/'AGENTS.md').exists():
@@ -209,6 +234,7 @@ def run_job(folder,task,idx,mode,test,abort,report):
     check=folder/'test_acceptance.py'
     original=check.read_bytes() if check.exists() else None
     before=snapshot(folder)
+    locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
     allowed=test_commands(mode,test)
     if allowed:
         task+='\n\nТесты можно запускать самостоятельно: '+', '.join(c.rstrip('*') for c in allowed[:1])+'. Другие команды запрещены.'
@@ -226,6 +252,9 @@ def run_job(folder,task,idx,mode,test,abort,report):
             raise ValueError(f'OpenCode завершился с кодом {code} · '+answer[-400:])
         if original is not None and (not check.is_file() or check.read_bytes()!=original):
             raise ValueError('Изменён контрольный файл test_acceptance.py')
+        broken=touched_protected(folder,locked)
+        if broken:
+            raise ValueError('Агент изменил файлы из раздела «Нельзя» AGENTS.md: '+', '.join(broken[:8]))
         if not answer.strip():
             raise ValueError('OpenCode завершился без ответа. Проверьте журнал задания.')
         if mode!='read' and snapshot(folder)==before:

@@ -87,7 +87,7 @@ class Projects:
         path=w('src').value.strip()
         w('forget').display=bool(path)
         w('forget').label='Из списка…' if path in self.projectdb else 'Очистить'
-        w('forget').disabled=w('remember').disabled=bool(self.queue) or self.busy
+        w('forget').disabled=w('remember').disabled=self.busy
         w('inspectrun').disabled=w('droprun').disabled=not isinstance(w('runlist').value,str)
     async def project_action(self,key):
         w=self.w
@@ -98,7 +98,7 @@ class Projects:
             return
         if key in ('forget','confirmproject'):
             path=w('src').value.strip()
-            if not path or self.queue or w('sourcekind').value!='own':raise ValueError('Проверьте выбранный проект и очередь.')
+            if not path or w('sourcekind').value!='own':raise ValueError('Проверьте выбранный проект.')
             if path in self.projectdb:
                 if key=='forget':
                     self.pending_project=('project',path)
@@ -126,6 +126,7 @@ class Projects:
             os.startfile(str(root))
             return
         if self.interactive is not None:raise ValueError('Сначала закройте интерактивный OpenCode.')
+        if self.job and self.job.root==root:raise ValueError('Этот запуск ещё выполняется.')
         for raw in [*self.projectdb,w('src').value,restore()]:
             if raw and Path(raw).resolve().is_relative_to(root.resolve()):
                 raise ValueError('Эта копия выбрана или сохранена как проект. Сначала уберите её из списка.')
@@ -140,6 +141,6 @@ class Projects:
         await asyncio.to_thread(recycle,root)
         if self.current==root/'project':
             self.current=None
-            self.screenjob('form')
+        self.refresh_jobs()
         self.list_runs()
         self.note('Запуск перемещён в корзину. Исходники сохранены.')

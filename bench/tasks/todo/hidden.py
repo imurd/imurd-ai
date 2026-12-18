@@ -33,7 +33,8 @@ class Hidden(unittest.TestCase):
             pass
 
     def test_done(self):
-        done = pick('complete_task', 'mark_done', 'done_task', 'finish_task', 'mark_task_done', 'mark_completed', 'complete', 'set_done')
+        done = pick('complete_task', 'mark_done', 'done_task', 'finish_task', 'mark_task_done', 'mark_completed', 'complete', 'set_done',
+                    'toggle_task', 'toggle_done', 'toggle')
         a, b = todo.add_task('a'), todo.add_task('b')
         done(a)
         tasks = {t['id']: t for t in todo.list_tasks()}

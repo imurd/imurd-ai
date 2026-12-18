@@ -31,9 +31,15 @@ def one(task_dir,variant,model,ctx,runs):
     t0=time.perf_counter()
     agents=''
     if variant=='B':
-        agents=brief27.describe(src)
-        qa=brief27.questions(task,agents,src)
-        task=brief27.compose(task,qa,agents,src)
+        try:
+            agents=brief27.describe(src)
+            qa=brief27.questions(task,agents,src)
+            task=brief27.compose(task,qa,agents,src)
+        except Exception as e:
+            # A wizard failure is a failure of variant B, as it would be for a user.
+            row.update(wizard_s=round(time.perf_counter()-t0,1),result='wizard error: '+str(e)[:200],agent_s=0,
+                changed=['0 files'],hidden=False,visible=True,hidden_out='',folder='')
+            return row
         row.update(questions=len(qa),qa=qa,spec=task,agents_lines=len(agents.splitlines()))
     row['wizard_s']=round(time.perf_counter()-t0,1)
     work.RUNS=runs
@@ -48,6 +54,15 @@ def one(task_dir,variant,model,ctx,runs):
     row['hidden'],row['visible'],row['hidden_out']=judge(folder,task_dir/'hidden.py')
     row['folder']=str(folder)
     return row
+
+def rejudge(path):
+    """Grade saved copies again, e.g. after a hidden test was corrected. The agent is not run."""
+    data=json.loads(Path(path).read_text(encoding='utf8'))
+    for r in data['rows']:
+        if r.get('folder') and Path(r['folder']).is_dir():
+            r['hidden'],r['visible'],r['hidden_out']=judge(Path(r['folder']),TASKS/r['task']/'hidden.py')
+    Path(path).write_text(json.dumps(data,ensure_ascii=False,indent=1),encoding='utf8')
+    return data
 
 def summary(rows):
     lines=['| Задача | A: скрытые тесты | B: скрытые тесты | A: время агента, с | B: мастер + агент, с |','|---|---|---|---|---|']
@@ -70,7 +85,12 @@ def main():
     ap.add_argument('--model',default='Qwen3.8-35B')
     ap.add_argument('--exe',default=None)
     ap.add_argument('--resume')
+    ap.add_argument('--rejudge')
     args=ap.parse_args()
+    if args.rejudge:
+        data=rejudge(args.rejudge)
+        print(summary(data['rows']))
+        return
     OUT.mkdir(exist_ok=True)
     out=Path(args.resume) if args.resume else OUT/datetime.now().strftime('ab-%Y%m%d-%H%M%S.json')
     data=json.loads(out.read_text(encoding='utf8')) if out.exists() else dict(profile=args.profile,rows=[])

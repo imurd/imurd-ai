@@ -26,14 +26,13 @@ async def main(t):
         with patch('ui24.shutil.which',return_value='stub'):
             await p.pause(.75)
             assert w('runjobs').region.bottom<=23 and not w('runjobs').disabled
-            with patch('ui24.subprocess') as fake:
+            with patch('jobs28.subprocess') as fake:
                 fake.run.return_value=SimpleNamespace(returncode=1,stdout='')
                 assert await p.click('#runjobs')
-                await p.pause(.5)
-                assert app.stage=='finished' and 'Docker' in str(w('resulthelp').content)
-                assert await p.click('#backjob')
-                await p.pause(.3)
-            assert app.stage=='form'
+                for _ in range(20):
+                    await p.pause(.25)
+                    if not app.jobs_active():break
+                assert not app.jobs_active() and 'Docker' in app.lastmsg,app.lastmsg
             w('advanced').collapsed=True
             w('sourcekind').value='own'
             await p.pause(.5)

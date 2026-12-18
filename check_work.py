@@ -1,4 +1,4 @@
-import os,sys,tempfile,threading,subprocess
+import os,sys,json,tempfile,threading,subprocess
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import work
@@ -97,3 +97,20 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     except ValueError as e:assert 'не накладываются' in str(e)
     os.environ.pop('FAKE_NOOP',None)
     print('continue PASS')
+
+    # paths from the 'Нельзя' section of AGENTS.md are denied to the agent and checked after the run
+    locked=t/'locked'
+    locked.mkdir()
+    (locked/'main.py').write_text('x=1\n')
+    (locked/'AGENTS.md').write_text('## Нельзя\n- не трогай `sample.py` и `data/`\n',encoding='utf8')
+    folder=work.prepare(locked,'m','http://x',4096,'dev','task',log)
+    rules=json.loads((folder/'opencode.json').read_text(encoding='utf8'))['permissions']
+    assert dict(action='edit',resource='sample.py',effect='deny') in rules and dict(action='edit',resource='data/*',effect='deny') in rules,rules
+    try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('protected file was changed')
+    except ValueError as e:assert 'Нельзя' in str(e) and 'sample.py' in str(e),e
+    # a generated AGENTS.md protects the same way
+    free=t/'free';free.mkdir();(free/'main.py').write_text('x=1\n')
+    folder=work.prepare(free,'m','http://x',4096,'dev','task',log,agents='## Нельзя\n- `sample.py`\n')
+    try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('generated rule ignored')
+    except ValueError as e:assert 'sample.py' in str(e)
+    print('protected PASS')

@@ -2,6 +2,7 @@ import profiles26
 import projects26
 import storage25
 import wizard27
+import jobs28
 import brief27
 from ui24 import Layout,task_view,SECTIONS
 from textual.widgets import Collapsible,ContentSwitcher
@@ -60,8 +61,8 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
     #status {width:1fr; color:#bfd6e6}
     #note {height:auto; max-height:2}
     #morepages {height:1fr}
-    #form,#custom,#running,#finished {height:auto}
-    #form,#running,#finished,#past {max-width:108; width:100%}
+    #form,#custom,#jobsbox {height:auto}
+    #form,#jobsbox,#past {max-width:108; width:100%}
     #agent {align-horizontal:center}
     #flow {align-horizontal:center; height:1fr}
     #goarea {height:auto; width:100%; max-width:108; padding:0 1; background:#102334}
@@ -74,7 +75,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
     #projectconfirm,#runconfirm,#applyconfirm {height:auto}
     #projectwarning,#runwarning,#applywarning {color:#ffcf88}
     #remember,#forget,#browse {width:14}
-    #jobstatus {height:1fr; min-height:9}
+    #jobstatus {height:12}
     #planhelp,#resulthelp,#phase {color:#a8c8e4}
     .heading {text-style:bold; color:#80e6d2; margin-top:1}
     .dim {color:#94afc6}
@@ -84,7 +85,8 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
     Button.-success {background:#177758; text-style:bold}
     Button:disabled {opacity:45%}
     #sourcekind {height:3}
-    #backjob {margin-top:1}
+    #jobtable {height:auto; max-height:14}
+    #jobinfo {height:auto; color:#a8c8e4}
     
     #confirmation {height:auto}
     #warning {color:#ffbb89}
@@ -693,13 +695,15 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
             return
         if key=='fixcheck':
             self.w('advanced').collapsed=False
-            self.w('addjob' if self.queue and self.w('jobtext').text.strip() else 'localok' if self.w('localok').display else 'checks').focus()
+            self.w('localok' if self.w('localok').display else 'checks').focus()
             return
-        if key=='backjob':
-            self.screenjob('form')
-            self.w('note').display=False
+        if key=='killjob':
+            self.stop_job()
             return
-        if key in ('cancel','halt','labstop','killjob','abortupdate'):
+        if key in jobs28.SERVER_KEYS and self.jobs_active():
+            self.notify('Идут задания: эта команда перезапустит или остановит модель. Дождитесь их окончания или остановите их.')
+            return
+        if key in ('cancel','halt','labstop','abortupdate'):
             if self.busy:
                 self.action_cancel()
             else:
@@ -776,7 +780,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
             return await self.brief_action(key)
         if key in ('engine','update','checkengine','checkmodel'):
             return await self.update23(key)
-        if key in ('remember','taskfile','addjob','removejob','runjobs','runs','jobdir','joblog','diffjob'):
+        if key in ('remember','taskfile','runs','jobdir','joblog','diffjob'):
             return await self.manage(key)
         if key=='experiment':
             await self.experiment()
@@ -888,6 +892,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         self.closing_app=True
         if hasattr(self,'s'):
             self.abort.set()
+            if getattr(self,'job',None):self.job.abort.set()
             self.s.stop()
 
 if __name__=='__main__':

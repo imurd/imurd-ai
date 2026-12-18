@@ -24,8 +24,6 @@ async def main(t):
         w=app.w
         await p.pause(.3)
         app.current=folder
-        app.screenjob('finished')
-        w('applyjob').display=True
         await app.dispatch('applyjob')
         assert w('applyconfirm').display and 'a.py' in str(w('applywarning').content),app.lastmsg
         assert (src/'a.py').read_text()=='a=1\n'
