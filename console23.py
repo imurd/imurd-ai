@@ -4,7 +4,7 @@ import asyncio,json,time,os,subprocess,re
 from pathlib import Path
 from textual.widgets import Static,Button,Input,Select,TextArea,Checkbox,RichLog
 from textual.containers import Horizontal,VerticalScroll
-import work,core,updates,lab,hardware
+import work,core,updates,lab,hardware,desktop27
 
 def buttons(*rows):
     return Horizontal(*(Button(txt,id=k,variant='success' if k in ('runjobs','addjob') else 'default') for k,txt in rows))
@@ -80,7 +80,9 @@ class Extras:
                 os.startfile(str(max(logs,key=lambda p:p.stat().st_mtime)))
             else:
                 self.feedback(await asyncio.to_thread(work.changes,self.current) or 'Нет изменений')
-                if os.name=='nt':
+                if desktop27.open_in_vscode(self.current):
+                    self.note('Копия открыта в VS Code · правки во вкладке Source Control')
+                elif os.name=='nt':
                     subprocess.Popen(['notepad.exe',str(self.current.parent/'changes.patch')])
         elif key=='runjobs':
             await self.jobs_run()

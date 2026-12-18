@@ -65,6 +65,13 @@ async def main(t):
         # the saved brief comes back when the project is selected again, and lands in the copy only
         w('src').value='';await p.pause(.1);w('src').value=str(src);await p.pause(.1)
         assert w('brief').text.startswith('## Назначение')
+        w('jobtext').load_text('')
+        w('template').value='4'
+        await p.pause(.3)
+        assert w('jobtext').text.startswith('Объясни') and w('access').value=='read' and not isinstance(w('template').value,str)
+        w('template').value='0'
+        await p.pause(.3)
+        assert w('jobtext').text.startswith('Объясни') and 'Найди и исправь' in w('jobtext').text and w('access').value=='dev'
         print('brief PASS')
     from unittest.mock import patch
     with patch('work.shutil.which',return_value='x'):

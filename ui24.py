@@ -1,5 +1,6 @@
 import projects26
 import brief27
+import desktop27
 from textual.widgets import Button, Static, Select, Input, TextArea, Checkbox, RichLog, Collapsible, TabbedContent, ProgressBar
 from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
@@ -28,6 +29,7 @@ def task_view():
                 yield from projects26.confirmation()
                 yield text('Сохраняются путь, модель и профиль. Выбирайте доверенный проект без секретов.',classes='dim')
             yield text('2   Задание для OpenCode',classes='heading')
+            yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief27.TEMPLATES)],id='template',prompt='Шаблон задания')
             yield TextArea('',id='jobtext',soft_wrap=True)
             yield text(id='jobs')
             yield from brief27.view()
@@ -226,6 +228,13 @@ class Layout(Extras):
             self.w('access').value='dev'
             self.w('projects').clear()
             if val=='own' and self.w('src').value in self.projectdb:self.w('projects').value=self.w('src').value
+        if k=='template':
+            name,body,mode=brief27.TEMPLATES[int(val)]
+            editor=self.w('jobtext')
+            editor.load_text(body if not editor.text.strip() else editor.text.rstrip()+'\n\n'+body)
+            self.w('access').value=mode
+            self.w('template').clear()
+            self.note(f'Шаблон «{name}» · замените <в угловых скобках> на свои детали'+(' · режим «Только проанализировать»' if mode=='read' else ''))
         if k=='section':
             self.w('morepages').current=val
             self.w('note').display=False
@@ -246,6 +255,7 @@ class Layout(Extras):
             raise ValueError('Сначала добавьте текст в очередь или очистите редактор.')
         previous=self.current
         self.jobresult=None
+        started=time.monotonic()
         self.w('jobstatus').clear()
         self.w('phase').update('Подготовка модели')
         self.screenjob('running')
@@ -284,6 +294,10 @@ class Layout(Extras):
             self.w('joblog').display=has and bool(list(self.current.parent.glob('*-agent.log')))
             self.w('applyjob').display=has and self.val('sourcekind')=='own' and self.val('access')!='read'
             self.screenjob('finished')
+            # A job takes minutes: tell the user even when the window is in the background.
+            if time.monotonic()-started>20 and not self.interactive:
+                desktop27.toast(core.NAME+' · '+str(self.w('summary').content),str(self.w('resulthelp').content))
+                self.bell()
     async def apply_action(self,key):
         w=self.w
         token=self.pending_apply
@@ -311,10 +325,7 @@ class Layout(Extras):
         w('resulthelp').update('Правки перенесены в '+str(source)+'. Следующее задание начнётся с них.')
         self.note('Правки перенесены в '+str(source))
     async def browse_folder(self):
-        script='from tkinter.filedialog import askdirectory;print(askdirectory(title="Выберите проект"))'
-        result=await asyncio.to_thread(subprocess.run,[sys.executable,'-X','utf8','-c',script],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-        if result.returncode:raise ValueError('Диалог недоступен. Вставьте путь в поле проекта.')
-        path=result.stdout.decode('utf8').strip()
+        path=await asyncio.to_thread(desktop27.pick_folder,'Выберите папку проекта',self.w('src').value.strip())
         if path:
             self.w('src').value=str(Path(path))
             projects26.remember_last(Path(path))
