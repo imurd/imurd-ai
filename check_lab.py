@@ -7,7 +7,7 @@ async def test(root):
         core.PORT=sock.getsockname()[1]
     core.URL=f'http://127.0.0.1:{core.PORT}'
     manager.STATE=root/'state.json'
-    manager.ROOT=root
+    manager.ROOT=core.ROOT=root
     core.LOGS=root
     core.DB=root/'test.db'
     CFG['cache']=str(root)

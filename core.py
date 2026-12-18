@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.request import Request,urlopen
 import psutil
 import hardware
+import share27
 
 NAME='imurd AI'
 VERSION='2.7'
@@ -45,9 +46,18 @@ def save_settings():
 # Projectors and draft heads for speculative decoding are published next to models but are not chat models.
 AUXILIARY=('mmproj','mtp-','dflash-','dspark-','eagle3-')
 def models():
-    return sorted([p for base in [Path(CFG['cache']).expanduser(),ROOT/'models']
+    # Models of LM Studio and Ollama are run in place: no copy, no second download.
+    own=[p for base in [Path(CFG['cache']).expanduser(),ROOT/'models']
         for p in base.glob('models--*/snapshots/*/**/*.gguf')
-        if p.is_file() and not p.name.lower().startswith(AUXILIARY)],key=lambda p:p.stat().st_size)
+        if p.is_file() and not p.name.lower().startswith(AUXILIARY)]
+    # A hard link shared with LM Studio is one file: keep our path, skip the second name.
+    seen={(s.st_dev,s.st_ino) for s in map(Path.stat,own)}
+    other=[p for p in share27.foreign() if (p.stat().st_dev,p.stat().st_ino) not in seen]
+    return sorted([*own,*other],key=lambda p:p.stat().st_size)
+
+def model_label(p):
+    label=share27.foreign().get(p)
+    return f'{label}  /  {p.stat().st_size/2**30:.2f} GiB' if label else f'{p.name}  /  {p.stat().st_size/2**30:.2f} GiB  /  {p.parent.name[:8]}'
 
 def servers():
     own=[Path(CFG['server'])] if CFG.get('server') else []

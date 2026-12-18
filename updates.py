@@ -33,7 +33,9 @@ def download(url,path,digest,size,report):
         raise ValueError('Ошибка проверки SHA-256 или размера')
 
 def repo(path):
-    name=next(p.name for p in path.parents if p.name.startswith('models--'))
+    name=next((p.name for p in path.parents if p.name.startswith('models--')),None)
+    if name is None:
+        raise ValueError('Модель не из кеша Hugging Face: она обновляется в своей программе (LM Studio или Ollama)')
     repo=name[8:].replace('--','/')
     if not re.fullmatch(r'[\w.-]+/[\w.-]+',repo) or '..' in repo:
         raise ValueError('Неизвестный репозиторий')

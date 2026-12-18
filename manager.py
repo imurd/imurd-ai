@@ -218,7 +218,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         self.w('othermodel').set_options([(p.name+' · '+p.parent.name[:8],str(p)) for p in paths])
         for k,items in [('exe',servers()),('model',models()),('profile',list(PROFILES))]:
             box=self.w(k)
-            box.set_options([(f'Модель  ·  {p.name}  /  {p.stat().st_size/2**30:.2f} GiB  /  {p.parent.name[:8]}' if k=='model'
+            box.set_options([('Модель  ·  '+model_label(p) if k=='model'
                 else ('Сборка  ·  ' if k=='exe' else 'Профиль  ·  ')+str(p),str(p)) for p in items])
             if items:
                 box.value=prefs.get(k) if prefs.get(k) in map(str,items) else str(items[0])
@@ -750,7 +750,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         if key=='applyprofile':return await self.apply_profile()
         if key in ('setup','tuneprofile'):return await self.wizard_action(key)
         if key in ('forget','confirmproject','cancelproject','inspectrun','droprun','confirmrun','cancelrun'):return await self.project_action(key)
-        if key in ('pin','revisions','remove','keep','erase','duplicates'):return await self.storage_action(key)
+        if key in ('pin','revisions','remove','keep','erase','duplicates','tolmstudio'):return await self.storage_action(key)
         if key=='browse':
             return await self.browse_folder()
         if key=='runjobs':
