@@ -1,4 +1,5 @@
 import projects26
+import brief27
 from textual.widgets import Button, Static, Select, Input, TextArea, Checkbox, RichLog, Collapsible, TabbedContent, ProgressBar
 from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
@@ -29,6 +30,7 @@ def task_view():
             yield text('2   Задание для OpenCode',classes='heading')
             yield TextArea('',id='jobtext',soft_wrap=True)
             yield text(id='jobs')
+            yield from brief27.view()
             with Collapsible(title='Режим, тесты и очередь',id='advanced'):
                 yield text('Как работать с копией')
                 yield Select(MODES,allow_blank=False,id='access')
@@ -85,6 +87,7 @@ class Layout(Extras):
         self.w('progress').display=False
         self.w('updateinfo').update('Сначала проверьте версию. Скачивание начнётся только по вашей команде.')
         self.screenjob('form')
+        self.refresh_brief()
         self.set_interval(.6,self.hints)
         self.hints()
     def screenjob(self,stage):

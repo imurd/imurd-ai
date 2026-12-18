@@ -1,0 +1,108 @@
+"""A/B measurement of the task wizard.
+
+A: the task exactly as a user typed it. B: AGENTS.md from the project, clarifying questions answered with the
+model's own defaults, then the composed task. Each run uses a fresh copy; the result is judged by hidden tests
+the agent never sees. Usage:
+    .venv\\Scripts\\python.exe bench\\brief_ab.py --reps 2 [--profile "Qwen Coding 32K"] [--model Qwen3.8] [--resume FILE]
+"""
+import argparse,json,subprocess,sys,threading,time
+from datetime import datetime
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+import core,lab,work,brief27
+
+TASKS=ROOT/'bench'/'tasks'
+OUT=ROOT/'bench'/'results'
+
+def judge(folder,hidden):
+    """(hidden tests passed, visible tests passed, short output)."""
+    (folder/'test_zz_hidden.py').write_bytes(hidden.read_bytes())
+    run=lambda args:subprocess.run([sys.executable,'-B','-m','unittest',*args],cwd=folder,capture_output=True,text=True,errors='replace',timeout=120)
+    h=run(['-q','test_zz_hidden'])
+    (folder/'test_zz_hidden.py').unlink()
+    v=run(['discover','-q'])
+    return h.returncode==0,v.returncode==0,(h.stdout+h.stderr)[-600:]
+
+def one(task_dir,variant,model,ctx,runs):
+    src=task_dir/'project'
+    task=(task_dir/'task.txt').read_text(encoding='utf8').strip()
+    row=dict(task=task_dir.name,variant=variant,started=datetime.now().isoformat(timespec='seconds'))
+    t0=time.perf_counter()
+    agents=''
+    if variant=='B':
+        agents=brief27.describe(src)
+        qa=brief27.questions(task,agents,src)
+        task=brief27.compose(task,qa,agents,src)
+        row.update(questions=len(qa),qa=qa,spec=task,agents_lines=len(agents.splitlines()))
+    row['wizard_s']=round(time.perf_counter()-t0,1)
+    work.RUNS=runs
+    folder=work.prepare(src,model,core.URL,ctx,'dev',task,lambda m:None,'no',agents)
+    t1=time.perf_counter()
+    try:
+        row['result']=work.run_job(folder,task,1,'dev','no',threading.Event(),lambda m:None)
+    except Exception as e:
+        row['result']='error: '+str(e)[:300]
+    row['agent_s']=round(time.perf_counter()-t1,1)
+    row['changed']=work.changes(folder).strip().splitlines()[-1:] or ['0 files']
+    row['hidden'],row['visible'],row['hidden_out']=judge(folder,task_dir/'hidden.py')
+    row['folder']=str(folder)
+    return row
+
+def summary(rows):
+    lines=['| Задача | A: скрытые тесты | B: скрытые тесты | A: время агента, с | B: мастер + агент, с |','|---|---|---|---|---|']
+    for name in sorted({r['task'] for r in rows}):
+        cell=lambda v,k:[r for r in rows if r['task']==name and r['variant']==v]
+        a,b=cell('A',0),cell('B',0)
+        ok=lambda xs:f'{sum(r["hidden"] for r in xs)}/{len(xs)}'
+        t=lambda xs,f:f'{sum(f(r) for r in xs)/len(xs):.0f}' if xs else '—'
+        lines.append(f'| {name} | {ok(a)} | {ok(b)} | {t(a,lambda r:r["agent_s"])} | {t(b,lambda r:r["wizard_s"]+r["agent_s"])} |')
+    for v in 'AB':
+        xs=[r for r in rows if r['variant']==v]
+        if xs:lines.append(f'\n{v}: решено {sum(r["hidden"] for r in xs)}/{len(xs)}, видимые тесты целы {sum(r["visible"] for r in xs)}/{len(xs)}, '
+            f'без правок {sum(str(r["result"]).startswith(work.NOCHANGE) for r in xs)}')
+    return '\n'.join(lines)
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--reps',type=int,default=2)
+    ap.add_argument('--profile',default='Qwen Coding 32K')
+    ap.add_argument('--model',default='Qwen3.8-35B')
+    ap.add_argument('--exe',default=None)
+    ap.add_argument('--resume')
+    args=ap.parse_args()
+    OUT.mkdir(exist_ok=True)
+    out=Path(args.resume) if args.resume else OUT/datetime.now().strftime('ab-%Y%m%d-%H%M%S.json')
+    data=json.loads(out.read_text(encoding='utf8')) if out.exists() else dict(profile=args.profile,rows=[])
+    exe=Path(args.exe) if args.exe else core.servers()[0]
+    model=next(p for p in core.models() if args.model.lower() in p.name.lower())
+    data.update(model=model.name,exe=str(exe),profile=args.profile)
+    core.LOGS=OUT
+    server=core.Server()
+    server.start((exe,model,args.profile))
+    try:
+        while not core.ready():
+            if not server.alive():raise RuntimeError('сервер не запустился, см. '+str(server.log))
+            time.sleep(1)
+        model_id=core.api('/v1/models',None,10)['data'][0]['id']
+        ctx=lab.context()
+        done={(r['task'],r['variant'],r['rep']) for r in data['rows']}
+        for rep in range(args.reps):
+            for i,task_dir in enumerate(sorted(p for p in TASKS.iterdir() if p.is_dir())):
+                # Alternate the order so drift (heat, cache) does not favour one variant.
+                for variant in ('AB' if (i+rep)%2==0 else 'BA'):
+                    if (task_dir.name,variant,rep) in done:continue
+                    row=one(task_dir,variant,model_id,ctx,OUT/'runs')
+                    row['rep']=rep
+                    data['rows'].append(row)
+                    out.write_text(json.dumps(data,ensure_ascii=False,indent=1),encoding='utf8')
+                    print(f'{task_dir.name:9} {variant} rep{rep} hidden={row["hidden"]} visible={row["visible"]} '
+                          f'wizard={row["wizard_s"]}s agent={row["agent_s"]}s · {str(row["result"])[:60]}',flush=True)
+    finally:
+        server.stop()
+    table=summary(data['rows'])
+    out.with_suffix('.md').write_text(f'Модель {data["model"]} · профиль {data["profile"]} · {datetime.now():%Y-%m-%d}\n\n'+table+'\n',encoding='utf8')
+    print(table)
+
+if __name__=='__main__':
+    main()

@@ -2,6 +2,7 @@ import profiles26
 import projects26
 import storage25
 import wizard27
+import brief27
 from ui24 import Layout,task_view,SECTIONS
 from textual.widgets import Collapsible,ContentSwitcher
 from textual.widgets import ProgressBar
@@ -20,7 +21,7 @@ import hardware
 def bar(*items):
     return Horizontal(*(Button(label,id=key,variant='success' if key in ('start','send','save','bench') else 'default') for key,label in items))
 
-class Manager(wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.Storage,Layout,App):
+class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.Storage,Layout,App):
     CSS="""
     Screen {background:#0c1523}
     #activity {height:1; color:#76e6af; background:#142f3d; padding:0 1}
@@ -90,6 +91,9 @@ class Manager(wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.St
     #fields {height:1fr}
     #fields Collapsible {margin-top:1}
     #cmd {max-height:5}
+    #brief {height:10; border:round #42657f; background:#102334}
+    #qa {height:auto}
+    #qa Input {margin-bottom:1}
     """
     BINDINGS=[('ctrl+q','quit','Выйти и остановить сервер'),('f5','apply_settings','Параметры'),('f6','rescan','Перечитать'),('f8','cancel','Отмена')]
     def compose(self):
@@ -267,6 +271,7 @@ class Manager(wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.St
     def on_input_changed(self,event):
         if event.input.id=='src' and getattr(self,'tabready',False):
             self.reset_confirmation()
+            self.refresh_brief()
             self.w('localok').value=False
             if self.w('projects').value!=self.w('src').value:self.w('projects').clear()
         if event.input.id in ('inlen','outlen') and self.is_mounted:
@@ -750,11 +755,12 @@ class Manager(wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.St
             return await self.run_flow()
         if key in ('applyjob','confirmapply','cancelapply'):
             return await self.apply_action(key)
-        if key in ('send','bench','tune','series','experiment','start','restart'):
+        if key=='savebrief':return await self.brief_action(key)
+        if key in ('send','bench','tune','series','experiment','start','restart','describe','clarify','compose'):
             e,m,_=self.selection()
             if not e.is_file() or not m.is_file():
                 raise ValueError('Проверьте пути к модели и серверу в settings.json')
-        if key in ('send','bench','tune','series'):
+        if key in ('send','bench','tune','series','describe','clarify','compose'):
             if key=='send' and not self.w('prompt').value.strip():
                 raise ValueError('Введите сообщение')
             if not self.s.alive():
@@ -764,6 +770,8 @@ class Manager(wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.St
             if self.s.active!=self.selection() or self.running_args!=PROFILES[self.s.active[2]]:
                 raise ValueError('Примените новый выбор на вкладке «Модель»')
             await self.wait_ready()
+        if key in ('describe','clarify','compose'):
+            return await self.brief_action(key)
         if key in ('engine','update','checkengine','checkmodel'):
             return await self.update23(key)
         if key in ('remember','taskfile','addjob','removejob','runjobs','runs','jobdir','joblog','diffjob'):

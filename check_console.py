@@ -1,11 +1,16 @@
 import check_support
-import tempfile,asyncio,sys,os,shutil,json,time
+import tempfile,asyncio,sys,os,shutil,json,time,socket
 from pathlib import Path
 from unittest.mock import patch
 import work,updates,manager,core,lab,experiments,migrate
 from manager import Manager
 from textual.widgets import TabbedContent
 async def run(t):
+    # A free port: 8080 may belong to a running llama-server.
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0))
+        core.PORT=sock.getsockname()[1]
+    core.URL=f'http://127.0.0.1:{core.PORT}'
     work.RUNS=t/'runs'
     work.PREF=t/'projects.json'
     core.DB=t/'results.db'

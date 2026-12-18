@@ -65,7 +65,7 @@ def git(folder,*args):
         raise ValueError(p.stderr.decode(errors='replace')[-800:])
     return p.stdout
 
-def prepare(source,model,url,ctx,mode,task,report,test='no'):
+def prepare(source,model,url,ctx,mode,task,report,test='no',agents=''):
     if not shutil.which('git'):
         raise ValueError('Нужен Git в PATH')
     if not shutil.which('opencode'):
@@ -77,6 +77,9 @@ def prepare(source,model,url,ctx,mode,task,report,test='no'):
     report(f'{count} файлов · подготовка Git')
     (folder/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test),ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
+    # A generated AGENTS.md is part of the baseline: the agent reads it, the patch never carries it.
+    if agents.strip() and not (folder/'AGENTS.md').exists():
+        (folder/'AGENTS.md').write_text(agents,encoding='utf8')
     git(folder,'init','-q','-b','baseline')
     git(folder,'add','-f','--','.')
     git(folder,'-c','user.name=imurd AI','-c','user.email=local@localhost','commit','--no-gpg-sign','-qm','Baseline')

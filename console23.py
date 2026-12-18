@@ -108,7 +108,8 @@ class Extras:
             raise ValueError('Не удалось получить окно модели')
         model=(await asyncio.to_thread(core.api,'/v1/models',None,8))['data'][0]['id']
         report=lambda msg:self.call_from_thread(self.feedback,msg)
-        self.current=await asyncio.to_thread(work.prepare,src,model,core.URL,ctx,mode,tasks[0],report,test)
+        agents=self.w('brief').text if self.val('sourcekind')=='own' else ''
+        self.current=await asyncio.to_thread(work.prepare,src,model,core.URL,ctx,mode,tasks[0],report,test,agents)
         if self.abort.is_set():
             raise InterruptedError()
         if self.val('sourcekind')=='own':projects26.remember_last(src)
