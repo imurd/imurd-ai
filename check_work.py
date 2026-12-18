@@ -1,3 +1,4 @@
+import check_support;check_support.isolate()
 import os,sys,json,tempfile,threading,subprocess
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -62,13 +63,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     except ValueError as e:assert 'не переносятся' in str(e)
     print('conflict PASS')
 
-    # empty patch and L3 refusal
+    # empty patch
     folder3=work.prepare(src,'m','http://x',4096,'dev','task',log)
     try:work.apply_patch(folder3.parent,True);raise AssertionError('empty')
     except ValueError as e:assert 'нет изменений' in str(e)
-    (folder3.parent/'source.txt').write_text(str(work.BASE/'L3'),encoding='utf8')
-    try:work.apply_patch(folder3.parent,True);raise AssertionError('L3')
-    except ValueError as e:assert 'Учебный' in str(e)
     print('refusal PASS')
 
     # continuation: a new copy starts from the source plus the edits of the last run that was not applied

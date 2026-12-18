@@ -1,10 +1,10 @@
-import profiles26
-import projects26
-import storage25
-import wizard27
-import jobs28
-import brief27
-from ui24 import Layout,task_view,SECTIONS
+import profiles
+import projects
+import storage
+import firstrun
+import jobs
+import brief
+from taskview import Layout,task_view,SECTIONS
 from textual.widgets import Collapsible,ContentSwitcher
 from textual.widgets import ProgressBar
 import experiments as exp
@@ -18,12 +18,12 @@ from textual.widgets import Button, Static, Select, Input, RichLog, TabbedConten
 from core import *
 import updates
 import hardware
-import desktop27
+import desktop
 
 def bar(*items):
     return Horizontal(*(Button(label,id=key,variant='success' if key in ('start','send','save','bench') else 'default') for key,label in items))
 
-class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Projects,storage25.Storage,Layout,App):
+class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,storage.Storage,Layout,App):
     CSS="""
     Screen {background:#0c1523}
     #activity {height:1; color:#76e6af; background:#142f3d; padding:0 1}
@@ -84,7 +84,6 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
     Button {background:#1b364e}
     Button.-success {background:#177758; text-style:bold}
     Button:disabled {opacity:45%}
-    #sourcekind {height:3}
     #jobtable {height:auto; max-height:14}
     #jobinfo {height:auto; color:#a8c8e4}
     
@@ -118,7 +117,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
                     yield Checkbox('Без размышлений · быстрее',id='nothink')
             with TabPane('Модель',id='main'):
                 with VerticalScroll():
-                    yield from wizard27.view()
+                    yield from firstrun.view()
                     yield Static('Выбор для следующего запуска',classes='heading')
                     yield Static(id='selected',markup=False)
                     yield Select([],id='model',prompt='Выберите файл GGUF')
@@ -126,7 +125,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
                     yield bar(('start','Запустить сервер'),('restart','Перезапустить'),('stop','Остановить'),('web','Открыть в браузере'))
                     yield Static('Перезапуск очистит чат. Для задания и чата запуск вручную не нужен.',classes='dim')
                     yield Button('Ярлыки на рабочий стол · программа и чат в браузере',id='shortcuts')
-                    yield from storage25.view()
+                    yield from storage.view()
                     with Collapsible(title='Сборка llama.cpp и проверка генерации',id='buildbox'):
                         yield Select([],id='exe',prompt='Путь к llama-server.exe')
                         yield Button('Пробный запрос на 32 токена',id='quick')
@@ -158,7 +157,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
                 yield Select(SECTIONS,id='section',allow_blank=False)
                 with ContentSwitcher(initial='profiles',id='morepages'):
                     with Vertical(id='profiles'):
-                        yield from profiles26.view()
+                        yield from profiles.view()
                     with Vertical(id='tools'):
                         with VerticalScroll():
                             yield Static('Диагностика сервера',classes='heading')
@@ -262,8 +261,8 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         self.foreign=None
         found=next((m for m in models() if m.name.lower()=='qwen3.8-35b-a3b-q4_k_m.gguf'),None)
         initial={'model':str(found),'profile':exp.BASE} if found else {}
-        self.scan(storage25.startup(json.loads(STATE.read_text(encoding='utf8')) if STATE.exists() else initial))
-        self.init24()
+        self.scan(storage.startup(json.loads(STATE.read_text(encoding='utf8')) if STATE.exists() else initial))
+        self.init_layout()
         self.set_interval(.5,self.preview)
         self.load()
         self.records()
@@ -287,10 +286,10 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         if event.select.id=='backend' and self.hw is not None:self.fill_wizard()
         if event.select.id=='model':self.close_remove()
         if event.select.id in ('profile','model'):self.pin_label()
-        if event.select.id in ('sourcekind','projects','runlist'):self.reset_confirmation()
+        if event.select.id in ('projects','runlist'):self.reset_confirmation()
         self.my_select(event)
-        if event.select.id=='projects' and isinstance(event.value,str) and event.value in self.projectdb and event.value==event.select.value and self.w('sourcekind').value=='own':
-            projects26.remember_last(event.value)
+        if event.select.id=='projects' and isinstance(event.value,str) and event.value in self.projectdb and event.value==event.select.value:
+            projects.remember_last(event.value)
             self.w('src').value=event.value
             self.scan(self.projectdb[event.value])
             self.note('Загружены настройки проекта')
@@ -700,7 +699,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         if key=='killjob':
             self.stop_job()
             return
-        if key in jobs28.SERVER_KEYS and self.jobs_active():
+        if key in jobs.SERVER_KEYS and self.jobs_active():
             self.notify('Идут задания: эта команда перезапустит или остановит модель. Дождитесь их окончания или остановите их.')
             return
         if key in ('cancel','halt','labstop','abortupdate'):
@@ -779,7 +778,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
         if key in ('describe','clarify','compose'):
             return await self.brief_action(key)
         if key in ('engine','update','checkengine','checkmodel'):
-            return await self.update23(key)
+            return await self.run_update(key)
         if key in ('remember','taskfile','runs','jobdir','joblog','diffjob'):
             return await self.manage(key)
         if key=='experiment':
@@ -825,8 +824,8 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
             if os.name=='nt':
                 os.startfile(str(out))
         elif key=='shortcuts':
-            app=await asyncio.to_thread(desktop27.shortcut,NAME,ROOT/'start.bat',NAME+' · менеджер локальной модели')
-            chat=await asyncio.to_thread(desktop27.shortcut,NAME+' — чат',ROOT/'chat.bat',NAME+' · чат в браузере без терминала')
+            app=await asyncio.to_thread(desktop.shortcut,NAME,ROOT/'start.bat',NAME+' · менеджер локальной модели')
+            chat=await asyncio.to_thread(desktop.shortcut,NAME+' — чат',ROOT/'chat.bat',NAME+' · чат в браузере без терминала')
             self.note(f'На рабочем столе: «{app.stem}» и «{chat.stem}». Чат открывает модель в браузере, закрытие окна её выключает.')
         elif key=='web':
             if not webbrowser.open(URL): raise ValueError('Откройте '+URL)

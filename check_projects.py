@@ -1,7 +1,8 @@
+import check_support;check_support.isolate()
 from pathlib import Path
 from unittest.mock import patch
 import tempfile,asyncio
-import work,core,manager,projects26 as pr
+import work,core,manager,projects as pr
 
 async def run(t):
     core.ROOT=t
@@ -43,7 +44,7 @@ async def run(t):
         await p.pause(.4)
         await app.dispatch('droprun')
         assert w('runconfirm').display
-        with patch('projects26.recycle',side_effect=lambda path:path.rename(t/'trash')):
+        with patch('projects.recycle',side_effect=lambda path:path.rename(t/'trash')):
             await app.dispatch('confirmrun')
         assert not item.exists() and original.exists()
     print('Projects PASS')

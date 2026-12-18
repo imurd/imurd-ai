@@ -1,4 +1,4 @@
-import check_support
+import check_support;check_support.isolate()
 from manager import *
 import manager,core,tempfile,sys
 async def test(root):

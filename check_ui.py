@@ -1,3 +1,4 @@
+import check_support;check_support.isolate()
 import asyncio, tempfile, os
 from pathlib import Path
 from unittest.mock import patch
@@ -20,13 +21,18 @@ async def main(t):
         f.parent.mkdir(parents=True)
         f.write_bytes(b'GGUF')
         Path(core.CFG['server']).touch()
-        assert w('sourcekind').value=='own' and not w('jobtext').text
-        w('sourcekind').value='demo'
+        assert not w('jobtext').text
         app.action_rescan()
-        with patch('ui24.shutil.which',return_value='stub'):
+        with patch('taskview.shutil.which',return_value='stub'):
+            await p.pause(.5)
+            assert w('runjobs').disabled
+            w('src').value=str(t)
+            w('jobtext').load_text('my draft')
+            w('access').value='dev'
+            w('checks').value='docker'
             await p.pause(.75)
             assert w('runjobs').region.bottom<=23 and not w('runjobs').disabled
-            with patch('jobs28.subprocess') as fake:
+            with patch('jobs.subprocess') as fake:
                 fake.run.return_value=SimpleNamespace(returncode=1,stdout='')
                 assert await p.click('#runjobs')
                 for _ in range(20):
@@ -34,19 +40,8 @@ async def main(t):
                     if not app.jobs_active():break
                 assert not app.jobs_active() and 'Docker' in app.lastmsg,app.lastmsg
             w('advanced').collapsed=True
-            w('sourcekind').value='own'
-            await p.pause(.5)
-            assert not w('jobtext').text and w('runjobs').disabled
-            w('src').value=str(t)
-            w('jobtext').load_text('my draft')
-            await p.pause(.8)
-            assert not w('runjobs').disabled
-            w('sourcekind').value='demo'
-            await p.pause(.4)
-            assert 'AGENTS.md' in w('jobtext').text
-            w('sourcekind').value='own'
-            await p.pause(.5)
-            assert w('jobtext').text=='my draft'
+            # the task left the editor for the queue
+            assert not w('jobtext').text
             await p.resize_terminal(140,42)
             for tab in ('chat','main','updates','more'):
                 assert await p.click('#--content-tab-'+tab)

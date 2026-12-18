@@ -84,8 +84,8 @@ It runs all self-checks (`check*.py`). They use mock servers and do not need a G
 | `manager.py` | Textual application, tabs and actions |
 | `core.py` | settings, llama-server process, API helpers |
 | `hardware.py` | hardware detection, build choice, model catalog, profiles |
-| `wizard27.py` | first-run setup |
-| `updates.py`, `replace24.py` | download and verified replacement of models and builds |
+| `firstrun.py` | first-run setup |
+| `updates.py`, `replace.py` | download and verified replacement of models and builds |
 | `work.py` | project copies, OpenCode runs, tests, patch apply |
 | `lab.py`, `experiments.py` | benchmarks and reports |
 

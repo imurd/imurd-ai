@@ -1,8 +1,9 @@
+import check_support;check_support.isolate()
 import asyncio,tempfile,sys,json,threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects26,brief27
+import manager,core,work,projects,brief
 
 prompts=[]
 class Model(BaseHTTPRequestHandler):
@@ -31,17 +32,17 @@ async def main(t):
     srv=ThreadingHTTPServer(('127.0.0.1',0),Model)
     threading.Thread(target=srv.serve_forever,daemon=True).start()
     core.URL=f'http://127.0.0.1:{srv.server_address[1]}'
-    core.ROOT=t;brief27.BRIEFS=t/'briefs'
+    core.ROOT=t;brief.BRIEFS=t/'briefs'
     manager.STATE=core.STATE=t/'state.json'
     core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
     m=t/'cache/models--a--b/snapshots/abc/m.gguf';m.parent.mkdir(parents=True);m.write_bytes(b'GGUF')
     core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'llama-server.exe');Path(core.CFG['server']).touch()
-    projects26.state_path=lambda:t/'last.json'
+    projects.state_path=lambda:t/'last.json'
     src=t/'todo';src.mkdir()
     (src/'todo.py').write_text('def add_task(title):\n    """Return id."""\n')
     (src/'test_todo.py').write_text('import unittest\n')
     (src/'.env').write_text('SECRET=1')
-    d=brief27.digest(src)
+    d=brief.digest(src)
     assert 'todo.py' in d and 'add_task' in d and 'SECRET' not in d and d.index('test_todo.py ---')<d.index('todo.py ---'),d
     app=manager.Manager()
     async with app.run_test(size=(140,60)) as p:
@@ -53,7 +54,7 @@ async def main(t):
         assert not w('brief').text and not w('qa').display
         await app.dispatch('describe')
         assert w('brief').text.startswith('## Назначение') and '```' not in w('brief').text,w('brief').text
-        assert brief27.load_brief(src).startswith('## Назначение')
+        assert brief.load_brief(src).startswith('## Назначение')
         w('jobtext').load_text('сделай удаление задач')
         await app.dispatch('clarify')
         # the model's answer is only a hint: an empty field stays open for the agent

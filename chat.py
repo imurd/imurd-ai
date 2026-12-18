@@ -2,11 +2,11 @@
 its built-in web chat. Closing this window stops the model. Started by chat.bat and the desktop shortcut."""
 import json,sys,time,webbrowser
 from pathlib import Path
-import core,storage25
+import core,storage
 
 def selection():
     prefs=json.loads(core.STATE.read_text(encoding='utf8')) if core.STATE.exists() else {}
-    prefs=storage25.startup(prefs)
+    prefs=storage.startup(prefs)
     exe=Path(prefs['exe']) if prefs.get('exe') else next(iter(core.servers()),None)
     model=Path(prefs['model']) if prefs.get('model') else next(iter(core.models()),None)
     profile=prefs.get('profile') if prefs.get('profile') in core.PROFILES else 'Auto 8K'

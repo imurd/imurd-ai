@@ -1,8 +1,9 @@
+import check_support;check_support.isolate()
 import asyncio,tempfile,sys
 from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects26
+import manager,core,work,projects
 
 async def main(t):
     manager.STATE=core.STATE=t/'state.json'
@@ -11,7 +12,7 @@ async def main(t):
     work.RUNS=t/'jobs'
     core.CFG['cache']=str(t/'cache')
     core.CFG['server']=str(t/'llama-server.exe')
-    projects26.state_path=lambda:t/'last.json'
+    projects.state_path=lambda:t/'last.json'
     src=t/'proj'
     src.mkdir()
     (src/'a.py').write_text('a=1\n')

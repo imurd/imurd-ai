@@ -1,4 +1,4 @@
-import check_support
+import check_support;check_support.isolate()
 import tempfile,asyncio,sys,os,shutil,json,time,socket
 from pathlib import Path
 from unittest.mock import patch
@@ -36,7 +36,6 @@ print('agent reply')
     app=Manager()
     async with app.run_test(size=(154,46)) as p:
         await p.pause(.4)
-        app.w('sourcekind').value='own'
         await p.pause(.3)
         print('agent',app.w('runjobs').region)
         assert app.w('jobtext').size.height>0

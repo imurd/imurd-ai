@@ -1,16 +1,15 @@
-import projects26
-import brief27
-import desktop27
-import jobs28
+import projects
+import brief
+import desktop
+import jobs
 from textual.widgets import Button, Static, Select, Input, TextArea, Checkbox, RichLog, Collapsible, TabbedContent, ProgressBar
 from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
 from pathlib import Path
 import time,os,asyncio,subprocess,sys,shutil
 import work, core
-from console23 import Extras,buttons
+from actions import Extras,buttons
 
-PRACTICE='Прочитай AGENTS.md и TASK.md. Добавь в HTML-отчёт сравнение скорости на коротком и длинном входе. Тесты запустит менеджер. Ответь на русском.'
 SECTIONS=[('Параметры запуска','profiles'),('Порт, CUDA и экспорт настроек','tools'),('Лаборатория · контекст, кеш и сравнение моделей','laboratory'),('Подбор профиля для кода','code'),('Короткий тест скорости','tests')]
 MODES=[('Изменить копию проекта','dev'),('Только проанализировать','read'),('Открыть интерактивный OpenCode','assist')]
 def text(s='',**kw):
@@ -19,7 +18,6 @@ def task_view():
     with VerticalScroll(id='flow'):
         with Vertical(id='form'):
             yield text('1   Выберите проект',classes='heading')
-            yield Select([('Свой проект','own'),('Учебный пример L3 · улучшить отчёт лаборатории','demo')],allow_blank=False,id='sourcekind')
             with Vertical(id='custom'):
                 yield Select([],id='projects',prompt='Сохранённые проекты')
                 with Horizontal():
@@ -27,13 +25,13 @@ def task_view():
                     yield Button('Обзор…',id='browse')
                     yield Button('Сохранить',id='remember')
                     yield Button('Очистить',id='forget')
-                yield from projects26.confirmation()
+                yield from projects.confirmation()
                 yield text('Сохраняются путь, модель и профиль. Выбирайте доверенный проект без секретов.',classes='dim')
             yield text('2   Задание для OpenCode',classes='heading')
-            yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief27.TEMPLATES)],id='template',prompt='Шаблон задания')
+            yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief.TEMPLATES)],id='template',prompt='Шаблон задания')
             yield TextArea('',id='jobtext',soft_wrap=True)
             yield Checkbox('Продолжить с прошлого запуска',id='continuejob')
-            yield from brief27.view()
+            yield from brief.view()
             with Collapsible(title='Режим и тесты',id='advanced'):
                 yield text('Как работать с копией')
                 yield Select(MODES,allow_blank=False,id='access')
@@ -41,25 +39,23 @@ def task_view():
                 yield Select([('Без тестов','no'),('Docker · unittest','docker'),('На компьютере · unittest','unit'),('На компьютере · pytest','pytest')],allow_blank=False,id='checks')
                 yield Checkbox('Разрешаю выполнять тесты из копии на этом компьютере',id='localok')
                 yield buttons(('taskfile','Прочитать TASK.md'))
-        yield from jobs28.view()
+        yield from jobs.view()
         with Collapsible(title='Предыдущие запуски',id='past'):
-            yield from projects26.history()
+            yield from projects.history()
     with Vertical(id='goarea'):
         yield text('3   Запустите задачу',classes='heading')
         yield text(id='planhelp')
         yield text(id='nextstep')
         with Horizontal():
-            yield Button('Выполнить L3',variant='success',id='runjobs')
+            yield Button('Выполнить задание',variant='success',id='runjobs')
             yield Button('Настроить модель',id='fixmodel')
             yield Button('Сменить проверку',id='fixcheck')
 
-class Layout(jobs28.Jobs,Extras):
-    def init24(self):
-        self.init23()
+class Layout(jobs.Jobs,Extras):
+    def init_layout(self):
+        self.init_actions()
         self.operation=None
         self.tabready=True
-        self.drafts={'demo':PRACTICE,'own':''}
-        self.lastkind='own'
         self.w('jobtext').show_line_numbers=False
         self.init_projects()
         self.w('projects').display=bool(self.projectdb)
@@ -83,8 +79,6 @@ class Layout(jobs28.Jobs,Extras):
         if not getattr(self,'tabready',False):return
         w=self.w
         self.project_hints()
-        demo=w('sourcekind').value=='demo'
-        w('custom').display=not demo
         w('projects').display=bool(self.projectdb)
         mode=w('access').value
         test=w('checks').value if mode=='dev' else 'no'
@@ -93,13 +87,13 @@ class Layout(jobs28.Jobs,Extras):
         w('checks').display=w('testcaption').display=mode=='dev'
         ready=False
         ahead=len(self.jobq)+(self.job is not None)
-        w('runjobs').label='Выполнить L3' if demo else 'Выполнить задание'
+        w('runjobs').label='Выполнить задание'
         if mode=='assist':w('runjobs').label='Открыть OpenCode'
         elif mode=='read':w('runjobs').label='Начать анализ'
         if ahead and mode!='assist':w('runjobs').label=f'В очередь · впереди {ahead}'
         # Offered while the last run of this project has edits that were not applied to it.
         previous=None
-        if not demo and Path(w('src').value.strip().strip(chr(34))).is_absolute():
+        if Path(w('src').value.strip().strip(chr(34))).is_absolute():
             try:previous=work.last_run(Path(w('src').value.strip().strip(chr(34))))
             except OSError:pass
         queued_same=any(j.source==Path(w('src').value.strip().strip(chr(34))) for j in [*self.jobq,*([self.job] if self.job else [])])
@@ -107,7 +101,6 @@ class Layout(jobs28.Jobs,Extras):
         if not w('continuejob').display:w('continuejob').value=False
         elif queued_same:w('continuejob').label='Продолжить с результата задания этого проекта, которое идёт или стоит в очереди перед ним'
         else:w('continuejob').label=f'Продолжить с прошлого запуска {previous.name[6:8]}.{previous.name[4:6]} {previous.name[9:11]}:{previous.name[11:13]} · его правки ещё не перенесены в проект'
-        w('sourcekind').disabled=self.busy
         w('taskfile').disabled=bool(w('jobtext').text.strip())
         w('localok').disabled=not local
         w('stop').display=self.s.alive()
@@ -152,9 +145,9 @@ class Layout(jobs28.Jobs,Extras):
         primary='runjobs'
         if not valid or different:
             primary='fixmodel'
-        elif not demo and not w('src').value.strip():
+        elif not w('src').value.strip():
             reason='Сначала выберите папку проекта.'
-        elif not demo and not Path(w('src').value.strip().strip(chr(34))).is_absolute():
+        elif not Path(w('src').value.strip().strip(chr(34))).is_absolute():
             reason='Вставьте полный путь к папке или нажмите «Обзор…».'
         elif not w('jobtext').text.strip():
             reason='Опишите задачу, выберите шаблон или загрузите TASK.md в настройках режима.'
@@ -187,19 +180,8 @@ class Layout(jobs28.Jobs,Extras):
         k=event.select.id
         val=event.value
         if not isinstance(val,str):return
-        if k=='sourcekind' and val!=self.lastkind:
-            self.drafts[self.lastkind]=self.w('jobtext').text
-            if self.lastkind=='own':self.ownpath=self.w('src').value
-            self.lastkind=val
-            self.w('src').value=str(work.BASE/'L3') if val=='demo' else getattr(self,'ownpath','')
-            self.w('jobtext').load_text(self.drafts[val])
-            self.w('localok').value=False
-            self.w('checks').value='docker' if val=='demo' else 'no'
-            self.w('access').value='dev'
-            self.w('projects').clear()
-            if val=='own' and self.w('src').value in self.projectdb:self.w('projects').value=self.w('src').value
         if k=='template':
-            name,body,mode=brief27.TEMPLATES[int(val)]
+            name,body,mode=brief.TEMPLATES[int(val)]
             editor=self.w('jobtext')
             editor.load_text(body if not editor.text.strip() else editor.text.rstrip()+'\n\n'+body)
             self.w('access').value=mode
@@ -217,8 +199,6 @@ class Layout(jobs28.Jobs,Extras):
             self.w('target').update('Модель для проверки · '+Path(val).name)
         if k=='profile' and not self.busy:
             self.load()
-        if k=='access' and val=='dev' and self.w('checks').value=='no':
-            self.w('checks').value='docker' if self.lastkind=='demo' else 'no'
         self.call_after_refresh(self.hints)
     async def run_flow(self):
         """Put the task from the form into the job queue. The interactive mode opens OpenCode at once."""
@@ -229,14 +209,12 @@ class Layout(jobs28.Jobs,Extras):
         if mode=='dev' and test in ('unit','pytest') and not self.w('localok').value:
             raise ValueError('Для локальных тестов нужно отметить разрешение или выбрать Docker')
         src=self.srcpath()
-        demo=self.val('sourcekind')=='demo'
-        agents=self.w('brief').text if not demo else ''
+        agents=self.w('brief').text
         if mode=='assist':
             return await self.open_interactive(src,task,agents)
-        self.enqueue(jobs28.Job(source=src,task=task,mode=mode,test=test,agents=agents,
-            cont=bool(self.w('continuejob').value and self.w('continuejob').display),demo=demo))
-        # The editor is cleared for the next task; the built-in example keeps its text.
-        if not demo:self.w('jobtext').load_text('')
+        self.enqueue(jobs.Job(source=src,task=task,mode=mode,test=test,agents=agents,
+            cont=bool(self.w('continuejob').value and self.w('continuejob').display)))
+        self.w('jobtext').load_text('')
         self.w('continuejob').value=False
         self.note('Задание в очереди · его состояние в таблице «Задания»' if len(self.jobq)>1 or self.job else 'Задание запущено · состояние в таблице «Задания»')
     async def open_interactive(self,src,task,agents):
@@ -244,7 +222,7 @@ class Layout(jobs28.Jobs,Extras):
         if self.jobs_active():raise ValueError('Идут задания из очереди: интерактивный OpenCode откроется после них')
         model,ctx,url=await self.server_for_jobs()
         folder=await asyncio.to_thread(work.prepare,src,model,url,ctx,'assist',task,self.feedback_thread,'no',agents)
-        jobs28.write_status(folder.parent,state='interactive',source=str(src),task=task,mode='assist')
+        jobs.write_status(folder.parent,state='interactive',source=str(src),task=task,mode='assist')
         self.interactive=subprocess.Popen(work.command(True),cwd=folder,env=work.environment(folder),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
         self.selected_job=folder.parent.name
         self.refresh_jobs()
@@ -275,12 +253,12 @@ class Layout(jobs28.Jobs,Extras):
         await asyncio.to_thread(work.changes,self.current)
         if (root/'changes.patch').read_bytes()!=token[1]:raise ValueError('Правки в копии изменились. Повторите перенос.')
         source,_=await asyncio.to_thread(work.apply_patch,root)
-        jobs28.write_status(root,hint='Правки перенесены в '+str(source)+'. Следующее задание начнётся с них.')
+        jobs.write_status(root,hint='Правки перенесены в '+str(source)+'. Следующее задание начнётся с них.')
         self.refresh_jobs()
         self.note('Правки перенесены в '+str(source))
     async def browse_folder(self):
-        path=await asyncio.to_thread(desktop27.pick_folder,'Выберите папку проекта',self.w('src').value.strip())
+        path=await asyncio.to_thread(desktop.pick_folder,'Выберите папку проекта',self.w('src').value.strip())
         if path:
             self.w('src').value=str(Path(path))
-            projects26.remember_last(Path(path))
+            projects.remember_last(Path(path))
         self.note('Выбрана папка '+path if path else 'Выбор отменён')

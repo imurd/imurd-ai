@@ -24,3 +24,11 @@ def script(path,source,command=None):
         if command:
             path.with_name(command+'.cmd').write_text(f'@"{PYTHON}" "{path}" %*\r\n',encoding='utf8')
     return path
+
+def isolate():
+    """Checks must not see models of the real LM Studio and Ollama on this computer."""
+    import share
+    from pathlib import Path
+    share.lmstudio_dirs=lambda:[]
+    share.ollama_dir=lambda:Path(os.devnull)
+    share._cache=(0.0,{})

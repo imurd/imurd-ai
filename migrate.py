@@ -33,7 +33,7 @@ if __name__=='__main__':
     if len(sys.argv)>1:
         base=sys.argv[1]
     else:
-        from desktop27 import pick_folder
+        from desktop import pick_folder
         base=pick_folder('Выберите прежнюю папку программы (imurd AI или LocalAI) с файлом results.db',root.parent)
     if base:
         print('Импортировано строк:',migrate(base))

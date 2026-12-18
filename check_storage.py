@@ -1,7 +1,8 @@
+import check_support;check_support.isolate()
 import asyncio,tempfile,threading
 from pathlib import Path
 from unittest.mock import patch
-import manager,core,storage25 as st,work
+import manager,core,storage as st,work
 
 async def test(t):
     core.ROOT=t

@@ -1,8 +1,9 @@
+import check_support;check_support.isolate()
 import asyncio,tempfile,sys,json
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects26,updates,hardware
+import manager,core,work,projects,updates,hardware
 
 HW=dict(gpus=[dict(vendor='AMD',name='AMD Radeon RX 7600',vram_mib=8176,integrated=False)],cuda=None,ram_gib=16.0,cores=8,threads=16,arch='amd64')
 
@@ -12,7 +13,7 @@ async def main(t):
     core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
     core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'old/llama-server.exe')
     (t/'old').mkdir();(t/'old/llama-server.exe').touch();(t/'old/ggml-cuda.dll').touch();(t/'old/cudart64_12.dll').touch()
-    projects26.state_path=lambda:t/'last.json'
+    projects.state_path=lambda:t/'last.json'
     offer=('b500',{'llama-b500-bin-win-vulkan-x64.zip':{'size':30*2**20}},'llama-b500-bin-win-vulkan-x64.zip',None)
     def fake_engine(root,report,o):
         exe=root/'b500-vulkan/llama-server.exe'

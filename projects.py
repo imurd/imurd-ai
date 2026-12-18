@@ -9,13 +9,12 @@ def state_path():
     return work.PREF.with_name('last-project.json')
 
 def remember_last(path):
-    if path and Path(path).resolve()==(work.BASE/'L3').resolve():return
     core.save(state_path(),{'path':str(path) if path else ''})
 
 def restore():
     try:
         s=json.loads(state_path().read_text(encoding='utf8')).get('path','')
-        if s and Path(s).is_absolute() and Path(s).is_dir() and Path(s).resolve()!=(work.BASE/'L3').resolve():return s
+        if s and Path(s).is_absolute() and Path(s).is_dir():return s
     except (AttributeError,TypeError,OSError,ValueError):pass
     return ''
 
@@ -98,7 +97,7 @@ class Projects:
             return
         if key in ('forget','confirmproject'):
             path=w('src').value.strip()
-            if not path or w('sourcekind').value!='own':raise ValueError('Проверьте выбранный проект.')
+            if not path:raise ValueError('Проверьте выбранный проект.')
             if path in self.projectdb:
                 if key=='forget':
                     self.pending_project=('project',path)

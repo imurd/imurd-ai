@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Button,DataTable,RichLog
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop27,projects26
+import core,lab,work,desktop,projects
 
 STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
     'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
@@ -45,7 +45,6 @@ class Job:
     test:str
     agents:str=''
     cont:bool=False
-    demo:bool=False
     key:str=field(default_factory=lambda:'q'+datetime.now().strftime('%H%M%S%f'))
     root:Path|None=None
     abort:threading.Event=field(default_factory=threading.Event)
@@ -123,7 +122,7 @@ class Jobs:
         finished=root is not None and state not in ACTIVE
         w('jobdir').display=w('diffjob').display=self.current is not None
         w('joblog').display=root is not None and any(root.glob('*-agent.log'))
-        w('applyjob').display=finished and s.get('mode')!='read' and not s.get('applied') and not s.get('demo') and state in ('done','nochange','failed','stopped','interactive','unknown')
+        w('applyjob').display=finished and s.get('mode')!='read' and not s.get('applied') and state in ('done','nochange','failed','stopped','interactive','unknown')
         w('killjob').display=state in ACTIVE
         w('killjob').label='Убрать из очереди' if state=='queued' else 'Остановить'
         if not key:
@@ -173,7 +172,7 @@ class Jobs:
                     self.refresh_jobs()
                     s=read_status(job.root) if job.root else {}
                     if time.monotonic()-started>20:
-                        desktop27.toast(f'{core.NAME} · {job.source.name} · {STATES.get(s.get("state"),"остановлено")}',(s.get('result') or s.get('error') or job.task)[:200])
+                        desktop.toast(f'{core.NAME} · {job.source.name} · {STATES.get(s.get("state"),"остановлено")}',(s.get('result') or s.get('error') or job.task)[:200])
                         self.bell()
     async def server_for_jobs(self):
         """Model id, context and URL of a ready server; starts the own server when needed."""
@@ -201,9 +200,9 @@ class Jobs:
             task='Это продолжение работы. Изменения прошлого задания уже есть в коде.\nПрошлое задание:\n'+done+'\n\nНовое задание:\n'+task
         folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous)
         job.root=folder.parent
-        write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,demo=job.demo,
+        write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,
             continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'))
-        if not job.demo:projects26.remember_last(job.source)
+        projects.remember_last(job.source)
         self.selected_job=job.root.name
         self.refresh_jobs()
         try:
@@ -214,7 +213,6 @@ class Jobs:
         nochange=result.startswith(work.NOCHANGE)
         if nochange:hint='Агент не изменил файлы. Откройте «Ответ агента»: возможно, он только описал решение. Уточните задание и запустите снова.'
         elif job.mode=='read':hint='Анализ завершён. Исходный проект не изменялся.'
-        elif job.demo:hint='Учебный пример не изменяется. Посмотрите правки и ответ агента.'
         else:hint='Проверьте правки. «Перенести в проект…» применит их; следующее задание с галочкой «Продолжить» начнётся с них.'
         write_status(job.root,state='nochange' if nochange else 'done',result=result,hint=hint,finished=datetime.now().isoformat(timespec='seconds'))
     def stop_job(self):

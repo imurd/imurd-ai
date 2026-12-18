@@ -1,4 +1,4 @@
-import storage25
+import storage
 """Install one checked update. No recursive cleanup of user directories."""
 import asyncio, contextlib, hashlib, json, os, re, shutil, tempfile
 from pathlib import Path
@@ -118,7 +118,7 @@ async def apply(app,kind,report):
                 raise ValueError('В каталоге назначения обнаружена ссылка.')
             created=not dest.exists()
             new=await asyncio.to_thread(updates.model,core.ROOT/'models',old,report,app.model_offer)
-        pinned=storage25.default()
+        pinned=storage.default()
         selected=(exe,new,profile)
         stopped=False
         committed=False

@@ -1,8 +1,9 @@
+import check_support;check_support.isolate()
 import asyncio,tempfile,sys,json,shutil
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects26,updates,hardware
+import manager,core,work,projects,updates,hardware
 
 HW=dict(gpus=[dict(vendor='Intel',name='Intel(R) UHD Graphics',vram_mib=2048,integrated=True)],cuda=None,ram_gib=8.0,cores=4,threads=8,arch='amd64')
 
@@ -12,7 +13,7 @@ async def main(t):
     manager.STATE=core.STATE=t/'state.json'
     core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
     core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'missing/llama-server.exe')
-    projects26.state_path=lambda:t/'last.json'
+    projects.state_path=lambda:t/'last.json'
     calls=[]
     def fake_engine(root,report,offer):
         calls.append(('engine',offer[2]))

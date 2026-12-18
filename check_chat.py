@@ -1,8 +1,9 @@
+import check_support;check_support.isolate()
 import asyncio,tempfile,sys,json,threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects26
+import manager,core,work,projects
 
 seen=[]
 script={'mode':'answer'}
@@ -30,7 +31,7 @@ async def main(t):
     manager.STATE=core.STATE=t/'state.json'
     core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
     core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'llama-server.exe')
-    projects26.state_path=lambda:t/'last.json'
+    projects.state_path=lambda:t/'last.json'
     app=manager.Manager()
     async with app.run_test(size=(122,45)) as p:
         await p.pause(.3)

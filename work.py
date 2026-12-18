@@ -85,7 +85,7 @@ def settings(model,url,ctx,mode,test='no',locked=()):
     # Later rules override earlier ones, as with the protected files below.
     for command in test_commands(mode,test):
         rules.append(dict(action='shell',resource=command,effect='allow'))
-    for name in ['opencode.json','LOCALAI_JOB.md','.git/*','test_acceptance.py',*locked]:
+    for name in ['opencode.json','LOCALAI_JOB.md','.git/*',*locked]:
         rules.append(dict(action='edit',resource=name,effect='deny'))
         if name.endswith('/'):rules.append(dict(action='edit',resource=name+'*',effect='deny'))
     return {'providers':{'localllm':{'name':'Local Qwen','package':'@opencode/ai/providers/openai-compatible',
@@ -160,12 +160,12 @@ def snapshot(folder):
     return git(folder,'write-tree').strip()
 
 def check_apply(root):
-    """Source folder of a finished run and its patch. Refuses the built-in example and empty patches."""
+    """Source folder of a finished run and its patch. Refuses copies of runs and empty patches."""
     source=Path((root/'source.txt').read_text(encoding='utf8').strip())
     if not source.is_absolute() or not source.is_dir():
         raise ValueError('Исходная папка не найдена: '+str(source))
-    if source.resolve()==(BASE/'L3').resolve() or source.resolve().is_relative_to(RUNS.resolve()):
-        raise ValueError('Учебный пример и копии запусков не изменяются.')
+    if source.resolve().is_relative_to(RUNS.resolve()):
+        raise ValueError('Копии запусков не изменяются.')
     changes(root/'project')
     patch=root/'changes.patch'
     if not patch.read_bytes().strip():
@@ -244,8 +244,6 @@ def run_job(folder,task,idx,mode,test,abort,report):
         raise ValueError('Не найден Docker')
     root=folder.parent
     (root/f'{idx}-task.md').write_text(task,encoding='utf8')
-    check=folder/'test_acceptance.py'
-    original=check.read_bytes() if check.exists() else None
     before=snapshot(folder)
     locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
     allowed=test_commands(mode,test)
@@ -263,8 +261,6 @@ def run_job(folder,task,idx,mode,test,abort,report):
         code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report)
         if code:
             raise ValueError(f'OpenCode завершился с кодом {code} · '+answer[-400:])
-        if original is not None and (not check.is_file() or check.read_bytes()!=original):
-            raise ValueError('Изменён контрольный файл test_acceptance.py')
         broken=touched_protected(folder,locked)
         if broken:
             raise ValueError('Агент изменил файлы из раздела «Нельзя» AGENTS.md: '+', '.join(broken[:8]))

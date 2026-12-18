@@ -1,4 +1,4 @@
-import check_support
+import check_support;check_support.isolate()
 import json,socket,sys,tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))

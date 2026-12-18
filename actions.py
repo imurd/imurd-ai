@@ -1,15 +1,15 @@
-import projects26
-import replace24
+import projects
+import replace
 import asyncio,json,time,os,subprocess,re
 from pathlib import Path
 from textual.widgets import Static,Button,Input,Select,TextArea,Checkbox,RichLog
 from textual.containers import Horizontal,VerticalScroll
-import work,core,updates,lab,hardware,desktop27
+import work,core,updates,lab,hardware,desktop
 
 def buttons(*rows):
     return Horizontal(*(Button(txt,id=k,variant='success' if k=='runjobs' else 'default') for k,txt in rows))
 class Extras:
-    def init23(self):
+    def init_actions(self):
         self.activity=''
         self.started=0
         self.lastmsg=''
@@ -29,7 +29,7 @@ class Extras:
         self.note('OpenCode работает' if ' · журнал ' in msg else msg)
         if ' · журнал ' not in msg:self.w('jobstatus').write(msg)
     def show_projects(self,path):
-        projects26.remember_last(path)
+        projects.remember_last(path)
         self.projectdb[str(path)]=self.prefs()
         core.save(work.PREF,self.projectdb)
         self.w('projects').set_options([(k,k) for k in self.projectdb])
@@ -62,7 +62,7 @@ class Extras:
                 os.startfile(str(max(logs,key=lambda p:p.stat().st_mtime)))
             else:
                 self.feedback(await asyncio.to_thread(work.changes,self.current) or 'Нет изменений')
-                if desktop27.open_in_vscode(self.current):
+                if desktop.open_in_vscode(self.current):
                     self.note('Копия открыта в VS Code · правки во вкладке Source Control')
                 elif os.name=='nt':
                     subprocess.Popen(['notepad.exe',str(self.current.parent/'changes.patch')])
@@ -72,7 +72,7 @@ class Extras:
         m=re.match(r'([0-9.]+)%',text)
         if m:
             self.w('progress').update(total=100,progress=float(m[1]))
-    async def update23(self,key):
+    async def run_update(self,key):
         w=self.w
         for k in ('checkmodel','checkengine','model','exe','profile','backend'):w(k).disabled=True
         w('progress').display=w('abortupdate').display=True
@@ -111,7 +111,7 @@ class Extras:
             # Marks written before 2.7 hold only the tag of a CUDA 12 build.
             marks={f'{tag}-{backend}'}|({tag} if backend=='cuda-12.4' else set())
             target=core.ROOT/'versions'/f'{tag}-{backend}'
-            if self.engine_mode=='replace':installed=replace24.tag_for(exe) in marks
+            if self.engine_mode=='replace':installed=replace.tag_for(exe) in marks
             else:installed=exe==target/'llama-server.exe'
             self.w('engine').label='Заменить сборку' if self.engine_mode=='replace' else 'Установить сборку'
             self.w('engine').display=not installed
@@ -119,7 +119,7 @@ class Extras:
             where='замена в '+str(exe.parent) if self.engine_mode=='replace' else 'установка в '+str(target)
             self.update_event(f'{tag} · {hardware.BACKENDS[backend]} · {size/2**20:.1f} MiB · '+('уже установлено' if installed else where))
         else:
-            await replace24.apply(self,key,report)
+            await replace.apply(self,key,report)
         if self.abort.is_set() and key.startswith('check'): raise InterruptedError('Отменено')
         self.w('progress').update(total=100,progress=100)
         self.w('progress').display=False

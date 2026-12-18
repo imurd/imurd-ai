@@ -5,7 +5,7 @@ from collections import defaultdict
 import psutil
 from textual.widgets import Static,Button,Collapsible
 from textual.containers import Horizontal,Vertical
-import core,updates,share27
+import core,updates,share
 
 def view():
     yield Static(id='disk',markup=False,classes='dim')
@@ -90,7 +90,7 @@ def duplicates(paths,cancel,report):
 
 def guard(app,p):
     if p not in core.models():raise ValueError('Файл отсутствует. Нажмите F6.')
-    if share27.owner(p):raise ValueError(f'Файл принадлежит {share27.owner(p)}. Удалите модель в этой программе.')
+    if share.owner(p):raise ValueError(f'Файл принадлежит {share.owner(p)}. Удалите модель в этой программе.')
     if re.search(r'-\d{5}-of-\d{5}\.gguf$',p.name,re.I):raise ValueError('Удаление отдельной части модели отключено.')
     if app.s.alive() and app.s.active[1].samefile(p):raise ValueError('Модель работает. Сначала остановите сервер.')
     if default().get('model')==str(p):raise ValueError('Сначала снимите выбор по умолчанию или назначьте другую модель.')
@@ -162,7 +162,7 @@ class Storage:
         p=Path(self.val('model'))
         if key=='tolmstudio':
             self.close_remove()
-            user_repo=await asyncio.to_thread(share27.to_lmstudio,p,updates.repo(p))
+            user_repo=await asyncio.to_thread(share.to_lmstudio,p,updates.repo(p))
             self.note(f'Модель видна в LM Studio как {user_repo}. Это жёсткая ссылка: место на диске не занято, удаление в одной программе не трогает другую.')
             return
         if key=='pin':

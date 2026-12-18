@@ -1,7 +1,7 @@
-import check_support
+import check_support;check_support.isolate()
 import asyncio,tempfile,socket
 from pathlib import Path
-import manager,core,work,profiles26
+import manager,core,work,profiles
 from textual.widgets import TabbedContent
 async def run(t):
     core.ROOT=manager.ROOT=t
@@ -31,7 +31,7 @@ class Test(BaseHTTPRequestHandler):
 HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),Test).serve_forever()
 """)
     core.CFG['server']=str(exe)
-    for args in core.PROFILES.values():profiles26.parse(args)
+    for args in core.PROFILES.values():profiles.parse(args)
     app=manager.Manager()
     async with app.run_test(size=(110,35)) as p:
         w=app.w

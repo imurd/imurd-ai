@@ -1,3 +1,4 @@
+import check_support;check_support.isolate()
 from unittest.mock import patch
 from pathlib import Path
 from io import BytesIO
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         assert old.read_bytes()==b'GGUForiginal'
     print('PASS')
 
-from replace24 import swap_build,tag_for
+from replace import swap_build,tag_for
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     base=Path(d)
     exe=base/'llama-server.exe'

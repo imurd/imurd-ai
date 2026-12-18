@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import core,lab,work,brief27
+import core,lab,work,brief
 
 TASKS=ROOT/'bench'/'tasks'
 OUT=ROOT/'bench'/'results'
@@ -33,10 +33,10 @@ def one(task_dir,variant,model,ctx,runs):
     agents=''
     if variant=='B':
         try:
-            agents=brief27.describe(src)
-            qa=brief27.questions(task,agents,src)
+            agents=brief.describe(src)
+            qa=brief.questions(task,agents,src)
             # v2: nobody answers, the questions stay open; v1 passed the model's own suggestions as answers.
-            task=brief27.compose(task,[(q,'') for q,_ in qa] if ANSWERS=='empty' else qa,agents,src)
+            task=brief.compose(task,[(q,'') for q,_ in qa] if ANSWERS=='empty' else qa,agents,src)
         except Exception as e:
             # A wizard failure is a failure of variant B, as it would be for a user.
             row.update(wizard_s=round(time.perf_counter()-t0,1),result='wizard error: '+str(e)[:200],agent_s=0,

@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.request import Request,urlopen
 import psutil
 import hardware
-import share27
+import share
 
 NAME='imurd AI'
 VERSION='2.7'
@@ -52,11 +52,11 @@ def models():
         if p.is_file() and not p.name.lower().startswith(AUXILIARY)]
     # A hard link shared with LM Studio is one file: keep our path, skip the second name.
     seen={(s.st_dev,s.st_ino) for s in map(Path.stat,own)}
-    other=[p for p in share27.foreign() if (p.stat().st_dev,p.stat().st_ino) not in seen]
+    other=[p for p in share.foreign() if (p.stat().st_dev,p.stat().st_ino) not in seen]
     return sorted([*own,*other],key=lambda p:p.stat().st_size)
 
 def model_label(p):
-    label=share27.foreign().get(p)
+    label=share.foreign().get(p)
     return f'{label}  /  {p.stat().st_size/2**30:.2f} GiB' if label else f'{p.name}  /  {p.stat().st_size/2**30:.2f} GiB  /  {p.parent.name[:8]}'
 
 def servers():
