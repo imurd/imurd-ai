@@ -11,19 +11,22 @@ The user interface is in Russian.
 - **Picks a build for your hardware.** Detects the GPU, VRAM, RAM and CPU cores, then installs the matching llama.cpp build: CUDA 13 or CUDA 12 for NVIDIA, Vulkan for AMD and Intel, CPU-only otherwise. Integrated graphics is kept out of the way when a discrete GPU is present.
 - **Suggests a model that fits.** A catalog of single-file GGUF models from [ggml-org](https://huggingface.co/ggml-org), rated for your machine: fits, fits but slow, does not fit. It downloads the model with a SHA-256 check and creates a launch profile: context size from free memory, threads by physical cores, quantized KV cache when memory is tight.
 - **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. You review the diff and apply it to your project with one button.
+- **Shares models with LM Studio and Ollama.** Models they already downloaded appear in the list and run in place; ours can be shown in LM Studio through a hard link. No copies, no second download, no network.
+- **Task wizard and templates.** AGENTS.md from the project, clarifying questions, a structured task; ready templates for common jobs. A job can continue from the previous run.
+- **Convenience.** Windows notification when a job ends, edits open in VS Code, desktop shortcuts, a browser chat without the terminal (`chat.bat`).
 - **Chat**, benchmarks, profile tuning, model and build updates with rollback.
 
 ## Requirements
 
 - Windows 10/11 x64
-- Python 3.12 in `PATH`
+- Python is not needed for the portable archive. From source: Python 3.12 in `PATH`
 - For coding tasks: [Git](https://git-scm.com) and the OpenCode CLI 2.x in `PATH` (tested with 2.0.15)
 - Optional: Docker Desktop with Linux containers, to run project tests in an isolated container
 
 ## Quick start
 
-1. Download or clone the repository.
-2. Run `start.bat`. On first launch it creates `.venv`, installs dependencies and creates `settings.json` from `settings.example.json`.
+1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases) and unpack it. It contains an embedded Python and all dependencies. Or clone the repository: then `start.bat` creates `.venv` on first launch.
+2. Run `start.bat`. On first launch it creates `settings.json` from `settings.example.json`.
 3. Open the **Модель** tab → **Подбор под этот компьютер** and press **Скачать и настроить**. This installs llama.cpp, downloads the recommended model and creates a profile.
 4. Ask something in the **Чат** tab, or open the **Задача** tab, choose your project folder, describe the task and run it.
 

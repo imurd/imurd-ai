@@ -1,5 +1,10 @@
 @echo off
 cd /d "%~dp0"
+rem Portable build: embedded Python next to the app, nothing to install.
+if exist python\python.exe (
+ python\python.exe manager.py || goto fail
+ exit /b 0
+)
 if not exist .venv\Scripts\python.exe (
  python -m venv .venv || goto fail
 )

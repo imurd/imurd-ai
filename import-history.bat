@@ -1,7 +1,9 @@
 @echo off
 cd /d "%~dp0"
-if exist .venv\Scripts\python.exe (
- .venv\Scripts\python.exe migrate.py
+set PY=.venv\Scripts\python.exe
+if exist python\python.exe set PY=python\python.exe
+if exist "%PY%" (
+ "%PY%" migrate.py
 ) else (
  echo Run start.bat first
 )
