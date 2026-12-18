@@ -47,4 +47,4 @@ async def run(t):
             await app.dispatch('confirmrun')
         assert not item.exists() and original.exists()
     print('Projects PASS')
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:asyncio.run(run(Path(d)))
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:asyncio.run(run(Path(d).resolve()))

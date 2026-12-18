@@ -1,4 +1,5 @@
 import asyncio,tempfile,sys
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import manager,core,work,projects26
@@ -14,7 +15,9 @@ async def main(t):
     src=t/'proj'
     src.mkdir()
     (src/'a.py').write_text('a=1\n')
-    folder=work.prepare(src,'m','http://x',4096,'dev','task',lambda m:None)
+    # prepare() checks that OpenCode is in PATH; the agent itself is not run here.
+    with patch('work.shutil.which',return_value='opencode'):
+        folder=work.prepare(src,'m','http://x',4096,'dev','task',lambda m:None)
     (folder/'a.py').write_text('a=2\n')
     app=manager.Manager()
     async with app.run_test(size=(122,45)) as p:
@@ -41,4 +44,4 @@ async def main(t):
         print('UI apply PASS')
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    asyncio.run(main(Path(d)))
+    asyncio.run(main(Path(d).resolve()))

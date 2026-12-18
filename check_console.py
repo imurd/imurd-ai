@@ -105,4 +105,4 @@ print('agent reply')
         print('PASS')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        asyncio.run(run(Path(d)))
+        asyncio.run(run(Path(d).resolve()))

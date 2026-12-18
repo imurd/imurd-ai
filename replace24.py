@@ -113,7 +113,8 @@ async def apply(app,kind,report):
                 return
             before=stamp(old)
             dest=core.ROOT/'models'/('models--'+name.replace('/','--'))/'snapshots'/rev/rel
-            if dest.is_symlink() or dest.resolve()!=dest.absolute():
+            # Compare link by link: resolve() also expands 8.3 short names, which are not links.
+            if any(p.is_symlink() or p.is_junction() for p in (dest,*dest.parents) if p.exists() or p.is_symlink()):
                 raise ValueError('В каталоге назначения обнаружена ссылка.')
             created=not dest.exists()
             new=await asyncio.to_thread(updates.model,core.ROOT/'models',old,report,app.model_offer)
