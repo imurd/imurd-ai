@@ -56,6 +56,19 @@ def protected(agents_md):
                     out.append(item.removeprefix('./'))
     return list(dict.fromkeys(out))
 
+def project_python(root):
+    """Interpreter for local tests: the project's own virtual environment has its dependencies and pytest.
+    Then the system python; the one of this program is the last resort, it has only Textual and psutil."""
+    try:source=Path((root/'source.txt').read_text(encoding='utf8').strip())
+    except OSError:source=None
+    for venv in ('.venv','venv','env'):
+        exe=source/venv/'Scripts'/'python.exe' if source else None
+        if exe and exe.is_file():return str(exe)
+    system=shutil.which('python')
+    # The Microsoft Store alias in WindowsApps opens the Store instead of running Python.
+    if system and 'windowsapps' not in system.lower():return system
+    return sys.executable
+
 def touched_protected(folder,patterns):
     """Changed files of the copy that match a protected path or mask."""
     if not patterns:return []
@@ -269,7 +282,7 @@ def run_job(folder,task,idx,mode,test,abort,report):
                 '--mount',f'type=bind,source={folder.resolve()},target=/work,readonly','-w','/work',
                 'python:3.12-slim','python','-B','-m','unittest','discover','-v']
         else:
-            args=[sys.executable,'-B','-m']+(['pytest','-q','-p','no:cacheprovider'] if test=='pytest' else ['unittest','discover','-v'])
+            args=[project_python(root),'-B','-m']+(['pytest','-q','-p','no:cacheprovider'] if test=='pytest' else ['unittest','discover','-v'])
         try:
             code,output=execute(args,folder,root/f'{idx}-{attempt}-tests.log',abort,report,600)
         except InterruptedError:
@@ -281,4 +294,4 @@ def run_job(folder,task,idx,mode,test,abort,report):
         if not code and 'Ran 0 tests' not in output:
             return 'Тесты прошли · '+output.strip()[-120:]
         message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.\n'+output
-    raise ValueError('После трёх попыток проверки не прошли. Очередь остановлена.')
+    raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')

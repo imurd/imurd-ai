@@ -14,6 +14,7 @@ import core,lab,work,brief27
 
 TASKS=ROOT/'bench'/'tasks'
 OUT=ROOT/'bench'/'results'
+ANSWERS='empty'
 
 def judge(folder,hidden):
     """(hidden tests passed, visible tests passed, short output)."""
@@ -34,7 +35,8 @@ def one(task_dir,variant,model,ctx,runs):
         try:
             agents=brief27.describe(src)
             qa=brief27.questions(task,agents,src)
-            task=brief27.compose(task,qa,agents,src)
+            # v2: nobody answers, the questions stay open; v1 passed the model's own suggestions as answers.
+            task=brief27.compose(task,[(q,'') for q,_ in qa] if ANSWERS=='empty' else qa,agents,src)
         except Exception as e:
             # A wizard failure is a failure of variant B, as it would be for a user.
             row.update(wizard_s=round(time.perf_counter()-t0,1),result='wizard error: '+str(e)[:200],agent_s=0,
@@ -86,7 +88,11 @@ def main():
     ap.add_argument('--exe',default=None)
     ap.add_argument('--resume')
     ap.add_argument('--rejudge')
+    ap.add_argument('--answers',choices=['empty','defaults'],default='empty',help='empty: wizard v2; defaults: v1')
+    ap.add_argument('--variants',default='AB',help='AB or B to repeat only the wizard runs')
     args=ap.parse_args()
+    global ANSWERS
+    ANSWERS=args.answers
     if args.rejudge:
         data=rejudge(args.rejudge)
         print(summary(data['rows']))
@@ -110,7 +116,7 @@ def main():
         for rep in range(args.reps):
             for i,task_dir in enumerate(sorted(p for p in TASKS.iterdir() if p.is_dir())):
                 # Alternate the order so drift (heat, cache) does not favour one variant.
-                for variant in ('AB' if (i+rep)%2==0 else 'BA'):
+                for variant in [v for v in ('AB' if (i+rep)%2==0 else 'BA') if v in args.variants]:
                     if (task_dir.name,variant,rep) in done:continue
                     row=one(task_dir,variant,model_id,ctx,OUT/'runs')
                     row['rep']=rep

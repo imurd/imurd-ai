@@ -104,21 +104,29 @@ def questions(task,agents,src):
     context=agents or digest(src,8000)
     prompt=('Ты помогаешь поставить задачу ИИ-агенту для кода. Ниже описание проекта и задача от пользователя. '
         'Задай от 0 до 5 уточняющих вопросов, ответы на которые меняют реализацию: имена функций и файлов, формат данных, '
-        'поведение в крайних случаях, что считать готовым. Не спрашивай то, что видно из проекта. К каждому вопросу предложи разумный ответ по умолчанию, '
-        'согласованный с кодом проекта. Ответь только JSON-массивом вида [{"q":"вопрос","default":"ответ"}].\n\n'
+        'поведение в крайних случаях, что считать готовым. Не спрашивай то, что видно из проекта. К каждому вопросу предложи разумный ответ, '
+        'согласованный с кодом проекта и выбирающий вариант, который полнее выполняет задачу, а не сужает её. Ответь только JSON-массивом вида [{"q":"вопрос","default":"ответ"}].\n\n'
         f'# Проект\n{context}\n\n# Задача\n{task}')
     return parse_questions(ask([{'role':'user','content':prompt}],1200))
 
 def compose(task,answers,agents,src):
     """Structured task the agent cannot misread: goal, files, constraints, done criteria, check."""
-    qa='\n'.join(f'- {q} — {a}' for q,a in answers if a.strip()) or '- (уточнений нет)'
+    # An unanswered question stays open: the model's own guess locked in a narrower task in the A/B bench.
+    qa='\n'.join(f'- {q} — '+(a.strip() or 'на усмотрение агента: выбери вариант, который полнее выполняет исходную задачу') for q,a in answers) or '- (уточнений нет)'
     context=agents or digest(src,8000)
     prompt=('Составь задание для ИИ-агента, который правит код этого проекта. Используй исходную формулировку, ответы на уточнения и описание проекта. '
         'Разделы: ## Цель, ## Что сделать (нумерованные шаги, с точными именами функций, файлов и форматов), ## Ограничения, '
         '## Готово, когда (проверяемые критерии), ## Проверка (команда тестов, если она есть в проекте). '
+        'Исходная задача главнее уточнений: если ответ сужает её цель или противоречит ей, следуй задаче. '
+        'Каждый шаг начинается с глагола действия: добавь, измени, исправь, удали, напиши. Не делай шагами «убедись» и «проверь». '
+        'В разделе «Готово, когда» перечисли проверяемое поведение кода: что вернуть и какую ошибку бросить на каком входе. '
         'Не добавляй требований, которых нет в задаче и ответах. Пиши кратко, по-русски. Ответь только текстом задания.\n\n'
         f'# Проект\n{context}\n\n# Исходная задача\n{task}\n\n# Уточнения\n{qa}')
-    return strip_fence(ask([{'role':'user','content':prompt}],1500))
+    return imperative(strip_fence(ask([{'role':'user','content':prompt}],1500)))
+
+def imperative(text):
+    """'Убедись, что X' as a step made the agent look and change nothing: turn it into an action."""
+    return re.sub(r'(?m)^(\s*(?:\d+[.)]|[-*])?\s*)(?:Убедись|Убедитесь|Проверь|Проверьте),?\s+что\s+',r'\1Сделай так: ',text)
 
 from textual.widgets import Static,Button,Input,TextArea,Collapsible
 from textual.containers import Horizontal,Vertical
@@ -133,9 +141,11 @@ def view():
             yield Button('Уточнить задание',id='clarify')
             yield Button('Собрать задание',id='compose',variant='success')
         with Vertical(id='qa'):
+            yield Static('Ответьте своими словами. Пустое поле — на усмотрение агента. Подсказка модели видна серым в поле.',classes='dim')
             for i in range(5):
                 yield Static(id=f'q{i}',markup=False)
                 yield Input(id=f'a{i}')
+            yield Button('Взять подсказки модели',id='acceptqa')
         yield Static('AGENTS.md для этого проекта · можно править',classes='heading')
         yield TextArea('',id='brief',soft_wrap=True)
         yield Button('Сохранить AGENTS.md',id='savebrief')
@@ -157,11 +167,17 @@ class Brief:
             self.w(f'q{i}').display=self.w(f'a{i}').display=has
             if has:
                 self.w(f'q{i}').update(f'{i+1}. {items[i][0]}')
-                self.w(f'a{i}').value=items[i][1]
+                self.w(f'a{i}').value=''
+                self.w(f'a{i}').placeholder='Подсказка модели: '+items[i][1] if items[i][1] else 'Ваш ответ'
         self.w('qa').display=bool(items)
     async def brief_action(self,key):
         w=self.w
         src=self.brief_source()
+        if key=='acceptqa':
+            for i,(_,hint) in enumerate(self.qa_items):
+                if not w(f'a{i}').value.strip():w(f'a{i}').value=hint
+            self.note('Подсказки подставлены в пустые поля · поправьте, если нужно')
+            return
         if key=='savebrief':
             save_brief(src,w('brief').text)
             self.note('AGENTS.md сохранён для '+str(src) if w('brief').text.strip() else 'AGENTS.md для проекта удалён')

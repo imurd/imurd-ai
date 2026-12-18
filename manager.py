@@ -761,7 +761,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
             return await self.run_flow()
         if key in ('applyjob','confirmapply','cancelapply'):
             return await self.apply_action(key)
-        if key=='savebrief':return await self.brief_action(key)
+        if key in ('savebrief','acceptqa'):return await self.brief_action(key)
         if key in ('send','bench','tune','series','experiment','start','restart','describe','clarify','compose'):
             e,m,_=self.selection()
             if not e.is_file() or not m.is_file():

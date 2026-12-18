@@ -77,6 +77,11 @@ class Jobs:
         self.job_refresh_at=0
         self.w('jobtable').add_columns('Начато','Проект','Задание','Состояние','Попытка','Итог')
         self.w('applyconfirm').display=False
+        # A job that was running when the program closed has no runner any more.
+        for status in work.RUNS.glob('*/status.json'):
+            s=read_status(status.parent)
+            if s.get('state') in ACTIVE:
+                write_status(status.parent,state='stopped',error='Программа была закрыта во время задания')
         self.refresh_jobs()
     def jobs_active(self):
         return self.job is not None or bool(self.jobq)

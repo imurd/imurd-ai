@@ -56,12 +56,17 @@ async def main(t):
         assert brief27.load_brief(src).startswith('## Назначение')
         w('jobtext').load_text('сделай удаление задач')
         await app.dispatch('clarify')
-        assert w('qa').display and w('a0').value=='remove_task(task_id)' and not w('q2').display,app.lastmsg
+        # the model's answer is only a hint: an empty field stays open for the agent
+        assert w('qa').display and w('a0').value=='' and 'remove_task(task_id)' in w('a0').placeholder and not w('q2').display,app.lastmsg
+        await app.dispatch('acceptqa')
+        assert w('a0').value=='remove_task(task_id)' and w('a1').value=='False'
+        w('a0').value=''
         w('a1').value='None'
         await app.dispatch('compose')
         assert w('jobtext').text.startswith('## Цель') and not w('qa').display,app.lastmsg
         last=prompts[-1]['messages'][-1]['content']
         assert 'сделай удаление задач' in last and 'Что вернуть, если задачи нет? — None' in last and '## Назначение' in last
+        assert 'Как назвать функцию удаления? — на усмотрение агента' in last and 'главнее уточнений' in last
         assert all(x['chat_template_kwargs']=={'enable_thinking':False} for x in prompts)
         # the saved brief comes back when the project is selected again, and lands in the copy only
         w('src').value='';await p.pause(.1);w('src').value=str(src);await p.pause(.1)
