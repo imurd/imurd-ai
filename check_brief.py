@@ -23,6 +23,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps({'choices':[{'message':{'content':answer}}]}).encode())
 
 class FakeServer:
+    log=None
     def alive(self):return True
     def stop(self):pass
 

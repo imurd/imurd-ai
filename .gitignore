@@ -17,5 +17,4 @@ Lab-*.csv
 Lab-*.html
 imurd-*.csv
 settings.json
-bench/results/runs/
-bench/results/*.log
+bench/results/
