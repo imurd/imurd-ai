@@ -1,0 +1,170 @@
+"""Hardware detection and llama.cpp build choice. Read-only: registry, nvidia-smi and psutil."""
+import re,subprocess,platform
+import psutil
+
+VENDORS={'10de':'NVIDIA','1002':'AMD','8086':'Intel'}
+BACKENDS={'cuda-13.5':'NVIDIA · CUDA 13','cuda-12.4':'NVIDIA · CUDA 12','vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':'Только процессор'}
+# The device name --list-devices prints for a working build of each backend.
+DEVICE={'cuda-13.5':'CUDA0','cuda-12.4':'CUDA0','vulkan':'Vulkan0','cpu':None}
+CLASS=r'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+
+def integrated(vendor,name):
+    if vendor=='Intel':
+        return not re.search(r'Arc.*\b[AB]\d{3}',name)
+    if vendor=='AMD':
+        return bool(re.search(r'Radeon\(TM\)( \d+M)? Graphics|Vega \d+ Graphics|Radeon Graphics',name))
+    return False
+
+def registry_gpus():
+    try:import winreg
+    except ImportError:return []
+    out=[]
+    try:root=winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,CLASS)
+    except OSError:return []
+    with root:
+        i=0
+        while True:
+            try:key=winreg.EnumKey(root,i)
+            except OSError:break
+            i+=1
+            if not key.isdigit():continue
+            try:
+                with winreg.OpenKey(root,key) as sub:
+                    def get(name):
+                        try:return winreg.QueryValueEx(sub,name)[0]
+                        except OSError:return None
+                    ven=re.search(r'ven_([0-9a-f]{4})',(get('MatchingDeviceId') or '').lower())
+                    if not ven or ven[1] not in VENDORS:continue
+                    size=get('HardwareInformation.qwMemorySize') or get('HardwareInformation.MemorySize') or 0
+                    if isinstance(size,bytes):size=int.from_bytes(size[:8],'little')
+                    out.append(dict(vendor=VENDORS[ven[1]],name=get('DriverDesc') or '?',vram_mib=int(size)//2**20))
+            except OSError:continue
+    return out
+
+def nvidia():
+    """Exact VRAM per NVIDIA GPU and the CUDA version the driver supports."""
+    try:
+        head=subprocess.run(['nvidia-smi'],capture_output=True,text=True,timeout=8).stdout
+        rows=subprocess.run(['nvidia-smi','--query-gpu=name,memory.total','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=8).stdout
+    except (OSError,subprocess.SubprocessError):
+        return [],None
+    m=re.search(r'CUDA (?:UMD )?Version:\s*(\d+)\.(\d+)',head)
+    gpus=[]
+    for line in rows.splitlines():
+        name,_,mem=line.rpartition(',')
+        if mem.strip().isdigit():gpus.append(dict(vendor='NVIDIA',name=name.strip(),vram_mib=int(mem)))
+    return gpus,(int(m[1]),int(m[2])) if m else None
+
+def detect():
+    found,cuda=nvidia()
+    for g in registry_gpus():
+        if g['vendor']=='NVIDIA' and found:continue
+        found.append(g)
+    for g in found:g['integrated']=integrated(g['vendor'],g['name'])
+    ram=psutil.virtual_memory()
+    return dict(gpus=found,cuda=cuda,ram_gib=round(ram.total/2**30,1),cores=psutil.cpu_count(False) or psutil.cpu_count() or 4,
+        threads=psutil.cpu_count() or 4,arch=platform.machine().lower())
+
+def choose(hw):
+    """Best build for this machine and the GPU it targets."""
+    dgpu=[g for g in hw['gpus'] if not g['integrated']]
+    nv=max((g for g in dgpu if g['vendor']=='NVIDIA'),key=lambda g:g['vram_mib'],default=None)
+    if nv and hw['cuda']:
+        if hw['cuda'][0]>=13:return 'cuda-13.5',nv
+        if hw['cuda']>=(12,4):return 'cuda-12.4',nv
+    best=max(dgpu,key=lambda g:g['vram_mib'],default=None)
+    if best:return 'vulkan',best
+    # Integrated graphics shares system RAM. The CPU build is the reliable default; Vulkan can be chosen manually.
+    return 'cpu',None
+
+def build_backend(folder):
+    """Backend of an installed llama.cpp folder, judged by the ggml DLLs next to llama-server.exe."""
+    if not (folder/'llama-server.exe').is_file():return None
+    names={p.name.lower() for p in folder.glob('*.dll')}
+    if 'ggml-cuda.dll' in names:
+        return 'cuda-13.5' if any(n.startswith('cudart64_13') for n in names) else 'cuda-12.4'
+    if 'ggml-vulkan.dll' in names:return 'vulkan'
+    return 'cpu'
+
+def parse_devices(text):
+    return [(m[1],m[2],int(m[3])) for m in re.finditer(r'^\s*(\w+\d+): (.+?) \((\d+) MiB',text,re.M)]
+
+def device_vendor(name):
+    low=name.lower()
+    return 'NVIDIA' if 'nvidia' in low else 'AMD' if 'amd' in low or 'radeon' in low else 'Intel' if 'intel' in low else ''
+
+def pick_devices(devices):
+    """--device value that keeps the model off integrated graphics when a discrete GPU exists. None means all."""
+    discrete=[d for d in devices if not integrated(device_vendor(d[1]),d[1])]
+    if not discrete or len(discrete)==len(devices):return None
+    return ','.join(d[0] for d in discrete)
+
+_devices={}
+def devices_for(exe):
+    s=exe.stat()
+    key=(str(exe),s.st_mtime_ns)
+    if key not in _devices:
+        try:
+            out=subprocess.run([str(exe),'--list-devices'],cwd=exe.parent,capture_output=True,text=True,errors='replace',timeout=30).stdout
+        except (OSError,subprocess.SubprocessError):
+            out=''
+        _devices[key]=parse_devices(out)
+    return _devices[key]
+
+GIB=2**30
+# Single-file GGUF from ggml-org (official llama.cpp conversions). active_gib: weights read per token, lower for MoE.
+CATALOG=[
+    dict(repo='ggml-org/Qwen3.5-0.8B-GGUF',file='Qwen3.5-0.8B-Q8_0.gguf',gib=0.78,active_gib=0.78,note='очень слабый ПК · короткие ответы'),
+    dict(repo='ggml-org/gemma-4-E2B-it-GGUF',file='gemma-4-E2B-it-Q4_0.gguf',gib=2.65,active_gib=2.65,note='8 ГБ ОЗУ без видеокарты'),
+    dict(repo='ggml-org/Qwen3.5-4B-GGUF',file='Qwen3.5-4B-Q4_K_M.gguf',gib=2.82,active_gib=2.82,note='8 ГБ ОЗУ · чат и код'),
+    dict(repo='ggml-org/gemma-4-E4B-it-GGUF',file='gemma-4-E4B-it-Q4_0.gguf',gib=4.28,active_gib=4.28,note='12–16 ГБ ОЗУ'),
+    dict(repo='ggml-org/gemma-4-12B-it-GGUF',file='gemma-4-12B-it-Q4_0.gguf',gib=6.72,active_gib=6.72,note='видеокарта 8 ГБ'),
+    dict(repo='ggml-org/gpt-oss-20b-GGUF',file='gpt-oss-20b-MXFP4.gguf',gib=11.28,active_gib=2.0,note='MoE · 16 ГБ ОЗУ, быстро и на процессоре'),
+    dict(repo='ggml-org/gemma-4-26B-A4B-it-GGUF',file='gemma-4-26B-A4B-it-Q4_0.gguf',gib=13.61,active_gib=2.3,note='MoE · 24 ГБ ОЗУ'),
+    dict(repo='ggml-org/Qwen3.6-35B-A3B-GGUF',file='Qwen3.6-35B-A3B-Q4_K_M.gguf',gib=19.13,active_gib=1.8,note='MoE · 32 ГБ ОЗУ + видеокарта'),
+    dict(repo='ggml-org/Qwen3.8-27B-GGUF',file='Qwen3.8-27B-Q4_K_M.gguf',gib=18.07,active_gib=18.07,note='видеокарта от 24 ГБ'),
+]
+RESERVE_GIB=2.5
+
+def budget(hw,backend):
+    """Memory a model may use: most of the RAM plus VRAM of the target GPU."""
+    gpu=0 if backend=='cpu' else (choose(hw)[1] or {}).get('vram_mib',0)/1024
+    return max(0.5,hw['ram_gib']-RESERVE_GIB-max(0,hw['ram_gib']-16)*0.1),gpu
+
+def rate(entry,hw,backend):
+    """(fits, fast, explanation). Speed is limited by the memory the active weights are read from."""
+    ram,vram=budget(hw,backend)
+    need=entry['gib']*1.1+0.75
+    if need>ram+vram*0.9:return False,False,f'нужно ≈{need:.0f} ГиБ памяти'
+    on_gpu=vram and entry['gib']*1.1<=vram*0.9
+    if on_gpu:return True,True,'целиком в видеопамяти'
+    # Weights spill to RAM: dense models become slow, MoE stays usable because few weights are read per token.
+    fast=entry['active_gib']<=(3.0 if vram else 2.9)
+    return True,fast,('часть в ОЗУ' if vram else 'в ОЗУ')+('' if fast else ' · медленно')
+
+def recommend(hw,backend):
+    rated=[(e,*rate(e,hw,backend)) for e in CATALOG]
+    ram,vram=budget(hw,backend)
+    # The recommendation leaves room for at least an 8K context.
+    good=[r for r in rated if r[1] and r[2] and ram+vram*0.9-r[0]['gib']*1.1>=2.5]
+    best=max(good,key=lambda r:r[0]['gib'],default=None) or next((r for r in rated if r[1]),None)
+    return rated,best[0] if best else CATALOG[0]
+
+def profile(hw,backend,model_gib):
+    """Launch arguments for this machine: context from spare memory, quantized KV cache when memory is tight."""
+    ram,vram=budget(hw,backend)
+    spare=ram+vram*0.9-model_gib*1.1
+    ctx=32768 if spare>=8 else 16384 if spare>=4 else 8192 if spare>=2 else 4096
+    args=['-c',str(ctx)]
+    if backend=='cpu':
+        args+=['-t',str(hw['cores']),'-tb',str(hw['threads'])]
+    else:
+        args+=['--fit','on','--fit-target','1024']
+    if spare<6 or hw['ram_gib']<=16:
+        args+=['-fa','on','-ctk','q8_0','-ctv','q8_0']
+    return f'Этот ПК · {ctx//1024}K',args
+
+def describe(hw):
+    gpus=', '.join(f'{g["name"]} · {g["vram_mib"]/1024:.0f} ГиБ'+(' (встроенная)' if g['integrated'] else '') for g in hw['gpus']) or 'видеокарта не найдена'
+    cuda=f' · драйвер CUDA {hw["cuda"][0]}.{hw["cuda"][1]}' if hw['cuda'] else ''
+    return f'{gpus}{cuda} · ОЗУ {hw["ram_gib"]:.0f} ГиБ · ядер {hw["cores"]}/{hw["threads"]}'

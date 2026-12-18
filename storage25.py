@@ -1,0 +1,184 @@
+"""Local disk inventory and single-file removal."""
+import asyncio,hashlib,json,re,shutil
+from pathlib import Path
+from collections import defaultdict
+import psutil
+from textual.widgets import Static,Button,Collapsible
+from textual.containers import Horizontal,Vertical
+import core,updates
+
+def view():
+    yield Static(id='disk',markup=False,classes='dim')
+    with Collapsible(title='Хранилище · по умолчанию, дубликаты и удаление',id='storage'):
+        yield Static(id='pinned',markup=False)
+        yield Static('Действия относятся к модели, выбранной выше.')
+        with Horizontal():
+            yield Button('По умолчанию',id='pin')
+            yield Button('Сверить с HF',id='revisions')
+            yield Button('Найти дубликаты',id='duplicates')
+            yield Button('Удалить…',id='remove')
+        yield Static(id='inventory',markup=False)
+        with Vertical(id='confirmation'):
+            yield Static(id='warning',markup=False)
+            with Horizontal():
+                yield Button('Отмена',id='keep')
+                yield Button('Удалить файл навсегда',id='erase',variant='error')
+
+def default():
+    try:return json.loads((core.ROOT/'default.json').read_text('utf8'))
+    except (ValueError,OSError):return {}
+
+def startup(prefs):
+    d=default()
+    if d.get('model') in map(str,core.models()):
+        return dict(prefs,**d)
+    return prefs
+
+def identity(path):
+    s=path.stat()
+    return (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns)
+
+def summary(paths):
+    sizes={}
+    disks={}
+    revisions=defaultdict(list)
+    for p in paths:
+        try:
+            device,inode,size,_=identity(p)
+            sizes[device,inode or str(p.resolve())]=size
+            if device not in disks:
+                disks[device]=f'{p.resolve().anchor} свободно {shutil.disk_usage(p.resolve().parent).free/2**30:.1f} ГиБ'
+            snap=updates.snapshot(p)
+            revisions[updates.repo(p),str(p.relative_to(snap))].append(snap)
+        except (OSError,ValueError,StopIteration):continue
+    if not disks:
+        disks[0]=f'{core.ROOT.anchor} свободно {shutil.disk_usage(core.ROOT).free/2**30:.1f} ГиБ'
+    notes=[]
+    for (repo,name),snaps in revisions.items():
+        if len(snaps)<2:continue
+        known=set()
+        for s in snaps:
+            try:known.add((s.parent.parent/'refs/main').read_text().strip())
+            except OSError:pass
+        ids=', '.join(s.name[:9] for s in snaps)
+        notes.append(f'{repo} / {name} · {ids}')
+        if len(known)==1 and any(s.name in known for s in snaps):
+            others=[s.name[:9] for s in snaps if s.name not in known]
+            if others:notes.append('Отличаются от локальной refs/main · '+', '.join(others))
+    return '   ·   '.join([f'Моделей {len(paths)}  /  {sum(sizes.values())/2**30:.2f} ГиБ',*disks.values()]),notes
+
+def duplicates(paths,cancel,report):
+    groups=defaultdict(list)
+    for p in paths:groups[p.stat().st_size].append(p)
+    candidates=[p for items in groups.values() if len(items)>1 for p in items]
+    total=sum(p.stat().st_size for p in candidates)
+    done=0
+    hashes=defaultdict(list)
+    for p in candidates:
+        before=identity(p)
+        h=hashlib.sha256()
+        with p.open('rb') as f:
+            while chunk:=f.read(8*1024**2):
+                if cancel.is_set():raise InterruptedError('Поиск остановлен')
+                h.update(chunk)
+                done+=len(chunk)
+                report(f'SHA-256 · {done/max(1,total):.0%} · {p.name}')
+        if before!=identity(p):raise ValueError('Файл изменился. Повторите поиск.')
+        hashes[h.hexdigest()].append(p)
+    return ['Одинаковое содержимое · '+key[:10]+'\n'+'\n'.join(map(str,items)) for key,items in hashes.items() if len(items)>1]
+
+def guard(app,p):
+    if p not in core.models():raise ValueError('Файл отсутствует. Нажмите F6.')
+    if re.search(r'-\d{5}-of-\d{5}\.gguf$',p.name,re.I):raise ValueError('Удаление отдельной части модели отключено.')
+    if app.s.alive() and app.s.active[1].samefile(p):raise ValueError('Модель работает. Сначала остановите сервер.')
+    if default().get('model')==str(p):raise ValueError('Сначала снимите выбор по умолчанию или назначьте другую модель.')
+    if any(v.get('model')==str(p) for v in app.projectdb.values()):
+        raise ValueError('Модель сохранена для проекта. Сначала сохраните проект с другой моделью.')
+    for proc in psutil.process_iter(['name']):
+        if (proc.info['name'] or '').lower() not in ('llama-server.exe','llama-server','llama-cli.exe','llama-cli'):continue
+        try:
+            args=proc.cmdline()
+            models=[args[i+1] for i,x in enumerate(args[:-1]) if x in ('-m','--model')]
+            if not models:raise ValueError('Неизвестная активная модель. Закройте внешний llama.cpp.')
+            for m in models:
+                other=Path(m)
+                if not other.is_absolute():other=Path(proc.cwd())/other
+                if p.samefile(other):raise ValueError('Файл используется внешним процессом llama.cpp.')
+        except psutil.NoSuchProcess:continue
+        except (psutil.AccessDenied,OSError):raise ValueError('Не удалось проверить внешний llama.cpp. Закройте его.')
+    for parent in p.parents:
+        if parent.is_symlink() or getattr(parent,'is_junction',lambda:False)():
+            raise ValueError('Для удаления откройте настоящий каталог без ссылок.')
+    return p,identity(p),p.lstat().st_ino
+
+class Storage:
+    def close_remove(self):
+        self.pending_remove=None
+        self.w('confirmation').display=False
+    def inventory(self,paths):
+        self.close_remove()
+        disk,self.revisions=summary(paths)
+        self.w('disk').update(disk)
+        self.w('inventory').update('\n'.join(self.revisions) or 'Других локальных ревизий тех же файлов нет.')
+        self.show_default()
+    def show_default(self):
+        d=default()
+        self.pin_choice=d
+        self.pin_label()
+        self.w('pinned').update('При запуске · '+(Path(d['model']).name+' · '+d.get('profile','') if d.get('model') else 'последний сохранённый выбор'))
+    def pin_label(self):
+        d=getattr(self,'pin_choice',{})
+        self.w('pin').label='Снять выбор' if d.get('model')==self.w('model').value and d.get('profile')==self.w('profile').value else 'По умолчанию'
+    async def storage_action(self,key):
+        w=self.w
+        if key=='keep':
+            self.close_remove()
+            self.note('Файл сохранён')
+            return
+        if key=='revisions':
+            self.close_remove()
+            paths=core.models()
+            lines=[]
+            for i,path in enumerate(paths,1):
+                if self.abort.is_set():raise InterruptedError('Проверка остановлена')
+                self.note(f'Hugging Face · {i}/{len(paths)} · {path.name}')
+                try:
+                    _,snap,_,rev,_,_=await asyncio.to_thread(updates.model_meta,path)
+                    state='актуальная ревизия' if snap.name==rev else f'другая ревизия · в HF {rev[:9]}'
+                    lines.append(f'{path.name} · {snap.name[:9]} · {state}')
+                except Exception as error:lines.append(f'{path.name} · не проверено · {error}')
+                w('inventory').update('\n'.join(lines))
+            self.note('Сверка завершена. Файлы не изменены.')
+            return
+        if key=='duplicates':
+            self.close_remove()
+            found=await asyncio.to_thread(duplicates,core.models(),self.abort,lambda m:self.call_from_thread(self.note,m))
+            result=f'Групп одинаковых файлов · {len(found)}'
+            w('inventory').update('\n'.join(self.revisions+[result]+found))
+            self.note(result)
+            return
+        p=Path(self.val('model'))
+        if key=='pin':
+            self.close_remove()
+            if not p.is_file():raise ValueError('Файл не найден')
+            d=dict(model=str(p),profile=self.val('profile'))
+            reset=default()==d
+            core.save(core.ROOT/'default.json',{} if reset else d)
+            self.show_default()
+            self.note('Выбор снят' if reset else 'Выбор сохранён для следующего открытия '+core.NAME+'.')
+            return
+        if key=='remove':
+            self.close_remove()
+            self.pending_remove=guard(self,p)
+            detail='Будет удалена только ссылка. Данные могут остаться на диске.' if p.is_symlink() or p.stat().st_nlink>1 else 'Восстановление потребует повторного скачивания.'
+            w('warning').update(f'Удалить только этот файл ({p.stat().st_size/2**30:.2f} ГиБ)?\n{p}\n{detail}')
+            w('confirmation').display=True
+            self.call_after_refresh(w('keep').focus)
+            self.note('Проверьте путь и подтвердите удаление.')
+            return
+        token=self.pending_remove
+        self.close_remove()
+        if not token or token!=guard(self,p):raise ValueError('Выбор или файл изменился. Повторите подтверждение.')
+        p.unlink()
+        self.scan(startup(self.prefs()))
+        self.note('Удалено · '+p.name)

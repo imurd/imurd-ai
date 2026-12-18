@@ -1,0 +1,57 @@
+import asyncio,tempfile,sys,json,shutil
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import manager,core,work,projects26,updates,hardware
+
+HW=dict(gpus=[dict(vendor='Intel',name='Intel(R) UHD Graphics',vram_mib=2048,integrated=True)],cuda=None,ram_gib=8.0,cores=4,threads=8,arch='amd64')
+
+async def main(t):
+    shutil.copy(Path(__file__).resolve().parent/'settings.example.json',t/'settings.json')
+    core.ROOT=t
+    manager.STATE=core.STATE=t/'state.json'
+    core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
+    core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'missing/llama-server.exe')
+    projects26.state_path=lambda:t/'last.json'
+    calls=[]
+    def fake_engine(root,report,offer):
+        calls.append(('engine',offer[2]))
+        exe=root/'b1-cpu/llama-server.exe';exe.parent.mkdir(parents=True);exe.write_bytes(b'x')
+        return exe
+    def fake_fetch(root,repo,rel,report):
+        calls.append(('fetch',repo,rel))
+        report('50.0% · '+rel)
+        p=root/('models--'+repo.replace('/','--'))/'snapshots'/('a'*40)/rel
+        p.parent.mkdir(parents=True);p.write_bytes(b'GGUF'+b'0'*100)
+        return p
+    offer=('b1',{},'llama-b1-bin-win-cpu-x64.zip',None)
+    with patch.object(hardware,'detect',return_value=HW),patch.object(updates,'engine_meta',return_value=offer) as meta,\
+         patch.object(updates,'engine',side_effect=fake_engine),patch.object(updates,'fetch_model',side_effect=fake_fetch):
+        app=manager.Manager()
+        async with app.run_test(size=(122,45)) as p:
+            w=app.w
+            await p.pause(.6)
+            assert not w('wizard').collapsed, 'wizard should open when no models'
+            entry=hardware.CATALOG[int(w('catalog').value)]
+            assert entry['file']=='gemma-4-E2B-it-Q4_0.gguf',entry
+            assert 'Только процессор' in str(w('wizinfo').content)
+            await app.dispatch('setup')
+            assert meta.call_args[0][0]=='cpu' and [c[0] for c in calls]==['engine','fetch'],calls
+            st=json.loads(core.STATE.read_text(encoding='utf8'))
+            name,args=hardware.profile(HW,'cpu',104/hardware.GIB)
+            assert st['profile']==name and st['exe'].endswith('b1-cpu\\llama-server.exe') and st['model'].endswith(entry['file']),st
+            assert w('model').value==st['model'] and w('profile').value==st['profile'] and w('exe').value==st['exe'],(w('model').value,w('profile').value)
+            saved=json.loads((t/'settings.json').read_text(encoding='utf8'))['profiles']
+            assert saved[name]==args and '-t' in args and 'q8_0' in args,saved.get(name)
+            assert hardware.profile(HW,'cpu',entry['gib'])==('Этот ПК · 8K',['-c','8192','-t','4','-tb','8','-fa','on','-ctk','q8_0','-ctv','q8_0'])
+            assert '✓ gemma-4-E2B' in str(w('catalog')._options) or any('✓' in str(o[0]) for o in w('catalog')._options)
+            # second run: nothing is downloaded again
+            calls.clear()
+            await app.dispatch('setup')
+            assert calls==[],calls
+            await app.dispatch('tuneprofile')
+            assert 'Этот ПК' in app.lastmsg,app.lastmsg
+            print('wizard PASS')
+
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    asyncio.run(main(Path(d)))

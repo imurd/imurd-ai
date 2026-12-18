@@ -1,0 +1,11 @@
+{
+ "server":"C:/llama-cuda/llama-server.exe",
+ "cache":"~/.cache/huggingface/hub",
+ "port":8080,
+ "profiles":{
+   "Auto 4K":["--fit","on","--fit-target","1024","-c","4096"],
+   "Auto 8K":["--fit","on","--fit-target","1024","-c","8192"],
+   "MoE CPU 4K":["--cpu-moe","--fit","on","-c","4096"],
+   "CPU 4K":["--fit","off","-ngl","0","-c","4096"]
+ }
+}

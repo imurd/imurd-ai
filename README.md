@@ -1,0 +1,91 @@
+# imurd AI 2.7 for Windows
+
+[Русская версия](README.ru.md)
+
+A terminal manager for running a local LLM with [llama.cpp](https://github.com/ggml-org/llama.cpp) on Windows and for letting the [OpenCode](https://opencode.ai) agent work on a **copy** of your project. The model runs on your machine and needs no cloud API keys. The manager goes online only for downloads and update checks you start: GitHub releases of llama.cpp and Hugging Face.
+
+The user interface is in Russian.
+
+## What it does
+
+- **Picks a build for your hardware.** Detects the GPU, VRAM, RAM and CPU cores, then installs the matching llama.cpp build: CUDA 13 or CUDA 12 for NVIDIA, Vulkan for AMD and Intel, CPU-only otherwise. Integrated graphics is kept out of the way when a discrete GPU is present.
+- **Suggests a model that fits.** A catalog of single-file GGUF models from [ggml-org](https://huggingface.co/ggml-org), rated for your machine: fits, fits but slow, does not fit. It downloads the model with a SHA-256 check and creates a launch profile: context size from free memory, threads by physical cores, quantized KV cache when memory is tight.
+- **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. You review the diff and apply it to your project with one button.
+- **Chat**, benchmarks, profile tuning, model and build updates with rollback.
+
+## Requirements
+
+- Windows 10/11 x64
+- Python 3.12 in `PATH`
+- For coding tasks: [Git](https://git-scm.com) and the OpenCode CLI 2.x in `PATH` (tested with 2.0.15)
+- Optional: Docker Desktop with Linux containers, to run project tests in an isolated container
+
+## Quick start
+
+1. Download or clone the repository.
+2. Run `start.bat`. On first launch it creates `.venv`, installs dependencies and creates `settings.json` from `settings.example.json`.
+3. Open the **Модель** tab → **Подбор под этот компьютер** and press **Скачать и настроить**. This installs llama.cpp, downloads the recommended model and creates a profile.
+4. Ask something in the **Чат** tab, or open the **Задача** tab, choose your project folder, describe the task and run it.
+
+Keys: `F5` launch settings · `F6` rescan models and builds · `F8` cancel · `Ctrl+Q` quit and stop the server.
+
+## Which model for which machine
+
+The wizard decides on the spot from detected memory. Typical results:
+
+| Machine | Build | Recommended model | Context |
+|---|---|---|---|
+| 4 GB RAM | CPU | Qwen3.5-0.8B Q8_0 | 4K |
+| 8 GB RAM, integrated graphics | CPU | gemma-4-E2B Q4_0 | 8K, q8_0 KV |
+| 16 GB RAM, no GPU | CPU | Qwen3.5-4B Q4_K_M | 32K, q8_0 KV |
+| 16 GB RAM + 6 GB NVIDIA | CUDA 12 | gemma-4-26B-A4B Q4_0 (MoE) | 8K, q8_0 KV |
+| 32 GB RAM + 8 GB GPU | CUDA / Vulkan | Qwen3.6-35B-A3B Q4_K_M (MoE) | 32K |
+
+Mixture-of-experts models read only a few billion parameters per token, so they stay usable with most weights in system RAM.
+
+## Measured performance
+
+RTX 4070 Laptop (8 GB), 32 GB RAM, llama.cpp b13435. Medians of 2–3 runs.
+
+| Model | Build / profile | Prompt, tok/s | Generation, tok/s |
+|---|---|---|---|
+| gemma-3-1b Q4_K_M | CUDA | 15 483 (2K) | 197 |
+| gemma-3-1b Q4_K_M | Vulkan | 13 649 (2K) | 181 |
+| gemma-3-1b Q4_K_M | CPU, 24 cores | 427 (2K) | 63 |
+| Qwen3.8-35B-A3B Q4_K_M | CUDA, 32K f16 KV | 484 (8K) | 45.5 |
+| Qwen3.8-35B-A3B Q4_K_M | CUDA, 64K q8_0 KV | 390 (8K) | 44.2 |
+
+Vulkan reached about 92 % of CUDA speed here, which makes it a good path for AMD and Intel GPUs. AMD and Intel hardware has not been tested yet.
+
+## How a coding task is isolated
+
+- The project is copied to `jobs\<timestamp>\project`. `.git`, virtual environments, `node_modules`, `.env*`, keys, databases and model weights are skipped. Work only with trusted projects: the filter does not guarantee that every secret is removed.
+- OpenCode runs with `--standalone` and a generated `opencode.json`: only the local model, no web access, no subagents, edits only inside the copy. Shell commands are denied. The exception is `python -m unittest` or `pytest`, and only if you allowed local tests for this task. Compound commands are denied too.
+- Tests run either in Docker (`--network none`, read-only, limited CPU, memory and processes) or locally after explicit consent. A failing run is retried up to three times with the test output.
+- **Перенести в проект…** applies `changes.patch` to your folder only after `git apply --check` succeeds and you confirm.
+
+## What to expect from a local model
+
+A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, small focused edits and documentation. Multi-file refactoring and long agentic sessions are much less reliable than with frontier cloud models. The context window is also much smaller in practice: OpenCode alone uses about 8.5K tokens of a 32K window. Use a 64K profile (`Coding 64K`) for larger tasks and keep each task small and explicit.
+
+## Development
+
+```
+run-checks.bat
+```
+
+It runs all self-checks (`check*.py`). They use mock servers and do not need a GPU. The same checks run in GitHub Actions on `windows-latest`.
+
+| File | Purpose |
+|---|---|
+| `manager.py` | Textual application, tabs and actions |
+| `core.py` | settings, llama-server process, API helpers |
+| `hardware.py` | hardware detection, build choice, model catalog, profiles |
+| `wizard27.py` | first-run setup |
+| `updates.py`, `replace24.py` | download and verified replacement of models and builds |
+| `work.py` | project copies, OpenCode runs, tests, patch apply |
+| `lab.py`, `experiments.py` | benchmarks and reports |
+
+## License
+
+[MIT](LICENSE). llama.cpp, OpenCode, Textual and the models have their own licenses. Check each model's license on its Hugging Face page before use. This project is not affiliated with llama.cpp, OpenCode or the model authors.
