@@ -17,6 +17,7 @@ from textual.widgets import Button, Static, Select, Input, RichLog, TabbedConten
 from core import *
 import updates
 import hardware
+import desktop27
 
 def bar(*items):
     return Horizontal(*(Button(label,id=key,variant='success' if key in ('start','send','save','bench') else 'default') for key,label in items))
@@ -122,6 +123,7 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
                     yield Select([],id='profile',prompt='Выберите профиль')
                     yield bar(('start','Запустить сервер'),('restart','Перезапустить'),('stop','Остановить'),('web','Открыть в браузере'))
                     yield Static('Перезапуск очистит чат. Для задания и чата запуск вручную не нужен.',classes='dim')
+                    yield Button('Ярлыки на рабочий стол · программа и чат в браузере',id='shortcuts')
                     yield from storage25.view()
                     with Collapsible(title='Сборка llama.cpp и проверка генерации',id='buildbox'):
                         yield Select([],id='exe',prompt='Путь к llama-server.exe')
@@ -818,6 +820,10 @@ class Manager(brief27.Brief,wizard27.Wizard,profiles26.Editor,projects26.Project
             self.note('Экспорт в '+str(out))
             if os.name=='nt':
                 os.startfile(str(out))
+        elif key=='shortcuts':
+            app=await asyncio.to_thread(desktop27.shortcut,NAME,ROOT/'start.bat',NAME+' · менеджер локальной модели')
+            chat=await asyncio.to_thread(desktop27.shortcut,NAME+' — чат',ROOT/'chat.bat',NAME+' · чат в браузере без терминала')
+            self.note(f'На рабочем столе: «{app.stem}» и «{chat.stem}». Чат открывает модель в браузере, закрытие окна её выключает.')
         elif key=='web':
             if not webbrowser.open(URL): raise ValueError('Откройте '+URL)
         elif key=='detect':
