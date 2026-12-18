@@ -111,7 +111,11 @@ class Extras:
         model=(await asyncio.to_thread(core.api,'/v1/models',None,8))['data'][0]['id']
         report=lambda msg:self.call_from_thread(self.feedback,msg)
         agents=self.w('brief').text if self.val('sourcekind')=='own' else ''
-        self.current=await asyncio.to_thread(work.prepare,src,model,core.URL,ctx,mode,tasks[0],report,test,agents)
+        previous=work.last_run(src) if self.w('continuejob').value and self.w('continuejob').display else None
+        if previous:
+            done=(previous/'1-task.md').read_text(encoding='utf8',errors='replace').strip()[:1500] if (previous/'1-task.md').exists() else ''
+            tasks[0]='Это продолжение работы. Изменения прошлого задания уже есть в коде.\nПрошлое задание:\n'+done+'\n\nНовое задание:\n'+tasks[0]
+        self.current=await asyncio.to_thread(work.prepare,src,model,core.URL,ctx,mode,tasks[0],report,test,agents,previous)
         if self.abort.is_set():
             raise InterruptedError()
         if self.val('sourcekind')=='own':projects26.remember_last(src)

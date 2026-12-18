@@ -31,6 +31,7 @@ def task_view():
             yield text('2   Задание для OpenCode',classes='heading')
             yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief27.TEMPLATES)],id='template',prompt='Шаблон задания')
             yield TextArea('',id='jobtext',soft_wrap=True)
+            yield Checkbox('Продолжить с прошлого запуска',id='continuejob')
             yield text(id='jobs')
             yield from brief27.view()
             with Collapsible(title='Режим, тесты и очередь',id='advanced'):
@@ -126,6 +127,14 @@ class Layout(Extras):
             w('runjobs').label='Выполнить очередь ('+str(len(self.queue))+')'
         w('jobs').display=bool(self.queue)
         w('removejob').disabled=not self.queue or bool(w('jobtext').text.strip())
+        # Offered while the last run of this project has edits that were not applied to it.
+        previous=None
+        if not demo and Path(w('src').value.strip().strip(chr(34))).is_absolute():
+            try:previous=work.last_run(Path(w('src').value.strip().strip(chr(34))))
+            except OSError:pass
+        w('continuejob').display=previous is not None and mode!='assist'
+        if previous is None:w('continuejob').value=False
+        else:w('continuejob').label=f'Продолжить с прошлого запуска {previous.name[6:8]}.{previous.name[4:6]} {previous.name[9:11]}:{previous.name[11:13]} · его правки ещё не перенесены в проект'
         w('sourcekind').disabled=bool(self.queue) or self.busy
         w('taskfile').disabled=bool(w('jobtext').text.strip())
         w('addjob').disabled=not w('jobtext').text.strip() or mode=='assist'

@@ -65,7 +65,20 @@ def git(folder,*args):
         raise ValueError(p.stderr.decode(errors='replace')[-800:])
     return p.stdout
 
-def prepare(source,model,url,ctx,mode,task,report,test='no',agents=''):
+def last_run(source):
+    """Latest run of this project with edits that were not applied to it. A continuation starts from them."""
+    target=str(Path(source).resolve()).lower()
+    for root in sorted(RUNS.glob('*/source.txt'),reverse=True):
+        root=root.parent
+        try:
+            if str(Path((root/'source.txt').read_text(encoding='utf8').strip()).resolve()).lower()!=target:continue
+        except OSError:continue
+        if (root/'applied.txt').exists() or not (root/'project').is_dir():return None
+        patch=root/'changes.patch'
+        return root if patch.exists() and patch.stat().st_size else None
+    return None
+
+def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None):
     if not shutil.which('git'):
         raise ValueError('Нужен Git в PATH')
     if not shutil.which('opencode'):
@@ -84,6 +97,15 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents=''):
     git(folder,'add','-f','--','.')
     git(folder,'-c','user.name=imurd AI','-c','user.email=local@localhost','commit','--no-gpg-sign','-qm','Baseline')
     git(folder,'checkout','-qb','localai/task')
+    if previous:
+        # Edits of the previous run become one commit on top of the baseline: the new patch carries both runs.
+        report('Переношу правки прошлого запуска…')
+        changes(previous/'project')
+        (root/'previous.patch').write_bytes((previous/'changes.patch').read_bytes())
+        try:git(folder,'apply','--index','--whitespace=nowarn',str(root/'previous.patch'))
+        except ValueError as e:raise ValueError('Правки прошлого запуска не накладываются: исходник изменился. Запустите без продолжения.\n'+str(e)) from e
+        git(folder,'-c','user.name=imurd AI','-c','user.email=local@localhost','commit','--no-gpg-sign','-qm','Previous run '+previous.name)
+        (root/'continued.txt').write_text(previous.name,encoding='utf8')
     (root/'source.txt').write_text(str(source),encoding='utf8')
     return folder
 

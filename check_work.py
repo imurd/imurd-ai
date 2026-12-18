@@ -70,3 +70,30 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     try:work.apply_patch(folder3.parent,True);raise AssertionError('L3')
     except ValueError as e:assert 'Учебный' in str(e)
     print('refusal PASS')
+
+    # continuation: a new copy starts from the source plus the edits of the last run that was not applied
+    proj=t/'cont'
+    proj.mkdir()
+    (proj/'main.py').write_text('x=1\n')
+    first=work.prepare(proj,'m','http://x',4096,'dev','task one',log)
+    os.environ.pop('FAKE_NOOP',None)
+    work.run_job(first,'task one',1,'dev','no',abort,log)
+    work.changes(first)
+    assert work.last_run(proj)==first.parent and (first/'sample.py').exists()
+    os.environ['FAKE_NOOP']='1'
+    second=work.prepare(proj,'m','http://x',4096,'dev','task two',log,previous=work.last_run(proj))
+    assert (second/'sample.py').read_text()=='value=2\n' and (second.parent/'continued.txt').exists()
+    r=work.run_job(second,'task two',1,'dev','no',abort,log)
+    assert r.startswith(work.NOCHANGE),'previous edits must not count as new: '+r
+    assert 'sample.py' in work.changes(second)
+    assert work.last_run(proj)==second.parent
+    work.apply_patch(second.parent)
+    assert (proj/'sample.py').exists() and work.last_run(proj) is None
+    # a run whose patch no longer applies cannot be continued
+    third=work.prepare(proj,'m','http://x',4096,'dev','task',log)
+    (third/'main.py').write_text('x=3\n');work.changes(third)
+    (proj/'main.py').write_text('x=changed\n')
+    try:work.prepare(proj,'m','http://x',4096,'dev','task',log,previous=third.parent);raise AssertionError('conflict')
+    except ValueError as e:assert 'не накладываются' in str(e)
+    os.environ.pop('FAKE_NOOP',None)
+    print('continue PASS')
