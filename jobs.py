@@ -1,6 +1,6 @@
 """Jobs of any project: one queue, one runner, the status of each job in its run folder (status.json).
 One job runs at a time: jobs share one model and one KV cache, interleaved requests would evict each other."""
-import asyncio,json,shutil,subprocess,threading,time
+import asyncio,json,re,shutil,subprocess,threading,time
 from dataclasses import dataclass,field
 from datetime import datetime
 from pathlib import Path
@@ -13,6 +13,18 @@ STATES={'queued':'в очереди','preparing':'подготовка','running
 ACTIVE=('queued','preparing','running','testing')
 # Actions that stop or restart the model server and would break a running job.
 SERVER_KEYS={'start','restart','stop','applyprofile','bench','tune','series','experiment','quick','engine','update','setup','external'}
+# OpenCode itself takes about 8.5K tokens of the window; below this a task has no room for the code.
+MIN_CTX=12288
+
+def tokens(log,offset):
+    """Prompt and generated tokens the server reported after offset in its log."""
+    try:
+        with open(log,'rb') as f:
+            f.seek(offset)
+            text=f.read().decode(errors='replace')
+    except (OSError,TypeError):return None,None
+    count=lambda kind:sum(int(n) for n in re.findall(kind+r' time =\s*[\d.]+ ms /\s*(\d+) tokens',text))
+    return count('prompt eval'),count(r'\|\s+eval')
 
 def write_status(root,**fields):
     path=root/'status.json'
@@ -81,6 +93,7 @@ class Jobs:
             s=read_status(status.parent)
             if s.get('state') in ACTIVE:
                 write_status(status.parent,state='stopped',error='Программа была закрыта во время задания')
+        work.prune()
         self.refresh_jobs()
     def jobs_active(self):
         return self.job is not None or bool(self.jobq)
@@ -183,6 +196,9 @@ class Jobs:
         await self.wait_ready()
         ctx=await asyncio.to_thread(lab.context)
         if ctx<1024:raise ValueError('Не удалось получить окно модели')
+        if ctx<MIN_CTX:
+            raise ValueError(f'Окно модели {ctx//1024}K: OpenCode сам занимает около 8.5K, на задание места не остаётся. '
+                'Выберите профиль от 16K (Coding 16K или «Этот ПК» с большим окном) или модель меньше. Чат работает и с маленьким окном.')
         model=(await asyncio.to_thread(core.api,'/v1/models',None,8))['data'][0]['id']
         return model,ctx,core.URL
     async def execute_job(self,job):
@@ -201,15 +217,24 @@ class Jobs:
         folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous)
         job.root=folder.parent
         write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,
-            continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'))
+            continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'),
+            model=model,context=ctx,profile=self.s.active[2] if self.s.active else '')
         projects.remember_last(job.source)
         self.selected_job=job.root.name
         self.refresh_jobs()
+        # Measurements for comparisons with other tools: time, attempts, tokens, test outcome, size of the diff.
+        log=self.s.log
+        offset=log.stat().st_size if log and log.exists() else 0
+        clock=time.monotonic()
+        metrics={}
         try:
-            result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report)
+            result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report,metrics)
         finally:
             stats=await asyncio.to_thread(work.changes,folder)
-            write_status(job.root,changes=stats.strip().splitlines()[-1:] or [])
+            prompt,generated=tokens(log,offset)
+            write_status(job.root,changes=stats.strip().splitlines()[-1:] or [],seconds=round(time.monotonic()-clock,1),
+                attempts=metrics.get('attempts'),tests_passed=metrics.get('tests'),prompt_tokens=prompt,generated_tokens=generated,
+                patch_bytes=(job.root/'changes.patch').stat().st_size if (job.root/'changes.patch').exists() else 0)
         nochange=result.startswith(work.NOCHANGE)
         if nochange:hint='Агент не изменил файлы. Откройте «Ответ агента»: возможно, он только описал решение. Уточните задание и запустите снова.'
         elif job.mode=='read':hint='Анализ завершён. Исходный проект не изменялся.'

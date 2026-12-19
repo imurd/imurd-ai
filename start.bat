@@ -8,9 +8,10 @@ if exist python\python.exe (
 if not exist .venv\Scripts\python.exe (
  python -m venv .venv || goto fail
 )
-if not exist .venv\ready (
+rem Dependencies are installed again when requirements.txt differs from the copy saved after the last install.
+fc /b requirements.txt .venv\requirements.txt >nul 2>&1 || (
  .venv\Scripts\python.exe -m pip install -r requirements.txt || goto fail
- echo ok>.venv\ready
+ copy /y requirements.txt .venv\requirements.txt >nul
 )
 .venv\Scripts\python.exe manager.py || goto fail
 exit /b 0

@@ -5,32 +5,50 @@ from urllib.request import Request,urlopen
 from urllib.parse import quote
 import hardware
 
-def fetch(url):
-    return urlopen(Request(url,headers={'User-Agent':'imurd-ai'}),timeout=60)
+def fetch(url,start=0):
+    headers={'User-Agent':'imurd-ai'}
+    if start:headers['Range']=f'bytes={start}-'
+    return urlopen(Request(url,headers=headers),timeout=60)
 
 def info(url):
     with fetch(url) as response:
         return json.load(response)
 
 def download(url,path,digest,size,report):
+    """Downloads into path and checks SHA-256. A partial path of an interrupted attempt is continued, not restarted."""
     if not re.fullmatch('[0-9a-f]{64}',digest or ''):
         raise ValueError('Нет SHA-256, установка отменена')
-    if shutil.disk_usage(path.parent).free < size+512*2**20:
+    done=path.stat().st_size if path.exists() else 0
+    if done>size:
+        path.unlink()
+        done=0
+    if shutil.disk_usage(path.parent).free < size-done+512*2**20:
         raise ValueError('Недостаточно места')
     h=hashlib.sha256()
+    if done:
+        with path.open('rb') as f:
+            while buf:=f.read(8*2**20):
+                h.update(buf)
+                report(f'Докачка · проверяю уже скачанные {f.tell()/2**20:.0f}/{done/2**20:.0f} MiB')
+    report(f'{100*done/size:.0f}% · {path.name} · {size/2**20:.1f} MiB')
     start=time.monotonic()
-    report(f'0% · {path.name} · {size/2**20:.1f} MiB')
-    with fetch(url) as r,path.open('xb') as f:
-        while chunk:=r.read(4*2**20):
-            f.write(chunk)
-            h.update(chunk)
-            if f.tell()>size:
-                raise ValueError('Сервер прислал лишние байты')
-            speed=f.tell()/max(.01,time.monotonic()-start)
-            report(f'{100*f.tell()/size:.1f}% · {f.tell()/2**20:.1f}/{size/2**20:.1f} MiB · {speed/2**20:.1f} MiB/s · осталось ≈{(size-f.tell())/speed:.0f} с')
+    with (fetch(url,done) if done else fetch(url)) as r:
+        if done and r.status!=206:
+            # The server ignored Range and sends the whole file.
+            h=hashlib.sha256()
+            done=0
+        with path.open('ab' if done else 'wb') as f:
+            while chunk:=r.read(4*2**20):
+                f.write(chunk)
+                h.update(chunk)
+                if f.tell()>size:
+                    raise ValueError('Сервер прислал лишние байты')
+                speed=(f.tell()-done)/max(.01,time.monotonic()-start)
+                report(f'{100*f.tell()/size:.1f}% · {f.tell()/2**20:.1f}/{size/2**20:.1f} MiB · {speed/2**20:.1f} MiB/s · осталось ≈{(size-f.tell())/max(speed,1):.0f} с')
     report('Проверка SHA-256 · '+path.name)
     if h.hexdigest()!=digest or path.stat().st_size!=size:
-        raise ValueError('Ошибка проверки SHA-256 или размера')
+        path.unlink(missing_ok=True)
+        raise ValueError('Ошибка проверки SHA-256 или размера. Файл удалён, следующая попытка скачает его заново.')
 
 def repo(path):
     name=next((p.name for p in path.parents if p.name.startswith('models--')),None)
@@ -93,13 +111,15 @@ def fetch_model(root,name,rel,report):
 
 def place(root,name,rel,rev,digest,size,dest,report):
     dest.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=root) as tmp:
-        file=Path(tmp)/Path(rel).name
-        download('https://huggingface.co/'+name+'/resolve/'+rev+'/'+quote(rel),file,digest,size,report)
-        with file.open('rb') as f:
-            if f.read(4)!=b'GGUF':
-                raise ValueError('Нет сигнатуры GGUF')
-        file.rename(dest)
+    # Kept after a broken connection: the next attempt continues it. The digest in the name keeps parts of
+    # different revisions apart; the model list only sees *.gguf.
+    file=dest.with_name(dest.name+f'.{digest[:12]}.part')
+    download('https://huggingface.co/'+name+'/resolve/'+rev+'/'+quote(rel),file,digest,size,report)
+    with file.open('rb') as f:
+        if f.read(4)!=b'GGUF':
+            file.unlink()
+            raise ValueError('Нет сигнатуры GGUF')
+    file.rename(dest)
     return dest
 
 def model(root,path,report,offer=None):

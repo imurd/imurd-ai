@@ -38,6 +38,28 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         except ValueError:
             pass
         assert old.read_bytes()==b'GGUForiginal'
+    # an interrupted download continues from its partial file with a Range request
+    data=b'GGUF'+bytes(range(256))*40
+    digest=hashlib.sha256(data).hexdigest()
+    meta={'sha':'d'*40,'siblings':[dict(rfilename='r.gguf',size=len(data),lfs=dict(sha256=digest))]}
+    asked=[]
+    def ranged(url,start=0):
+        asked.append(start)
+        r=BytesIO(data[start:])
+        r.status=206 if start else 200
+        return r
+    dest=root/'cache/models--r--s/snapshots'/('d'*40)/'r.gguf'
+    dest.parent.mkdir(parents=True)
+    part=dest.with_name(dest.name+f'.{digest[:12]}.part')
+    part.write_bytes(data[:3000])
+    with patch.object(updates,'info',return_value=meta),patch.object(updates,'fetch',side_effect=ranged):
+        assert updates.fetch_model(root/'cache','r/s','r.gguf',lambda m:None).read_bytes()==data
+    assert asked==[3000] and not part.exists(),asked
+    # a server that ignores Range sends the whole file: the partial bytes are not counted twice
+    dest.unlink()
+    part.write_bytes(data[:3000])
+    with patch.object(updates,'info',return_value=meta),patch.object(updates,'fetch',side_effect=lambda url,start=0:setattr(r:=BytesIO(data),'status',200) or r):
+        assert updates.fetch_model(root/'cache','r/s','r.gguf',lambda m:None).read_bytes()==data
     print('PASS')
 
 from replace import swap_build,tag_for

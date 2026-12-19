@@ -10,7 +10,7 @@ The user interface is in Russian.
 
 - **Picks a build for your hardware.** Detects the GPU, VRAM, RAM and CPU cores, then installs the matching llama.cpp build: CUDA 13 or CUDA 12 for NVIDIA, Vulkan for AMD and Intel, CPU-only otherwise. Integrated graphics is kept out of the way when a discrete GPU is present.
 - **Suggests a model that fits.** A catalog of single-file GGUF models from [ggml-org](https://huggingface.co/ggml-org), rated for your machine: fits, fits but slow, does not fit. It downloads the model with a SHA-256 check and creates a launch profile: context size from free memory, threads by physical cores, quantized KV cache when memory is tight.
-- **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. You review the diff and apply it to your project with one button.
+- **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. Note that tests run on this computer execute code the agent wrote. You review the diff and apply it to your project with one button.
 - **Shares models with LM Studio and Ollama.** Models they already downloaded appear in the list and run in place; ours can be shown in LM Studio through a hard link. No copies, no second download, no network.
 - **Task wizard and templates.** AGENTS.md from the project, clarifying questions, a structured task; ready templates for common jobs. A job can continue from the previous run.
 - **Convenience.** Windows notification when a job ends, edits open in VS Code, desktop shortcuts, a browser chat without the terminal (`chat.bat`).
@@ -21,7 +21,7 @@ The user interface is in Russian.
 - Windows 10/11 x64
 - Python is not needed for the portable archive. From source: Python 3.12 in `PATH`
 - For coding tasks: [Git](https://git-scm.com) and the OpenCode CLI 2.x in `PATH` (tested with 2.0.15)
-- Optional: Docker Desktop with Linux containers, to run project tests in an isolated container
+- Optional: Docker Desktop with Linux containers, to run tests of Python projects without third-party packages in an isolated container
 
 ## Quick start
 
@@ -63,13 +63,14 @@ Vulkan reached about 92 % of CUDA speed here, which makes it a good path for AMD
 ## How a coding task is isolated
 
 - The project is copied to `jobs\<timestamp>\project`. `.git`, virtual environments, `node_modules`, `.env*`, keys, databases and model weights are skipped. Work only with trusted projects: the filter does not guarantee that every secret is removed.
-- OpenCode runs with `--standalone` and a generated `opencode.json`: only the local model, no web access, no subagents, edits only inside the copy. Shell commands are denied. The exception is `python -m unittest` or `pytest`, and only if you allowed local tests for this task. Compound commands are denied too.
-- Tests run either in Docker (`--network none`, read-only, limited CPU, memory and processes) or locally after explicit consent. A failing run is retried up to three times with the test output.
-- **Перенести в проект…** applies `changes.patch` to your folder only after `git apply --check` succeeds and you confirm.
+- OpenCode runs with `--standalone` and a generated `opencode.json`: only the local model, no web access, no subagents, edits only inside the copy. Shell commands are denied. The exception is a fixed set of test commands (`python -m unittest`, `python -m pytest -q` and a few variants, no other arguments), and only if you allowed local tests for this task. Compound commands are denied too. The agent may not write `AGENTS.md` or OpenCode config files (`opencode.json(c)`, `.opencode/`); a job that does is stopped, and such files never reach the patch.
+- Tests run either in Docker (`--network none`, read-only, limited CPU, memory and processes) or locally after explicit consent. Local tests execute code and tests written by the agent with your user rights and network access: use them with projects you can review. Docker runs `python:3.12-slim` without network, so it suits only Python projects without third-party packages; others are refused before the agent starts. A failing run is retried up to three times with the test output; a project without tests is reported as unchecked.
+- Each job records its time, attempts, prompt and generated tokens, test outcome and patch size in `jobs\<run>\status.json`.
+- **Перенести в проект…** applies `changes.patch` to your folder only after `git apply --check` succeeds and you confirm. A patch that touches protected paths from the `Нельзя` section or `AGENTS.md` is refused, also for failed and interactive jobs. The confirmation warns when the job failed or its tests did not pass.
 
 ## What to expect from a local model
 
-A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, small focused edits and documentation. Multi-file refactoring and long agentic sessions are much less reliable than with frontier cloud models. The context window is also much smaller in practice: OpenCode alone uses about 8.5K tokens of a 32K window. Use a 64K profile (`Coding 64K`) for larger tasks and keep each task small and explicit.
+A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, small focused edits and documentation. Multi-file refactoring and long agentic sessions are much less reliable than with frontier cloud models. The context window is also much smaller in practice: OpenCode alone uses about 8.5K tokens of a 32K window. Use a 64K profile (`Coding 64K`) for larger tasks and keep each task small and explicit. Jobs need a window of at least 12K and refuse to start with a smaller one; the profile for weak PCs uses 16K with a q8_0 KV cache when memory allows.
 
 ## Development
 

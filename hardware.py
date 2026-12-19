@@ -154,7 +154,8 @@ def profile(hw,backend,model_gib):
     """Launch arguments for this machine: context from spare memory, quantized KV cache when memory is tight."""
     ram,vram=budget(hw,backend)
     spare=ram+vram*0.9-model_gib*1.1
-    ctx=32768 if spare>=8 else 16384 if spare>=4 else 8192 if spare>=2 else 4096
+    # Jobs need 12K+: OpenCode alone takes about 8.5K. With a q8_0 KV cache 16K fits in 2 GiB of spare memory.
+    ctx=32768 if spare>=8 else 16384 if spare>=2 else 8192 if spare>=1 else 4096
     args=['-c',str(ctx)]
     if backend=='cpu':
         args+=['-t',str(hw['cores']),'-tb',str(hw['threads'])]

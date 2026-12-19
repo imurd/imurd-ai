@@ -3,6 +3,7 @@ import fnmatch,json,os,re,shutil,subprocess,sys,time,uuid
 from pathlib import Path
 from datetime import datetime
 import psutil
+import children
 
 BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
@@ -13,6 +14,11 @@ SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cac
 ROOT_SKIP={'logs','jobs','versions','dist','build','target'}
 EXCLUDE={'opencode.json','opencode.jsonc','state.json','projects.json','credentials.json','secrets.json','id_rsa','id_ed25519','localai_job.md'}
 NOCHANGE='Агент не изменил файлы'
+# OpenCode reads its config from these paths of the project folder: a config written by the agent would widen its
+# rights. They never leave the copy, the agent may not write them, and AGENTS.md keeps the list of protected files.
+CONFIG=['opencode.json','opencode.jsonc','.opencode/']
+GUARDED=[*CONFIG,'AGENTS.md']
+NOPATCH=[':!'+p.rstrip('/') for p in [*CONFIG,'LOCALAI_JOB.md']]
 def copy_sources(src,dst):
     src=src.resolve()
     if not src.is_dir() or src.parent==src or src==Path.home() or src==BASE or src in BASE.parents or src==RUNS:
@@ -37,7 +43,9 @@ def copy_sources(src,dst):
             shutil.copyfile(f,dest)
     return count
 
-TESTS={'unit':['python -m unittest*','py -m unittest*'],'pytest':['python -m pytest*','py -m pytest*','pytest*']}
+# Exact commands: arguments such as --basetemp or -p would let the test runner delete folders or load any module.
+TESTS={'unit':[f'{py} -m unittest{tail}' for py in ('python','py') for tail in ('',' -v',' discover',' discover -v')],
+    'pytest':[f'{py}pytest{tail}' for py in ('python -m ','py -m ','') for tail in ('',' -q',' -x',' -x -q')]}
 def test_commands(mode,test):
     """Commands the agent may run itself. Only with local tests the user has allowed: they execute project code."""
     return TESTS.get(test,[]) if mode=='dev' else []
@@ -74,8 +82,23 @@ def touched_protected(folder,patterns):
     if not patterns:return []
     names=git(folder,'-c','core.quotePath=false','status','--porcelain','--untracked-files=all').decode(errors='replace').splitlines()
     files=[n[3:].split(' -> ')[-1].strip('"') for n in names]
+    return matching(files,patterns)
+
+def matching(files,patterns):
     hit=lambda f,p:fnmatch.fnmatch(f,p) or f==p.rstrip('/') or f.startswith(p.rstrip('/')+'/')
     return [f for f in files if any(hit(f,p) for p in patterns)]
+
+def guarded(folder):
+    """Files the agent must not change: the protected paths of AGENTS.md as it was at the baseline, AGENTS.md itself
+    and the OpenCode config. The baseline version counts: the agent could have removed the 'Нельзя' section."""
+    try:agents=git(folder,'show','baseline:AGENTS.md').decode('utf8',errors='replace')
+    except ValueError:agents=''
+    return [*GUARDED,*protected(agents)]
+
+def config_written(folder):
+    """OpenCode config files in the copy other than ours. The copy never gets them from the source, so the agent wrote
+    them. Checked on disk: a .gitignore of the project could hide them from git status."""
+    return [name for name in ('opencode.jsonc','.opencode') if (folder/name).exists()]
 
 def settings(model,url,ctx,mode,test='no',locked=()):
     access='ask' if mode=='assist' else 'deny' if mode=='read' else 'allow'
@@ -85,7 +108,7 @@ def settings(model,url,ctx,mode,test='no',locked=()):
     # Later rules override earlier ones, as with the protected files below.
     for command in test_commands(mode,test):
         rules.append(dict(action='shell',resource=command,effect='allow'))
-    for name in ['opencode.json','LOCALAI_JOB.md','.git/*',*locked]:
+    for name in [*GUARDED,'LOCALAI_JOB.md','.git/',*locked]:
         rules.append(dict(action='edit',resource=name,effect='deny'))
         if name.endswith('/'):rules.append(dict(action='edit',resource=name+'*',effect='deny'))
     return {'providers':{'localllm':{'name':'Local Qwen','package':'@opencode/ai/providers/openai-compatible',
@@ -113,6 +136,20 @@ def last_run(source):
         patch=root/'changes.patch'
         return root if patch.exists() and patch.stat().st_size else None
     return None
+
+def prune(applied_days=7,any_days=30):
+    """Removes old project copies; patch, answers and status of each run stay. A copy is up to 512 MiB."""
+    now=time.time()
+    removed=0
+    for root in RUNS.glob('*/project'):
+        try:
+            age=(now-root.parent.stat().st_mtime)/86400
+            if age>any_days or (age>applied_days and (root.parent/'applied.txt').exists()):
+                # Git marks its objects read-only; rmtree cannot delete them on Windows without this.
+                shutil.rmtree(root,onexc=lambda f,p,e:(os.chmod(p,0o666),f(p)))
+                removed+=1
+        except OSError:continue
+    return removed
 
 def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None):
     if not shutil.which('git'):
@@ -149,14 +186,14 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
 
 def changes(folder):
     git(folder,'add','-A','--','.')
-    stats=git(folder,'diff','--cached','--stat','baseline','--','.',':!LOCALAI_JOB.md')
-    patch=git(folder,'diff','--cached','--binary','--no-ext-diff','baseline','--','.',':!LOCALAI_JOB.md',':!opencode.json')
+    stats=git(folder,'diff','--cached','--stat','baseline','--','.',*NOPATCH)
+    patch=git(folder,'diff','--cached','--binary','--no-ext-diff','baseline','--','.',*NOPATCH)
     (folder.parent/'changes.patch').write_bytes(patch)
     (folder.parent/'changes.txt').write_bytes(stats)
     return stats.decode(errors='replace')
 
 def snapshot(folder):
-    git(folder,'add','-A','--','.',':!LOCALAI_JOB.md',':!opencode.json')
+    git(folder,'add','-A','--','.',*NOPATCH)
     return git(folder,'write-tree').strip()
 
 def check_apply(root):
@@ -170,6 +207,12 @@ def check_apply(root):
     patch=root/'changes.patch'
     if not patch.read_bytes().strip():
         raise ValueError('В копии нет изменений для переноса.')
+    # Checked here, not only after the run: interactive runs and failed jobs reach the apply button too.
+    names=git(root/'project','diff','--cached','--name-only','baseline','--','.',*NOPATCH).decode('utf8',errors='replace').splitlines()
+    broken=matching(names,guarded(root/'project'))
+    if broken:
+        raise ValueError('Правки затрагивают защищённые файлы (раздел «Нельзя» AGENTS.md или сам AGENTS.md): '+', '.join(broken[:8])+
+            '. Перенос запрещён. Если эти изменения нужны, внесите их вручную.')
     return source.resolve(),patch
 
 def apply_patch(root,check_only=False):
@@ -203,11 +246,11 @@ def command(interactive=False,mode='dev'):
 def stop_tree(proc):
     try:
         root=psutil.Process(proc.pid)
-        children=root.children(recursive=True)
-        for p in children+[root]:
+        kids=root.children(recursive=True)
+        for p in kids+[root]:
             try:p.terminate()
             except psutil.Error:pass
-        for p in psutil.wait_procs(children+[root],timeout=2)[1]:
+        for p in psutil.wait_procs(kids+[root],timeout=2)[1]:
             try:p.kill()
             except psutil.Error:pass
     except psutil.Error:pass
@@ -224,6 +267,7 @@ def execute(args,folder,log,abort,report,timeout=1800):
     env=environment(folder)
     with log.open('wb') as out:
         proc=subprocess.Popen(args,cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
+        children.bind(proc)
         start=time.monotonic()
         last=0
         while proc.poll() is None:
@@ -235,17 +279,22 @@ def execute(args,folder,log,abort,report,timeout=1800):
                 report(f'{log.stem} · журнал {last} байт')
     return proc.returncode,log.read_bytes()[-4500:].decode(errors='replace')
 
-def run_job(folder,task,idx,mode,test,abort,report):
+def run_job(folder,task,idx,mode,test,abort,report,stats=None):
+    """stats, when given, receives the number of attempts and whether the tests passed (missing: not run)."""
+    stats={} if stats is None else stats
     if mode=='read':
         test='no'
     elif mode=='docker':
         test='docker'
     if test=='docker' and not shutil.which('docker'):
         raise ValueError('Не найден Docker')
+    if test=='docker' and dependencies(folder):
+        raise ValueError('Проверка в Docker работает только для Python-проектов без внешних зависимостей: у контейнера нет сети, '
+            'зависимости из '+dependencies(folder)+' не установить. Выберите «На компьютере · unittest/pytest».')
     root=folder.parent
     (root/f'{idx}-task.md').write_text(task,encoding='utf8')
     before=snapshot(folder)
-    locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
+    locked=guarded(folder)
     allowed=test_commands(mode,test)
     if allowed:
         task+='\n\nТесты можно запускать самостоятельно: '+', '.join(c.rstrip('*') for c in allowed[:1])+'. Другие команды запрещены.'
@@ -253,6 +302,7 @@ def run_job(folder,task,idx,mode,test,abort,report):
     for attempt in range(1,4):
         if abort.is_set():
             raise InterruptedError('Остановлено')
+        stats['attempts']=attempt
         job=folder/'LOCALAI_JOB.md'
         if job.is_symlink():
             raise ValueError('Неожиданная ссылка на задание')
@@ -261,6 +311,9 @@ def run_job(folder,task,idx,mode,test,abort,report):
         code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report)
         if code:
             raise ValueError(f'OpenCode завершился с кодом {code} · '+answer[-400:])
+        written=config_written(folder)
+        if written:
+            raise ValueError('Агент создал файлы настроек OpenCode: '+', '.join(written)+'. Задание остановлено, перенос этих файлов невозможен.')
         broken=touched_protected(folder,locked)
         if broken:
             raise ValueError('Агент изменил файлы из раздела «Нельзя» AGENTS.md: '+', '.join(broken[:8]))
@@ -287,7 +340,24 @@ def run_job(folder,task,idx,mode,test,abort,report):
             raise
         if code in (125,126,127) and test=='docker':
             raise ValueError('Ошибка Docker · '+output[-400:])
-        if not code and 'Ran 0 tests' not in output:
+        # Exit code 5: neither unittest nor pytest found tests. Retrying cannot fix that.
+        if code==5 or 'Ran 0 tests' in output or 'no tests ran' in output:
+            return 'Тестов в проекте нет · правки не проверены'
+        if not code:
+            stats['tests']=True
             return 'Тесты прошли · '+output.strip()[-120:]
+        stats['tests']=False
         message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.\n'+output
     raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')
+
+def dependencies(folder):
+    """File that lists third-party packages of the project, or ''."""
+    req=folder/'requirements.txt'
+    if req.is_file() and any(l.strip() and not l.strip().startswith('#') for l in req.read_text(encoding='utf8',errors='replace').splitlines()):
+        return 'requirements.txt'
+    for name in ('package.json','Pipfile','poetry.lock'):
+        if (folder/name).is_file():return name
+    py=folder/'pyproject.toml'
+    if py.is_file() and re.search(r'^\s*dependencies\s*=\s*\[\s*["\']',py.read_text(encoding='utf8',errors='replace'),re.M):
+        return 'pyproject.toml'
+    return ''

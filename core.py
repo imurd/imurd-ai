@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.request import Request,urlopen
 import psutil
 import hardware
+import children
 import share
 
 NAME='imurd AI'
@@ -12,7 +13,9 @@ ROOT=Path(__file__).resolve().parent
 # settings.json is personal and not in the repository. The first start copies the example.
 if not (ROOT/'settings.json').exists():
     (ROOT/'settings.json').write_bytes((ROOT/'settings.example.json').read_bytes())
-CFG=json.loads((ROOT/'settings.json').read_text(encoding='utf-8-sig'))
+try:CFG=json.loads((ROOT/'settings.json').read_text(encoding='utf-8-sig'))
+except ValueError as e:
+    raise SystemExit(f'settings.json повреждён ({e}). Исправьте его или удалите: при запуске он будет создан заново из settings.example.json, свои профили придётся добавить снова.')
 PORT=CFG['port']
 URL=f'http://127.0.0.1:{PORT}'
 LOGS=ROOT/'logs'
@@ -133,6 +136,7 @@ class Server:
         self.log=LOGS/(datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
         with self.log.open('wb') as f:
             self.proc=subprocess.Popen(args,cwd=exe.parent,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
+        children.bind(self.proc)
         self.active=selection
         self.command=subprocess.list2cmdline(args)
     def stop(self):

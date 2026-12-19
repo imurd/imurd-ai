@@ -12,6 +12,8 @@ Usage:
 import argparse,json,re,sys,time
 from datetime import datetime
 from pathlib import Path
+# Output redirected to a log file would otherwise use the ANSI code page and fail on Cyrillic.
+sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import core

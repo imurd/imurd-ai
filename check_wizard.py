@@ -44,7 +44,7 @@ async def main(t):
             assert w('model').value==st['model'] and w('profile').value==st['profile'] and w('exe').value==st['exe'],(w('model').value,w('profile').value)
             saved=json.loads((t/'settings.json').read_text(encoding='utf8'))['profiles']
             assert saved[name]==args and '-t' in args and 'q8_0' in args,saved.get(name)
-            assert hardware.profile(HW,'cpu',entry['gib'])==('Этот ПК · 8K',['-c','8192','-t','4','-tb','8','-fa','on','-ctk','q8_0','-ctv','q8_0'])
+            assert hardware.profile(HW,'cpu',entry['gib'])==('Этот ПК · 16K',['-c','16384','-t','4','-tb','8','-fa','on','-ctk','q8_0','-ctv','q8_0'])
             assert '✓ gemma-4-E2B' in str(w('catalog')._options) or any('✓' in str(o[0]) for o in w('catalog')._options)
             # second run: nothing is downloaded again
             calls.clear()

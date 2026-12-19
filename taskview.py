@@ -37,7 +37,7 @@ def task_view():
                 yield Select(MODES,allow_blank=False,id='access')
                 yield text('Проверка после правок',id='testcaption')
                 yield Select([('Без тестов','no'),('Docker · unittest','docker'),('На компьютере · unittest','unit'),('На компьютере · pytest','pytest')],allow_blank=False,id='checks')
-                yield Checkbox('Разрешаю выполнять тесты из копии на этом компьютере',id='localok')
+                yield Checkbox('Разрешаю запуск тестов на этом компьютере. Тесты и код пишет агент: они выполняются с моими правами и доступом к сети',id='localok')
                 yield buttons(('taskfile','Прочитать TASK.md'))
         yield from jobs.view()
         with Collapsible(title='Предыдущие запуски',id='past'):
@@ -244,7 +244,10 @@ class Layout(jobs.Jobs,Extras):
         if key=='applyjob':
             source,stats=await asyncio.to_thread(work.apply_patch,root,True)
             self.pending_apply=(root,(root/'changes.patch').read_bytes())
-            w('applywarning').update(f'Изменить файлы в {source}?\n{stats.strip()}\nОтменить перенос можно только вручную: через Git исходного проекта или резервную копию.')
+            s=jobs.read_status(root)
+            risk=('Тесты этого задания не прошли: правки, вероятно, неполные или с ошибками.\n' if s.get('tests_passed') is False else
+                'Задание завершилось с ошибкой или было остановлено: правки могут быть неполными.\n' if s.get('state') in ('failed','stopped') else '')
+            w('applywarning').update(f'{risk}Изменить файлы в {source}?\n{stats.strip()}\nОтменить перенос можно только вручную: через Git исходного проекта или резервную копию.')
             w('applyconfirm').display=True
             self.call_after_refresh(w('cancelapply').focus)
             self.note('Проверка прошла. Подтвердите перенос.')

@@ -25,6 +25,8 @@ class H(BaseHTTPRequestHandler):
 HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),H).serve_forever()
 """)
     core.CFG['server']=''
+    # Builds in versions/ of this computer would be started for real.
+    core.servers=lambda:[]
     try:
         chat.main(['--no-browser','--once'])
         raise AssertionError('must refuse without a configured build')

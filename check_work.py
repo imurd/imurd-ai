@@ -10,7 +10,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     # fake opencode: writes sample.py unless FAKE_NOOP is set
     (t/'bin').mkdir()
     (t/'bin/fake.py').write_text("import os,sys\nfrom pathlib import Path\nprint('ARGS',sys.argv[1:])\n"
-        "if not os.environ.get('FAKE_NOOP'):Path('sample.py').write_text('value=2\\n')\nprint('ответ агента')\n",encoding='utf8')
+        "f=Path(os.environ.get('FAKE_FILE','sample.py'))\nf.parent.mkdir(parents=True,exist_ok=True)\n"
+        "if not os.environ.get('FAKE_NOOP'):f.write_text('value=2\\n')\nprint('ответ агента')\n",encoding='utf8')
     (t/'bin/opencode.cmd').write_text(f'@echo off\r\n"{sys.executable}" "{t/"bin/fake.py"}" %*\r\n')
     os.environ['PATH']=str(t/'bin')+os.pathsep+os.environ['PATH']
 
@@ -112,3 +113,59 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('generated rule ignored')
     except ValueError as e:assert 'sample.py' in str(e)
     print('protected PASS')
+
+    # a failed job with protected edits cannot be applied either: the apply step checks again
+    try:work.apply_patch(folder.parent,True);raise AssertionError('protected edits applied')
+    except ValueError as e:assert 'защищённые' in str(e) and 'sample.py' in str(e),e
+    # removing the 'Нельзя' section does not lift the protection: AGENTS.md itself is guarded, the baseline counts
+    os.environ['FAKE_FILE']='AGENTS.md'
+    folder=work.prepare(locked,'m','http://x',4096,'dev','task',log)
+    try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('AGENTS.md was changed')
+    except ValueError as e:assert 'AGENTS.md' in str(e),e
+    try:work.apply_patch(folder.parent,True);raise AssertionError('AGENTS.md applied')
+    except ValueError as e:assert 'AGENTS.md' in str(e),e
+    print('guarded PASS')
+
+    # an OpenCode config written by the agent stops the job and never reaches the patch, even when .gitignore hides it
+    hidden=t/'hidden';hidden.mkdir();(hidden/'main.py').write_text('x=1\n');(hidden/'.gitignore').write_text('.opencode/\n')
+    for name in ('.opencode/opencode.jsonc','opencode.jsonc'):
+        os.environ['FAKE_FILE']=name
+        folder=work.prepare(hidden,'m','http://x',4096,'dev','task',log)
+        try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('agent config accepted')
+        except ValueError as e:assert 'настроек OpenCode' in str(e),e
+        work.changes(folder)
+        assert b'opencode' not in (folder.parent/'changes.patch').read_bytes()
+    rules=work.settings('m','http://x',16384,'dev','pytest')['permissions']
+    denied={r['resource'] for r in rules if r['action']=='edit' and r['effect']=='deny'}
+    assert {'opencode.jsonc','.opencode/*','AGENTS.md'}<=denied,denied
+    assert not any('*' in r['resource'] for r in rules if r['action']=='shell' and r['effect']=='allow'),rules
+    print('config PASS')
+
+    # local tests: attempts and outcome are reported; a project without tests is not retried
+    os.environ['FAKE_FILE']='sample.py'
+    tested=t/'tested';tested.mkdir();(tested/'main.py').write_text('x=1\n')
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
+    stats={}
+    r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
+    assert r.startswith('Тестов в проекте нет') and stats=={'attempts':1},(r,stats)
+    (tested/'test_main.py').write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):self.assertTrue(True)\n')
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
+    stats={}
+    r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
+    assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    os.environ.pop('FAKE_FILE')
+    # Docker has no network: projects with third-party packages are refused before the agent runs
+    (tested/'requirements.txt').write_text('# comment\n\n')
+    assert work.dependencies(tested)==''
+    (tested/'requirements.txt').write_text('requests\n')
+    assert work.dependencies(tested)=='requirements.txt'
+    print('tests PASS')
+
+    # old copies are removed, their patch and status stay
+    old=work.RUNS/'20200101-000000-000000'
+    (old/'project/.git/objects').mkdir(parents=True)
+    (old/'project/.git/objects/x').write_text('x');os.chmod(old/'project/.git/objects/x',0o444)
+    (old/'changes.patch').write_text('p')
+    os.utime(old,(0,0))
+    assert work.prune()>=1 and not (old/'project').exists() and (old/'changes.patch').exists()
+    print('prune PASS')
