@@ -249,7 +249,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     if shutil.which('npm'):
         node=t/'node';(node/'node_modules/dep').mkdir(parents=True)
         (node/'node_modules/dep/index.js').write_text('module.exports=42\n')
-        (node/'package.json').write_text(json.dumps({'name':'n','scripts':{'test':'node -e "process.exit(require(\'dep\')===42?0:1)"'}}))
+        (node/'package.json').write_text(json.dumps({'name':'n','dependencies':{'dep':'1.0.0'},'scripts':{'test':'node -e "process.exit(require(\'dep\')===42?0:1)"'}}))
         folder=work.prepare(node,'m','http://x',16384,'dev','task',log,test='project')
         assert not (folder/'node_modules').exists()
         r=work.run_job(folder,'task',1,'dev','project',abort,log)
@@ -261,5 +261,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         folder=work.prepare(node,'m','http://x',16384,'dev','task',log,test='project')
         try:work.run_job(folder,'task',1,'dev','project',abort,log);raise AssertionError('npm without packages')
         except ValueError as e:assert 'npm install' in str(e),e
+        # without declared packages npm needs no node_modules
+        (node/'package.json').write_text(json.dumps({'name':'n','scripts':{'test':'node -e "process.exit(0)"'}}))
+        folder=work.prepare(node,'m','http://x',16384,'dev','task',log,test='project')
+        assert work.run_job(folder,'task',1,'dev','project',abort,log).startswith('Проверки прошли')
         print('node checks PASS')
     os.environ.pop('FAKE_FILE')

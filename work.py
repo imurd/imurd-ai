@@ -484,8 +484,13 @@ def baseline_agents(folder):
     except ValueError:return ''
 
 def link_modules_possible(root):
-    try:return (Path((root/'source.txt').read_text(encoding='utf8').strip())/'node_modules').is_dir()
+    """npm can run: the source has its packages installed, or package.json declares none."""
+    try:source=Path((root/'source.txt').read_text(encoding='utf8').strip())
     except OSError:return False
+    if (source/'node_modules').is_dir():return True
+    try:package=json.loads((root/'project'/'package.json').read_text(encoding='utf8'))
+    except (OSError,ValueError):return False
+    return not (package.get('dependencies') or package.get('devDependencies'))
 
 def run_checks(checks,folder,root,name,abort,report):
     """Runs the checks in order and stops at the first failure: (exit code, output for the agent)."""
