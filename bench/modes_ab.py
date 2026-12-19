@@ -20,6 +20,7 @@ def one(task_dir,variant,model,ctx,runs,log=None):
     task=(task_dir/'task.txt').read_text(encoding='utf8').strip()
     row=dict(task=task_dir.name,variant=variant,started=datetime.now().isoformat(timespec='seconds'))
     work.RUNS=runs
+    judge.setup(task_dir)
     folder=work.prepare(task_dir/'project',model,core.URL,ctx,'dev',task,lambda m:None,'project')
     stats={}
     offset=log.stat().st_size if log and log.exists() else 0

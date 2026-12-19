@@ -10,21 +10,38 @@ import preview,work
 def run(args,cwd):
     return subprocess.run(args,cwd=cwd,capture_output=True,text=True,errors='replace',timeout=180,shell=isinstance(args,str))
 
-def visible(folder):
+def visible(folder,python=sys.executable):
     """The project's own checks: python tests or the npm test script. A project without them passes."""
     if (folder/'package.json').is_file():
         r=run('npm test',folder)
         return r.returncode==0
     if work.has_python_tests(folder):
-        return run([sys.executable,'-B','-m','unittest','discover','-q'],folder).returncode==0
+        return run([python,'-B','-m','unittest','discover','-q'],folder).returncode==0
     return True
+
+def python_for(task_dir):
+    """The task's own environment (project/.venv, made by bench setup for tasks with packages) or this Python."""
+    import system
+    venv=system.venv_python(task_dir/'project'/'.venv')
+    return str(venv) if venv.is_file() else sys.executable
+
+def setup(task_dir):
+    """Creates project/.venv for a task with requirements.txt; the hidden checks may also need bench-requirements.txt."""
+    import system
+    project=task_dir/'project'
+    reqs=[f for f in (project/'requirements.txt',task_dir/'bench-requirements.txt') if f.is_file()]
+    if not reqs or system.venv_python(project/'.venv').is_file():return
+    subprocess.run([sys.executable,'-m','venv',str(project/'.venv')],check=True)
+    py=str(system.venv_python(project/'.venv'))
+    for f in reqs:
+        subprocess.run([py,'-m','pip','install','-q','-r',str(f)],check=True)
 
 def judge(folder,task_dir):
     if (task_dir/'hidden.py').is_file():
         (folder/'test_zz_hidden.py').write_bytes((task_dir/'hidden.py').read_bytes())
-        h=run([sys.executable,'-B','-m','unittest','-q','test_zz_hidden'],folder)
+        h=run([python_for(task_dir),'-B','-m','unittest','-q','test_zz_hidden'],folder)
         (folder/'test_zz_hidden.py').unlink()
-        return h.returncode==0,visible(folder),(h.stdout+h.stderr)[-600:]
+        return h.returncode==0,visible(folder,python_for(task_dir)),(h.stdout+h.stderr)[-600:]
     if (task_dir/'hidden.test.mjs').is_file():
         target=folder/'zz_hidden.test.mjs'
         target.write_bytes((task_dir/'hidden.test.mjs').read_bytes())

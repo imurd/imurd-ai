@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Фотостудия</title>
+  <style>
+    body { font-family: sans-serif; margin: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 220px); gap: 12px; }
+    .card { height: 140px; display: flex; align-items: center; justify-content: center; color: #fff; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Наши работы</h1>
+  <div id="gallery" class="grid"></div>
+  <script>
+    const PHOTOS = [
+      { title: 'Свадьба у реки', tag: 'свадьбы', color: '#8a5' },
+      { title: 'Портрет в студии', tag: 'портреты', color: '#58a' },
+      { title: 'Выпускной', tag: 'события', color: '#a58' },
+      { title: 'Семейный портрет', tag: 'портреты', color: '#5a8' },
+      { title: 'Свадьба в замке', tag: 'свадьбы', color: '#a85' },
+    ];
+    const gallery = document.getElementById('gallery');
+    for (const p of PHOTOS) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.style.background = p.color;
+      card.textContent = p.title;
+      gallery.appendChild(card);
+    }
+  </script>
+</body>
+</html>
