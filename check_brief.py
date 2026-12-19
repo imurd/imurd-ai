@@ -90,3 +90,15 @@ async def main(t):
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     asyncio.run(main(Path(d).resolve()))
+
+# the 'Проверка' section of a generated AGENTS.md holds the commands found in the project, not the model's guess
+with tempfile.TemporaryDirectory() as d:
+    src=Path(d)
+    (src/'test_a.py').write_text('')
+    text=brief.with_checks('# P\n## Проверка\n`make test`\n## Нельзя\n- `x.py`\n',src)
+    assert 'make test' not in text and '- `python -m unittest discover`' in text,text
+    assert text.index('## Проверка')<text.index('## Нельзя') and work.protected(text)==['x.py'],text
+    assert work.project_checks(src,text)==['python -m unittest discover']
+    (src/'test_a.py').unlink()
+    assert work.project_checks(src,brief.with_checks('# P\n',src))==[]
+    print('brief checks PASS')

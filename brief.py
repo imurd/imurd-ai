@@ -83,7 +83,24 @@ def describe(src):
         '## Соглашения (стиль, именование, как устроены существующие функции и тесты), ## Проверка (точная команда запуска тестов, если они есть), '
         '## Нельзя (что не трогать: каждый путь или маску пиши в обратных кавычках, например `migrations/` или `*.lock`; '
         'это станет запретом на правку). Не больше 60 строк. Ответь только содержимым файла.\n\n'+digest(src))
-    return strip_fence(ask([{'role':'user','content':prompt}],1500))
+    return with_checks(strip_fence(ask([{'role':'user','content':prompt}],1500)),src)
+
+def with_checks(agents,src):
+    """The 'Проверка' section holds the commands found in the project files, not the model's guess:
+    «проверки проекта» runs exactly these commands."""
+    found=work.project_checks(Path(src),'')
+    lines=agents.splitlines()
+    out=[]
+    skip=False
+    for line in lines:
+        if line.startswith('#'):
+            skip=bool(re.match(r'#+\s*(Проверк|Checks?\b)',line,re.I))
+            if skip:continue
+        if not skip:out.append(line)
+    block=['## Проверка',*(f'- `{c}`' for c in found)] if found else ['## Проверка','Проверок в проекте не найдено. Впишите сюда команды в обратных кавычках, по одной в строке.']
+    # Before 'Нельзя' when it exists, else at the end.
+    at=next((i for i,l in enumerate(out) if re.match(r'#+\s*Нельзя',l)),len(out))
+    return '\n'.join(out[:at]+block+['']+out[at:]).strip()+'\n'
 
 def parse_questions(text):
     m=re.search(r'\[.*\]',text,re.S)

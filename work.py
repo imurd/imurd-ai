@@ -47,22 +47,102 @@ def copy_sources(src,dst):
 # Exact commands: arguments such as --basetemp or -p would let the test runner delete folders or load any module.
 TESTS={'unit':[f'{py} -m unittest{tail}' for py in ('python','py') for tail in ('',' -v',' discover',' discover -v')],
     'pytest':[f'{py}pytest{tail}' for py in ('python -m ','py -m ','') for tail in ('',' -q',' -x',' -x -q')]}
-def test_commands(mode,test):
+LOCAL_TESTS=('unit','pytest','project')
+# Package managers need node_modules, which the copy never has: these checks run only after the agent, from the program.
+NODE=('npm ','npx ','pnpm ','yarn ')
+
+def test_commands(mode,test,checks=()):
     """Commands the agent may run itself. Only with local tests the user has allowed: they execute project code."""
-    return TESTS.get(test,[]) if mode=='dev' else []
+    if mode!='dev':return []
+    if test=='project':return [c for c in checks if not c.startswith(NODE)]
+    return TESTS.get(test,[])
+
+def section(agents_md,heading):
+    """Lines under the headings that match the regular expression heading."""
+    out=[]
+    inside=False
+    for line in agents_md.splitlines():
+        if line.startswith('#'):
+            inside=bool(re.match(r'#+\s*('+heading+')',line,re.I))
+        elif inside:
+            out.append(line)
+    return out
+
+def project_checks(folder,agents_md=None):
+    """Commands that check the project. The 'Проверка' section of AGENTS.md decides; without it they are found from
+    the project files: package.json scripts, ruff, pytest or unittest, cargo, go."""
+    if agents_md is None:
+        agents_md=(folder/'AGENTS.md').read_text(encoding='utf8',errors='replace') if (folder/'AGENTS.md').is_file() else ''
+    listed=[c.strip() for line in section(agents_md,r'Проверк|Checks?\b') for c in re.findall(r'`([^`\n]+)`',line)]
+    if listed:return list(dict.fromkeys(listed))
+    out=[]
+    package=folder/'package.json'
+    if package.is_file():
+        try:scripts=json.loads(package.read_text(encoding='utf8')).get('scripts') or {}
+        except ValueError:scripts={}
+        for name in ('lint','typecheck','test','build'):
+            # npm init writes a test script that only fails.
+            if name in scripts and 'no test specified' not in str(scripts[name]):
+                out.append('npm test' if name=='test' else 'npm run '+name)
+    pyproject=(folder/'pyproject.toml').read_text(encoding='utf8',errors='replace') if (folder/'pyproject.toml').is_file() else ''
+    if '[tool.ruff' in pyproject or (folder/'ruff.toml').is_file() or (folder/'.ruff.toml').is_file():
+        out.append('ruff check .')
+    if '[tool.pytest' in pyproject or (folder/'pytest.ini').is_file() or (folder/'conftest.py').is_file():
+        out.append('python -m pytest -q')
+    elif has_python_tests(folder):
+        out.append('python -m unittest discover')
+    if (folder/'Cargo.toml').is_file():out.append('cargo test')
+    if (folder/'go.mod').is_file():out.append('go test ./...')
+    return out
+
+def has_python_tests(folder):
+    """A test_*.py or *_test.py outside the skipped folders; stops at the first one, as the form asks it often."""
+    for path,dirs,files in os.walk(folder):
+        dirs[:]=[d for d in dirs if d.lower() not in SKIP and not (Path(path)==folder and d.lower() in ROOT_SKIP)]
+        if any(f.endswith('.py') and (f.startswith('test_') or f.endswith('_test.py')) for f in files):return True
+    return False
+
+def check_args(command,root,folder):
+    """argv for one check: python and ruff of the project's environment, the system shell for the rest."""
+    python=project_python(root)
+    if command.startswith('python '):
+        command=subprocess.list2cmdline([python])+command[6:]
+    elif command.startswith('ruff '):
+        ruff=Path(python).parent/('ruff.exe' if os.name=='nt' else 'ruff')
+        if ruff.is_file():command=subprocess.list2cmdline([str(ruff)])+command[4:]
+    # A string, not a list: list2cmdline would escape the quotes inside the command, and cmd does not undo that.
+    # /s makes cmd strip only the outer pair of quotes.
+    return f'cmd.exe /d /s /c "{command}"' if os.name=='nt' else ['sh','-c',command]
+
+def link_modules(folder,root):
+    """node_modules of the source, linked into the copy while the program runs the checks. Returns the link or None.
+    The agent never runs with it: through the link it could change the source's packages."""
+    try:source=Path((root/'source.txt').read_text(encoding='utf8').strip())
+    except OSError:return None
+    target=source/'node_modules'
+    link=folder/'node_modules'
+    if not target.is_dir() or link.exists():return None
+    if os.name=='nt':
+        subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(link),str(target)],capture_output=True,timeout=20)
+    else:
+        os.symlink(target,link,target_is_directory=True)
+    return link if link.exists() else None
+
+def unlink_modules(link):
+    # rmdir and unlink remove the link itself; rmtree could follow it and delete the source's packages.
+    if link is None:return
+    try:
+        if os.name=='nt':os.rmdir(link)
+        else:os.unlink(link)
+    except OSError:pass
 
 def protected(agents_md):
     """Paths and masks in backticks from the 'Нельзя' section of AGENTS.md: the agent must not change them."""
     out=[]
-    section=False
-    for line in agents_md.splitlines():
-        if line.startswith('#'):
-            section=bool(re.match(r'#+\s*(Нельзя|Не трогать|Запрещено|Do not)',line,re.I))
-            continue
-        if section:
-            for item in re.findall(r'`([^`\s]+)`',line):
-                if ('/' in item or '.' in item or '*' in item) and '..' not in item and not item.startswith(('/','\\')) and ':' not in item:
-                    out.append(item.removeprefix('./'))
+    for line in section(agents_md,'Нельзя|Не трогать|Запрещено|Do not'):
+        for item in re.findall(r'`([^`\s]+)`',line):
+            if ('/' in item or '.' in item or '*' in item) and '..' not in item and not item.startswith(('/','\\')) and ':' not in item:
+                out.append(item.removeprefix('./'))
     return list(dict.fromkeys(out))
 
 def project_python(root):
@@ -101,13 +181,13 @@ def config_written(folder):
     them. Checked on disk: a .gitignore of the project could hide them from git status."""
     return [name for name in ('opencode.json','opencode.jsonc','.opencode','.claude','.agents') if (folder/name).exists()]
 
-def settings(model,url,ctx,mode,test='no',locked=()):
+def settings(model,url,ctx,mode,test='no',locked=(),checks=()):
     access='ask' if mode=='assist' else 'deny' if mode=='read' else 'allow'
     rules=[dict(action=k,resource='*',effect=v) for k,v in [
         ('external_directory','deny'),('edit',access),('shell','ask' if mode=='assist' else 'deny'),
         ('webfetch','deny'),('websearch','deny'),('subagent','deny')]]
     # Later rules override earlier ones, as with the protected files below.
-    for command in test_commands(mode,test):
+    for command in test_commands(mode,test,checks):
         rules.append(dict(action='shell',resource=command,effect='allow'))
     for name in [*GUARDED,'LOCALAI_JOB.md','.git/',*locked]:
         rules.append(dict(action='edit',resource=name,effect='deny'))
@@ -146,6 +226,9 @@ def prune(applied_days=7,any_days=30):
         try:
             age=(now-root.parent.stat().st_mtime)/86400
             if age>any_days or (age>applied_days and (root.parent/'applied.txt').exists()):
+                # A node_modules link left by a crash points into the source: remove the link, never its contents.
+                link=root/'node_modules'
+                if link.is_symlink() or getattr(os.path,'isjunction',lambda _:False)(link):unlink_modules(link)
                 # Git marks its objects read-only; rmtree cannot delete them on Windows without this.
                 shutil.rmtree(root,onexc=lambda f,p,e:(os.chmod(p,0o666),f(p)))
                 removed+=1
@@ -162,14 +245,14 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
     report('Копирование исходников…')
     count=copy_sources(source,folder)
     report(f'{count} файлов · подготовка Git')
-    locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
-    if agents.strip() and not locked:locked=protected(agents)
-    # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
-    (root/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked),ensure_ascii=False,indent=2),encoding='utf8')
-    (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
     # A generated AGENTS.md is part of the baseline: the agent reads it, the patch never carries it.
     if agents.strip() and not (folder/'AGENTS.md').exists():
         (folder/'AGENTS.md').write_text(agents,encoding='utf8')
+    locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
+    checks=project_checks(folder) if test=='project' else []
+    # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
+    (root/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked,checks),ensure_ascii=False,indent=2),encoding='utf8')
+    (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
     git(folder,'init','-q','-b','baseline')
     git(folder,'add','-f','--','.')
     git(folder,'-c','user.name=imurd AI','-c','user.email=local@localhost','commit','--no-gpg-sign','-qm','Baseline')
@@ -303,9 +386,15 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
     (root/f'{idx}-task.md').write_text(task,encoding='utf8')
     before=snapshot(folder)
     locked=guarded(folder)
-    allowed=test_commands(mode,test)
+    checks=project_checks(folder,baseline_agents(folder)) if test=='project' else []
+    if any(c.startswith(NODE) for c in checks) and not link_modules_possible(root):
+        raise ValueError('Для проверок '+', '.join(c for c in checks if c.startswith(NODE))+' в исходном проекте нужны установленные пакеты: '
+            'выполните там npm install (или pnpm/yarn) и запустите задание снова.')
+    allowed=test_commands(mode,test,checks)
+    if checks:
+        task+='\n\nПосле правок программа выполнит проверки: '+'; '.join(checks)+'.'
     if allowed:
-        task+='\n\nТесты можно запускать самостоятельно: '+', '.join(c.rstrip('*') for c in allowed[:1])+'. Другие команды запрещены.'
+        task+='\n\nТесты можно запускать самостоятельно: '+', '.join(c.rstrip('*') for c in allowed[:3])+'. Другие команды запрещены.'
     message=task
     for attempt in range(1,4):
         if abort.is_set():
@@ -331,7 +420,17 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
             return NOCHANGE+' · проверьте ответ агента'
         if test=='no':
             return 'Ответ получен · тесты выключены'
+        if test=='project' and not checks:
+            return 'Проверок в проекте не найдено · правки не проверены. Их можно задать разделом «Проверка» в AGENTS.md'
         report(f'Задача {idx} · проверка {test}')
+        if test=='project':
+            code,output=run_checks(checks,folder,root,f'{idx}-{attempt}',abort,report)
+            if not code:
+                stats['tests']=True
+                return 'Проверки прошли · '+'; '.join(checks)
+            stats['tests']=False
+            message=task+'\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.\n'+output
+            continue
         if test=='docker':
             name='localai-'+uuid.uuid4().hex[:10]
             args=['docker','run','--rm','--name',name,'--network','none','--read-only','--cap-drop=ALL',
@@ -357,6 +456,37 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
         stats['tests']=False
         message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.\n'+output
     raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')
+
+def baseline_agents(folder):
+    try:return git(folder,'show','baseline:AGENTS.md').decode('utf8',errors='replace')
+    except ValueError:return ''
+
+def link_modules_possible(root):
+    try:return (Path((root/'source.txt').read_text(encoding='utf8').strip())/'node_modules').is_dir()
+    except OSError:return False
+
+def run_checks(checks,folder,root,name,abort,report):
+    """Runs the checks in order and stops at the first failure: (exit code, output for the agent)."""
+    link=link_modules(folder,root) if any(c.startswith(NODE) for c in checks) else None
+    if link:
+        # The link must never reach git status or a patch.
+        exclude=folder/'.git'/'info'/'exclude'
+        exclude.parent.mkdir(exist_ok=True)
+        if '/node_modules' not in (exclude.read_text(encoding='utf8') if exclude.exists() else ''):
+            with exclude.open('a',encoding='utf8') as f:f.write('\n/node_modules\n')
+    outputs=[]
+    try:
+        for i,check in enumerate(checks,1):
+            report(f'проверка {i}/{len(checks)} · {check}')
+            code,output=execute(check_args(check,root,folder),folder,root/f'{name}-check{i}.log',abort,report,600)
+            # pytest without tests: nothing to verify in this step, the other checks decide.
+            if code==5 and 'pytest' in check:code=0
+            outputs.append(f'$ {check}\n{output.strip()[-2500:]}')
+            if code:
+                return code,'\n\n'.join(outputs)
+        return 0,'\n\n'.join(outputs)
+    finally:
+        unlink_modules(link)
 
 def dependencies(folder):
     """File that lists third-party packages of the project, or ''."""

@@ -1,5 +1,5 @@
 import check_support;check_support.isolate()
-import os,sys,json,tempfile,threading,subprocess
+import os,sys,json,shutil,tempfile,threading,subprocess
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import work
@@ -177,3 +177,56 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     os.utime(old,(0,0))
     assert work.prune()>=1 and not (old/'project').exists() and (old/'changes.patch').exists()
     print('prune PASS')
+
+    # project checks: found from the project files, or taken from the 'Проверка' section of AGENTS.md
+    kinds=t/'kinds';kinds.mkdir()
+    (kinds/'package.json').write_text(json.dumps({'scripts':{'test':'echo "Error: no test specified" && exit 1','lint':'eslint .','build':'vite build'}}))
+    (kinds/'pyproject.toml').write_text('[tool.ruff]\nline-length=120\n[tool.pytest.ini_options]\n')
+    (kinds/'Cargo.toml').write_text('[package]\n')
+    assert work.project_checks(kinds)==['npm run lint','npm run build','ruff check .','python -m pytest -q','cargo test'],work.project_checks(kinds)
+    (kinds/'pyproject.toml').unlink();(kinds/'Cargo.toml').unlink();(kinds/'package.json').unlink()
+    (kinds/'node_modules/x').mkdir(parents=True);(kinds/'node_modules/x/test_inside.py').write_text('')
+    assert work.project_checks(kinds)==[],'tests inside node_modules do not count'
+    (kinds/'src').mkdir();(kinds/'src/test_a.py').write_text('')
+    assert work.project_checks(kinds)==['python -m unittest discover']
+    (kinds/'AGENTS.md').write_text('## Проверка\n- `python -m unittest discover -v`\n- `npm run lint`\n## Нельзя\n- `x.py`\n',encoding='utf8')
+    assert work.project_checks(kinds)==['python -m unittest discover -v','npm run lint']
+    assert work.test_commands('dev','project',work.project_checks(kinds))==['python -m unittest discover -v'],'npm runs only from the program'
+    print('checks found PASS')
+
+    # a check from AGENTS.md passes after the agent's edit; a failing one is retried and reported
+    os.environ['FAKE_FILE']='sample.py'
+    checked=t/'checked';checked.mkdir();(checked/'main.py').write_text('x=1\n')
+    (checked/'test_main.py').write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):self.assertTrue(True)\n')
+    (checked/'AGENTS.md').write_text('## Проверка\n`python -m unittest discover`\n',encoding='utf8')
+    folder=work.prepare(checked,'m','http://x',16384,'dev','task',log,test='project')
+    rules=json.loads((folder.parent/'opencode.json').read_text(encoding='utf8'))['permissions']
+    assert dict(action='shell',resource='python -m unittest discover',effect='allow') in rules,rules
+    stats={}
+    r=work.run_job(folder,'task',1,'dev','project',abort,log,stats)
+    assert r.startswith('Проверки прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    (checked/'AGENTS.md').write_text('## Проверка\n`python -c "raise SystemExit(3)"`\n',encoding='utf8')
+    folder=work.prepare(checked,'m','http://x',16384,'dev','task',log,test='project')
+    stats={}
+    try:work.run_job(folder,'task',1,'dev','project',abort,log,stats);raise AssertionError('failing check passed')
+    except ValueError as e:assert 'трёх попыток' in str(e) and stats=={'attempts':3,'tests':False},(e,stats)
+    print('checks run PASS')
+
+    # npm checks use the source's node_modules through a link that exists only while the program runs them
+    if shutil.which('npm'):
+        node=t/'node';(node/'node_modules/dep').mkdir(parents=True)
+        (node/'node_modules/dep/index.js').write_text('module.exports=42\n')
+        (node/'package.json').write_text(json.dumps({'name':'n','scripts':{'test':'node -e "process.exit(require(\'dep\')===42?0:1)"'}}))
+        folder=work.prepare(node,'m','http://x',16384,'dev','task',log,test='project')
+        assert not (folder/'node_modules').exists()
+        r=work.run_job(folder,'task',1,'dev','project',abort,log)
+        assert r.startswith('Проверки прошли'),r
+        assert not (folder/'node_modules').exists() and (node/'node_modules/dep/index.js').exists()
+        work.changes(folder)
+        assert b'node_modules' not in (folder.parent/'changes.patch').read_bytes()
+        shutil.rmtree(node/'node_modules')
+        folder=work.prepare(node,'m','http://x',16384,'dev','task',log,test='project')
+        try:work.run_job(folder,'task',1,'dev','project',abort,log);raise AssertionError('npm without packages')
+        except ValueError as e:assert 'npm install' in str(e),e
+        print('node checks PASS')
+    os.environ.pop('FAKE_FILE')

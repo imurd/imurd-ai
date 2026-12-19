@@ -36,7 +36,7 @@ def task_view():
                 yield text('Как работать с копией')
                 yield Select(MODES,allow_blank=False,id='access')
                 yield text('Проверка после правок',id='testcaption')
-                yield Select([('Без тестов','no'),('Docker · unittest','docker'),('На компьютере · unittest','unit'),('На компьютере · pytest','pytest')],allow_blank=False,id='checks')
+                yield Select([('Без тестов','no'),('Docker · unittest','docker'),('На компьютере · unittest','unit'),('На компьютере · pytest','pytest'),('На компьютере · проверки проекта','project')],allow_blank=False,id='checks')
                 yield Checkbox('Разрешаю запуск тестов на этом компьютере. Тесты и код пишет агент: они выполняются с моими правами и доступом к сети',id='localok')
                 yield buttons(('taskfile','Прочитать TASK.md'))
         yield from jobs.view()
@@ -82,7 +82,7 @@ class Layout(jobs.Jobs,Extras):
         w('projects').display=bool(self.projectdb)
         mode=w('access').value
         test=w('checks').value if mode=='dev' else 'no'
-        local=test in ('unit','pytest')
+        local=test in work.LOCAL_TESTS
         w('localok').display=local
         w('checks').display=w('testcaption').display=mode=='dev'
         ready=False
@@ -140,7 +140,7 @@ class Layout(jobs.Jobs,Extras):
         w('selected').update(model)
         w('restart').label='Применить и перезапустить' if different else 'Перезапустить'
         w('planhelp').update(model+'\n'+{'dev':'OpenCode изменит только рабочую копию. ','read':'Анализ копии без правок. ','assist':'Работа в отдельном окне. '}.get(mode,'')+
-            {'docker':'Тесты unittest в Docker.','unit':'Локальный unittest.','pytest':'Локальный pytest.','no':'Без автотестов.'}.get(test,''))
+            {'docker':'Тесты unittest в Docker.','unit':'Локальный unittest.','pytest':'Локальный pytest.','no':'Без автотестов.'}.get(test,'')+self.checks_hint(test))
         reason=''
         primary='runjobs'
         if not valid or different:
@@ -206,7 +206,7 @@ class Layout(jobs.Jobs,Extras):
         test=self.val('checks') if mode=='dev' else 'no'
         task=self.w('jobtext').text.strip()
         if not task:raise ValueError('Введите задание')
-        if mode=='dev' and test in ('unit','pytest') and not self.w('localok').value:
+        if mode=='dev' and test in work.LOCAL_TESTS and not self.w('localok').value:
             raise ValueError('Для локальных тестов нужно отметить разрешение или выбрать Docker')
         src=self.srcpath()
         agents=self.w('brief').text
@@ -259,6 +259,14 @@ class Layout(jobs.Jobs,Extras):
         jobs.write_status(root,hint='Правки перенесены в '+str(source)+'. Следующее задание начнётся с них.')
         self.refresh_jobs()
         self.note('Правки перенесены в '+str(source))
+    def checks_hint(self,test):
+        """The commands 'проверки проекта' would run for the chosen folder."""
+        if test!='project':return ''
+        src=Path(self.w('src').value.strip().strip(chr(34)))
+        if not src.is_absolute() or not src.is_dir():return ' Проверки проекта: выберите папку.'
+        try:checks=work.project_checks(src)
+        except OSError:checks=[]
+        return (' Проверки проекта: '+'; '.join(checks)+'.') if checks else ' В проекте не найдено проверок: задайте их разделом «Проверка» в AGENTS.md.'
     async def browse_folder(self):
         path=await asyncio.to_thread(desktop.pick_folder,'Выберите папку проекта',self.w('src').value.strip())
         if path:
