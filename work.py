@@ -419,14 +419,16 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
             return NOCHANGE+' · проверьте ответ агента'
         if test=='no':
             return 'Ответ получен · тесты выключены'
-        if test=='project' and not checks:
+        if test=='project' and not checks and not previewable(root):
             return 'Проверок в проекте не найдено · правки не проверены. Их можно задать разделом «Проверка» в AGENTS.md'
         report(f'Задача {idx} · проверка {test}')
         if test=='project':
-            code,output=run_checks(checks,folder,root,f'{idx}-{attempt}',abort,report)
+            code,output=run_checks(checks,folder,root,f'{idx}-{attempt}',abort,report) if checks else (0,'')
+            if not code:
+                code,output=page_errors(root,report)
             if not code:
                 stats['tests']=True
-                return 'Проверки прошли · '+'; '.join(checks)
+                return 'Проверки прошли · '+'; '.join(checks or ['страница без ошибок консоли'])
             stats['tests']=False
             message=task+'\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.\n'+output
             continue
@@ -455,6 +457,27 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
         stats['tests']=False
         message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.\n'+output
     raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')
+
+# Console messages that mean the page is broken. Chrome's log has no level, so the text decides.
+PAGE_ERROR=re.compile(r'Uncaught|\bError\b|Failed to load|is not defined|Cannot read|404|SyntaxError',re.I)
+
+def previewable(root):
+    """A page to open and a browser to open it; an npm dev server also needs the source's packages."""
+    import preview
+    kind=preview.target(root/'project')
+    if kind is None or preview.browser() is None:return False
+    return kind[0]=='static' or link_modules_possible(root)
+
+def page_errors(root,report):
+    """Opens a web project in the headless browser after the checks: (1, errors for the agent) or (0, '').
+    Projects without a page or without a browser pass."""
+    import preview
+    if not previewable(root):return 0,''
+    try:result=preview.run(root,report)
+    except ValueError as e:return 1,'Страница не открылась: '+str(e)
+    errors=[m for m in result['console'] if PAGE_ERROR.search(m)]
+    if not errors:return 0,''
+    return 1,'Ошибки в консоли браузера на странице '+result['url']+':\n'+'\n'.join(errors[:20])
 
 def baseline_agents(folder):
     try:return git(folder,'show','baseline:AGENTS.md').decode('utf8',errors='replace')

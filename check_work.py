@@ -212,6 +212,22 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     except ValueError as e:assert 'трёх попыток' in str(e) and stats=={'attempts':3,'tests':False},(e,stats)
     print('checks run PASS')
 
+    # a web page is opened after the checks: errors in its console go back to the agent
+    import preview
+    if preview.browser():
+        page=t/'page';page.mkdir()
+        (page/'index.html').write_text('<html><body><h1>x</h1><script>notDefinedFunction()</script></body></html>')
+        folder=work.prepare(page,'m','http://x',16384,'dev','task',log,test='project')
+        stats={}
+        try:work.run_job(folder,'task',1,'dev','project',abort,log,stats);raise AssertionError('page errors ignored')
+        except ValueError as e:assert stats=={'attempts':3,'tests':False},(e,stats)
+        assert 'notDefinedFunction' in (folder/'LOCALAI_JOB.md').read_text(encoding='utf8'),'the agent gets the console errors'
+        (page/'index.html').write_text('<html><body><h1>ok</h1></body></html>')
+        folder=work.prepare(page,'m','http://x',16384,'dev','task',log,test='project')
+        r=work.run_job(folder,'task',1,'dev','project',abort,log)
+        assert r.startswith('Проверки прошли') and 'страница без ошибок' in r,r
+        print('page check PASS')
+
     # npm checks use the source's node_modules through a link that exists only while the program runs them
     if shutil.which('npm'):
         node=t/'node';(node/'node_modules/dep').mkdir(parents=True)
