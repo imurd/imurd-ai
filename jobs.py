@@ -56,8 +56,9 @@ class Job:
     agents:str=''
     cont:bool=False
     steps:bool=False
-    # Facts collected by code follow the task (facts.py); settings.json 'facts' decides, set by the measurement.
-    facts:bool=field(default_factory=lambda:bool(core.CFG.get('facts',False)))
+    # Facts collected by code follow the task (facts.py). On by default: 13/15 against 10/15 without them and
+    # 18 % fewer tokens per solved task (bench/brief_ab.py --variants AC). settings.json "facts": false turns them off.
+    facts:bool=field(default_factory=lambda:bool(core.CFG.get('facts',True)))
     # 'opencode' or the experimental 'pi' (settings.json 'harness'); see bench/harness_ab.py.
     harness:str=field(default_factory=lambda:core.CFG.get('harness','opencode') if core.CFG.get('harness') in work.HARNESSES else 'opencode')
     key:str=field(default_factory=lambda:'q'+datetime.now().strftime('%H%M%S%f'))
