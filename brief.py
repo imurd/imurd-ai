@@ -102,6 +102,22 @@ def with_checks(agents,src):
     at=next((i for i,l in enumerate(out) if re.match(r'#+\s*Нельзя',l)),len(out))
     return '\n'.join(out[:at]+block+['']+out[at:]).strip()+'\n'
 
+def plan(task,agents,src,limit=6):
+    """The task as 1 to limit steps for a small model: each step a finished change that can be checked by itself.
+    A task that is small already stays one step."""
+    context=agents or digest(src,8000)
+    prompt=('Ниже описание проекта и задача для ИИ-агента с небольшим окном контекста. Раздели задачу на последовательные шаги '
+        f'(от 1 до {limit}). Каждый шаг — законченное изменение кода, после которого проект работает и проверки проходят; '
+        'шаг называет файлы и функции, которые меняет. Если задача небольшая, оставь один шаг. Не добавляй шагов, которых нет в задаче: '
+        'без рефакторинга, документации и «проверь», если об этом не просили. '
+        'Ответь только JSON-массивом строк.\n\n# Проект\n'+context+'\n\n# Задача\n'+task)
+    text=ask([{'role':'user','content':prompt}],1200,0.1)
+    m=re.search(r'\[.*\]',text,re.S)
+    try:steps=json.loads(m[0]) if m else []
+    except ValueError:steps=[]
+    steps=[imperative(str(s).strip()) for s in steps if str(s).strip()][:limit]
+    return steps or [task]
+
 def parse_questions(text):
     m=re.search(r'\[.*\]',text,re.S)
     if not m:raise ValueError('Модель не вернула список вопросов')

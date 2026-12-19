@@ -510,6 +510,32 @@ def run_checks(checks,folder,root,name,abort,report):
     finally:
         unlink_modules(link)
 
+def run_steps(folder,task,steps,mode,test,abort,report,stats=None):
+    """Runs a planned task step by step in the same copy. Each step has its own attempts and checks; a failed step
+    stops the rest. The agent sees the whole plan but works on one step."""
+    stats={} if stats is None else stats
+    plan='\n'.join(f'{i}. {s}' for i,s in enumerate(steps,1))
+    results=[]
+    stats.update(steps=len(steps),attempts=0)
+    for i,step in enumerate(steps,1):
+        report(f'Шаг {i}/{len(steps)} · {step[:80]}')
+        message=(f'Общая задача:\n{task}\n\nПлан:\n{plan}\n\nСейчас выполни только шаг {i} из {len(steps)}: {step}\n'
+            'Предыдущие шаги уже выполнены, их изменения есть в коде. Следующие шаги не делай.')
+        one={}
+        try:result=run_job(folder,message,i,mode,test,abort,report,one)
+        except ValueError as e:
+            stats['attempts']+=one.get('attempts',0)
+            if 'tests' in one:stats['tests']=False
+            stats['done_steps']=i-1
+            raise ValueError(f'Шаг {i} из {len(steps)} не выполнен: {e}') from e
+        stats['attempts']+=one.get('attempts',0)
+        if 'tests' in one:stats['tests']=stats.get('tests',True) and one['tests']
+        results.append(f'{i}. {result}')
+    stats['done_steps']=len(steps)
+    if all(r.split('. ',1)[1].startswith(NOCHANGE) for r in results):
+        return NOCHANGE+' ни на одном шаге · проверьте ответ агента'
+    return f'Выполнено шагов: {len(steps)}\n'+'\n'.join(results)
+
 def dependencies(folder):
     """File that lists third-party packages of the project, or ''."""
     req=folder/'requirements.txt'

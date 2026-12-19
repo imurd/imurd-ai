@@ -12,7 +12,7 @@ The user interface is in Russian.
 - **Suggests a model that fits.** A catalog of single-file GGUF models from [ggml-org](https://huggingface.co/ggml-org), rated for your machine: fits, fits but slow, does not fit. It downloads the model with a SHA-256 check and creates a launch profile: context size from free memory, threads by physical cores, quantized KV cache when memory is tight.
 - **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. Note that tests run on this computer execute code the agent wrote. You review the diff and apply it to your project with one button.
 - **Shares models with LM Studio and Ollama.** Models they already downloaded appear in the list and run in place; ours can be shown in LM Studio through a hard link. No copies, no second download, no network.
-- **Task wizard and templates.** AGENTS.md from the project, clarifying questions, a structured task; ready templates for common jobs. A job can continue from the previous run.
+- **Task wizard and templates.** AGENTS.md from the project, clarifying questions, a structured task; ready templates for common jobs. A job can continue from the previous run, or run step by step: the model splits the task into 2–6 steps that run one after another in the same copy, each with its own attempts and checks; a failed step stops the rest. The benefit of step mode is not measured yet.
 - **Convenience.** Windows notification when a job ends, edits open in VS Code, desktop shortcuts, a browser chat without the terminal (`chat.bat`).
 - **Chat**, benchmarks, profile tuning, model and build updates with rollback.
 

@@ -212,6 +212,23 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     except ValueError as e:assert 'трёх попыток' in str(e) and stats=={'attempts':3,'tests':False},(e,stats)
     print('checks run PASS')
 
+    # step mode: each step runs in the same copy with its own attempts; a failed step stops the rest
+    os.environ['FAKE_FILE']='sample.py'
+    stepped=t/'stepped';stepped.mkdir();(stepped/'main.py').write_text('x=1\n')
+    folder=work.prepare(stepped,'m','http://x',16384,'dev','task',log)
+    stats={}
+    r=work.run_steps(folder,'big task',['add a','add b'],'dev','no',abort,log,stats)
+    assert r.startswith('Выполнено шагов: 2') and stats=={'steps':2,'attempts':2,'done_steps':2},(r,stats)
+    job=(folder/'LOCALAI_JOB.md').read_text(encoding='utf8')
+    assert 'шаг 2 из 2: add b' in job and '1. add a' in job,job
+    (stepped/'AGENTS.md').write_text('## Проверка\n`python -c "raise SystemExit(2)"`\n',encoding='utf8')
+    folder=work.prepare(stepped,'m','http://x',16384,'dev','task',log,test='project')
+    stats={}
+    try:work.run_steps(folder,'big task',['one','two'],'dev','project',abort,log,stats);raise AssertionError('failed step passed')
+    except ValueError as e:assert 'Шаг 1 из 2' in str(e) and stats['done_steps']==0 and stats['tests'] is False,(e,stats)
+    assert not (folder.parent/'2-task.md').exists(),'the second step must not start'
+    print('steps PASS')
+
     # a web page is opened after the checks: errors in its console go back to the agent
     import preview
     if preview.browser():

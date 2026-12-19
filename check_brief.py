@@ -102,3 +102,12 @@ with tempfile.TemporaryDirectory() as d:
     (src/'test_a.py').unlink()
     assert work.project_checks(src,brief.with_checks('# P\n',src))==[]
     print('brief checks PASS')
+
+# a plan is a JSON list of steps; garbage falls back to the task as one step
+from unittest.mock import patch as _patch
+with tempfile.TemporaryDirectory() as d:
+    with _patch.object(brief,'ask',return_value='Вот план:\n["Убедись, что тесты есть", "Добавь функцию parse в app.py"]'):
+        assert brief.plan('задача','# P',Path(d))==['Сделай так: тесты есть','Добавь функцию parse в app.py']
+    with _patch.object(brief,'ask',return_value='не понял'):
+        assert brief.plan('задача','# P',Path(d))==['задача']
+    print('plan PASS')

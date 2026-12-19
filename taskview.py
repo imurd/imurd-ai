@@ -31,6 +31,7 @@ def task_view():
             yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief.TEMPLATES)],id='template',prompt='Шаблон задания')
             yield TextArea('',id='jobtext',soft_wrap=True)
             yield Checkbox('Продолжить с прошлого запуска',id='continuejob')
+            yield Checkbox('По шагам: модель разобьёт задачу на 2–6 шагов, каждый со своими проверками',id='stepwise')
             yield from brief.view()
             with Collapsible(title='Режим и тесты',id='advanced'):
                 yield text('Как работать с копией')
@@ -98,6 +99,7 @@ class Layout(jobs.Jobs,Extras):
             except OSError:pass
         queued_same=any(j.source==Path(w('src').value.strip().strip(chr(34))) for j in [*self.jobq,*([self.job] if self.job else [])])
         w('continuejob').display=(previous is not None or queued_same) and mode!='assist'
+        w('stepwise').display=mode=='dev'
         if not w('continuejob').display:w('continuejob').value=False
         elif queued_same:w('continuejob').label='Продолжить с результата задания этого проекта, которое идёт или стоит в очереди перед ним'
         else:w('continuejob').label=f'Продолжить с прошлого запуска {previous.name[6:8]}.{previous.name[4:6]} {previous.name[9:11]}:{previous.name[11:13]} · его правки ещё не перенесены в проект'
@@ -213,7 +215,8 @@ class Layout(jobs.Jobs,Extras):
         if mode=='assist':
             return await self.open_interactive(src,task,agents)
         self.enqueue(jobs.Job(source=src,task=task,mode=mode,test=test,agents=agents,
-            cont=bool(self.w('continuejob').value and self.w('continuejob').display)))
+            cont=bool(self.w('continuejob').value and self.w('continuejob').display),
+            steps=bool(self.w('stepwise').value and mode=='dev')))
         self.w('jobtext').load_text('')
         self.w('continuejob').value=False
         self.note('Задание в очереди · его состояние в таблице «Задания»' if len(self.jobq)>1 or self.job else 'Задание запущено · состояние в таблице «Задания»')

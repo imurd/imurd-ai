@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Button,DataTable,RichLog
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop,projects,preview
+import core,lab,work,desktop,projects,preview,brief
 
 STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
     'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
@@ -57,6 +57,7 @@ class Job:
     test:str
     agents:str=''
     cont:bool=False
+    steps:bool=False
     key:str=field(default_factory=lambda:'q'+datetime.now().strftime('%H%M%S%f'))
     root:Path|None=None
     abort:threading.Event=field(default_factory=threading.Event)
@@ -144,6 +145,7 @@ class Jobs:
             w('jobinfo').update('Заданий пока нет' if not self.job_index else 'Выберите задание в таблице')
             return
         lines=[f'{Path(s.get("source","")).name} · {STATES.get(state,state)}'+(f' · попытка {s["attempt"]}' if s.get('attempt') else '')]
+        if s.get('plan'):lines.append('План: '+' · '.join(f'{i}) {p[:60]}' for i,p in enumerate(s['plan'],1)))
         if s.get('result'):lines.append(s['result'])
         if s.get('error'):lines.append('Ошибка: '+s['error'])
         if s.get('hint'):lines.append(s['hint'])
@@ -230,12 +232,19 @@ class Jobs:
         clock=time.monotonic()
         metrics={}
         try:
-            result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report,metrics)
+            if job.steps and job.mode=='dev':
+                report('Составляю план по шагам')
+                steps=await asyncio.to_thread(brief.plan,task,work.baseline_agents(folder),folder)
+                write_status(job.root,plan=steps)
+                result=await asyncio.to_thread(work.run_steps,folder,task,steps,job.mode,job.test,job.abort,report,metrics)
+            else:
+                result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report,metrics)
         finally:
             stats=await asyncio.to_thread(work.changes,folder)
             prompt,generated=tokens(log,offset)
             write_status(job.root,changes=stats.strip().splitlines()[-1:] or [],seconds=round(time.monotonic()-clock,1),
                 attempts=metrics.get('attempts'),tests_passed=metrics.get('tests'),prompt_tokens=prompt,generated_tokens=generated,
+                steps=metrics.get('steps'),done_steps=metrics.get('done_steps'),
                 patch_bytes=(job.root/'changes.patch').stat().st_size if (job.root/'changes.patch').exists() else 0)
         nochange=result.startswith(work.NOCHANGE)
         if nochange:hint='Агент не изменил файлы. Откройте «Ответ агента»: возможно, он только описал решение. Уточните задание и запустите снова.'
