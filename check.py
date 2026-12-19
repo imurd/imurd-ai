@@ -82,4 +82,4 @@ HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),Handler).serv
     print('PASS')
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        asyncio.run(test(Path(d)))
+        asyncio.run(test(Path(d).resolve()))

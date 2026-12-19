@@ -72,4 +72,4 @@ async def test(t):
         await p.pause(.4)
         assert not a.exists() and b.exists() and c.exists() and w('model').value==str(b),app.lastmsg
         print('Storage PASS')
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:asyncio.run(test(Path(d)))
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:asyncio.run(test(Path(d).resolve()))

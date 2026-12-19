@@ -67,4 +67,4 @@ HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),Test).serve_f
         assert app.s.alive() and '16' in app.running_args and '999' not in core.PROFILES['MyTest']
         app.s.stop()
         print('F5 PASS')
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:asyncio.run(run(Path(d)))
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:asyncio.run(run(Path(d).resolve()))

@@ -16,6 +16,9 @@ class Popen(_Popen):
 
 def script(path,source,command=None):
     """Write an executable mock. command: name under which it is found in PATH."""
+    if os.name!='nt' and source.startswith('#!/usr/bin/env python3'):
+        # The interpreter of the checks, not whatever python3 comes first in PATH (on macOS often an older one).
+        source='#!'+PYTHON+source[len('#!/usr/bin/env python3'):]
     path.write_text(source,encoding='utf8')
     path.chmod(0o755)
     if os.name=='nt':
