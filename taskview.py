@@ -31,7 +31,7 @@ def task_view():
             yield Select([(name,str(i)) for i,(name,_,_) in enumerate(brief.TEMPLATES)],id='template',prompt='Шаблон задания')
             yield TextArea('',id='jobtext',soft_wrap=True)
             yield Checkbox('Продолжить с прошлого запуска',id='continuejob')
-            yield Checkbox('По шагам: модель разобьёт задачу на 2–6 шагов, каждый со своими проверками',id='stepwise')
+            yield Checkbox('По шагам: модель разобьёт задачу на 2–6 шагов (по замеру пока хуже: 2 из 6 против 4 из 6)',id='stepwise')
             yield from brief.view()
             with Collapsible(title='Режим и тесты',id='advanced'):
                 yield text('Как работать с копией')
