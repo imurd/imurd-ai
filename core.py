@@ -5,6 +5,7 @@ from urllib.request import Request,urlopen
 import psutil
 import hardware
 import children
+import system
 import share
 
 NAME='imurd AI'
@@ -64,7 +65,7 @@ def model_label(p):
 
 def servers():
     own=[Path(CFG['server'])] if CFG.get('server') else []
-    return [*own,*sorted((ROOT/'versions').glob('*/llama-server.exe'),reverse=True)]
+    return [*own,*sorted((ROOT/'versions').glob('*/'+system.SERVER),reverse=True)]
 
 def owner():
     try:
@@ -135,7 +136,7 @@ class Server:
         args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(PORT),'-np','1',*device,* ([] if '-fa' in profile or '--flash-attn' in profile else ['-fa','auto']),*profile]
         self.log=LOGS/(datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
         with self.log.open('wb') as f:
-            self.proc=subprocess.Popen(args,cwd=exe.parent,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
+            self.proc=subprocess.Popen(args,cwd=exe.parent,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,**children.options())
         children.bind(self.proc)
         self.active=selection
         self.command=subprocess.list2cmdline(args)

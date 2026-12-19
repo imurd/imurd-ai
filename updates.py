@@ -1,9 +1,10 @@
 import time
-import hashlib,json,os,re,shutil,subprocess,tempfile,zipfile
+import hashlib,json,os,re,shutil,subprocess,tarfile,tempfile,zipfile
 from pathlib import Path
 from urllib.request import Request,urlopen
 from urllib.parse import quote
 import hardware
+import system
 
 def fetch(url,start=0):
     headers={'User-Agent':'imurd-ai'}
@@ -132,10 +133,21 @@ def model(root,path,report,offer=None):
     return place(root,name,rel,rev,digest,size,dest,report)
 
 def backend_of(binary):
-    m=re.search(r'-bin-win-(cuda-[0-9.]+|vulkan|cpu)-x64\.zip$',binary)
-    return m[1] if m else 'cuda-12.4'
+    # The Linux CPU build has no backend in its name: llama-<tag>-bin-ubuntu-x64.tar.gz.
+    m=re.search(r'-bin-(?:win|ubuntu)(?:-(cuda-[0-9.]+|vulkan|cpu))?-x64\.(?:zip|tar\.gz)$',binary)
+    return (m[1] or 'cpu') if m else system.CUDA[-1][0]
 
-def engine_meta(backend='cuda-12.4'):
+def asset_names(tag,backend):
+    """Archive of the build and of the CUDA runtime (None for other backends) on this platform."""
+    part='' if backend=='cpu' and not system.WINDOWS else '-'+backend
+    binary=f'llama-{tag}-bin-{system.PLATFORM}{part}-x64{system.ARCHIVE}'
+    if not backend.startswith('cuda'):return binary,None
+    # The Windows runtime archive has no tag in its name, the Linux one has.
+    runtime=f'cudart-llama-bin-win-{backend}-x64.zip' if system.WINDOWS else f'cudart-llama-{tag}-bin-ubuntu-{backend}-x64.tar.gz'
+    return binary,runtime
+
+def engine_meta(backend=None):
+    backend=backend or system.CUDA[-1][0]
     # Numbered builds are published as pre-releases, and /latest may point to a release without Windows files.
     base='https://api.github.com/repos/ggml-org/llama.cpp/releases'
     for tail in ['?per_page=10','/latest']:
@@ -145,10 +157,9 @@ def engine_meta(backend='cuda-12.4'):
             if not re.fullmatch('b[0-9]+',tag) or rel.get('draft'):
                 continue
             assets={a['name']:a for a in rel['assets']}
-            binary=f'llama-{tag}-bin-win-{backend}-x64.zip'
+            binary,runtime=asset_names(tag,backend)
             if binary not in assets:
                 continue
-            runtime=f'cudart-llama-bin-win-{backend}-x64.zip' if backend.startswith('cuda') else None
             if runtime is None or runtime in assets:
                 return tag,assets,binary,runtime
     raise ValueError(f'В последних релизах нет сборки {backend} x64')
@@ -157,8 +168,8 @@ def engine(root,report,offer=None):
     tag,assets,binary,runtime=offer or engine_meta()
     backend=backend_of(binary)
     dest=root/f'{tag}-{backend}'
-    if (dest/'llama-server.exe').exists():
-        return dest/'llama-server.exe'
+    if (dest/system.SERVER).exists():
+        return dest/system.SERVER
     root.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         stage=Path(tmp)/'stage'
@@ -172,18 +183,33 @@ def engine(root,report,offer=None):
             file=Path(tmp)/key
             download(a['browser_download_url'],file,(a.get('digest') or '').removeprefix('sha256:'),a['size'],report)
             report('Распаковка · '+key)
-            with zipfile.ZipFile(file) as z:
-                for i in z.infolist():
-                    leaf=Path(i.filename).name
-                    if re.fullmatch(r'[\w.+-]+\.(exe|dll)',leaf,re.I):
-                        with z.open(i) as src,(stage/leaf).open('wb') as out:
-                            shutil.copyfileobj(src,out)
+            if key.endswith('.zip'):
+                with zipfile.ZipFile(file) as z:
+                    for i in z.infolist():
+                        leaf=Path(i.filename).name
+                        if re.fullmatch(r'[\w.+-]+\.(exe|dll)',leaf,re.I):
+                            with z.open(i) as src,(stage/leaf).open('wb') as out:
+                                shutil.copyfileobj(src,out)
+            else:
+                untar(file,stage)
         report('Проверка --list-devices · '+tag)
-        check=subprocess.run([str(stage/'llama-server.exe'),'--list-devices'],cwd=stage,
+        check=subprocess.run([str(stage/system.SERVER),'--list-devices'],cwd=stage,
             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
         device=hardware.DEVICE.get(backend)
         if check.returncode or (device and device.encode() not in check.stdout):
             raise ValueError('Новая сборка не запустилась'+(f' или не обнаружила {device}' if device else ''))
-        (stage/'.localai-build.json').write_text(json.dumps(dict(tag=f'{tag}-{backend}',sha=hashlib.sha256((stage/'llama-server.exe').read_bytes()).hexdigest())),encoding='utf8')
+        (stage/'.localai-build.json').write_text(json.dumps(dict(tag=f'{tag}-{backend}',sha=hashlib.sha256((stage/system.SERVER).read_bytes()).hexdigest())),encoding='utf8')
         stage.rename(dest)
-    return dest/'llama-server.exe'
+    return dest/system.SERVER
+
+def untar(file,stage):
+    """Files of a Linux build archive, flattened into stage: the archive keeps them in one top folder.
+    The 'data' filter refuses absolute paths, '..' and links that point outside."""
+    with tempfile.TemporaryDirectory(dir=stage.parent) as tmp:
+        with tarfile.open(file) as t:
+            t.extractall(tmp,filter='data')
+        for path in Path(tmp).rglob('*'):
+            if (path.is_file() or path.is_symlink()) and re.fullmatch(r'[\w.+-]+',path.name):
+                target=stage/path.name
+                if target.exists() or target.is_symlink():target.unlink()
+                path.replace(target)

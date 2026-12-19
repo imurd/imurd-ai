@@ -7,7 +7,7 @@ from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
 from pathlib import Path
 import time,os,asyncio,subprocess,sys,shutil
-import work, core
+import work, core, system
 from actions import Extras,buttons
 
 SECTIONS=[('Параметры запуска','profiles'),('Порт, CUDA и экспорт настроек','tools'),('Лаборатория · контекст, кеш и сравнение моделей','laboratory'),('Подбор профиля для кода','code'),('Короткий тест скорости','tests')]
@@ -223,7 +223,7 @@ class Layout(jobs.Jobs,Extras):
         model,ctx,url=await self.server_for_jobs()
         folder=await asyncio.to_thread(work.prepare,src,model,url,ctx,'assist',task,self.feedback_thread,'no',agents)
         jobs.write_status(folder.parent,state='interactive',source=str(src),task=task,mode='assist')
-        self.interactive=subprocess.Popen(work.command(True),cwd=folder,env=work.environment(folder),creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0))
+        self.interactive=subprocess.Popen(**system.terminal(work.command(True)),cwd=folder,env=work.environment(folder))
         self.selected_job=folder.parent.name
         self.refresh_jobs()
         self.note('В новом окне введите «Выполни LOCALAI_JOB.md». Затем закройте OpenCode и нажмите «Посмотреть правки».')

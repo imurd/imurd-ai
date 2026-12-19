@@ -1,17 +1,30 @@
-"""Child processes end with the program even when it crashes: a Windows job object with KILL_ON_JOB_CLOSE.
+"""Child processes end with the program even when it crashes: a Windows job object with KILL_ON_JOB_CLOSE,
+PR_SET_PDEATHSIG on Linux.
 Windows closes the job handle when this process exits and then terminates every process in the job.
 Processes started by a child after it was bound belong to the job too."""
 import ctypes,os
-from ctypes import wintypes
+if os.name=='nt':
+    from ctypes import wintypes
 
-class Basic(ctypes.Structure):
-    _fields_=[('PerProcessUserTimeLimit',ctypes.c_int64),('PerJobUserTimeLimit',ctypes.c_int64),('LimitFlags',wintypes.DWORD),
-        ('MinimumWorkingSetSize',ctypes.c_size_t),('MaximumWorkingSetSize',ctypes.c_size_t),('ActiveProcessLimit',wintypes.DWORD),
-        ('Affinity',ctypes.c_size_t),('PriorityClass',wintypes.DWORD),('SchedulingClass',wintypes.DWORD)]
+    class Basic(ctypes.Structure):
+        _fields_=[('PerProcessUserTimeLimit',ctypes.c_int64),('PerJobUserTimeLimit',ctypes.c_int64),('LimitFlags',wintypes.DWORD),
+            ('MinimumWorkingSetSize',ctypes.c_size_t),('MaximumWorkingSetSize',ctypes.c_size_t),('ActiveProcessLimit',wintypes.DWORD),
+            ('Affinity',ctypes.c_size_t),('PriorityClass',wintypes.DWORD),('SchedulingClass',wintypes.DWORD)]
 
-class Extended(ctypes.Structure):
-    _fields_=[('BasicLimitInformation',Basic),('IoInfo',ctypes.c_uint64*6),('ProcessMemoryLimit',ctypes.c_size_t),
-        ('JobMemoryLimit',ctypes.c_size_t),('PeakProcessMemoryUsed',ctypes.c_size_t),('PeakJobMemoryUsed',ctypes.c_size_t)]
+    class Extended(ctypes.Structure):
+        _fields_=[('BasicLimitInformation',Basic),('IoInfo',ctypes.c_uint64*6),('ProcessMemoryLimit',ctypes.c_size_t),
+            ('JobMemoryLimit',ctypes.c_size_t),('PeakProcessMemoryUsed',ctypes.c_size_t),('PeakJobMemoryUsed',ctypes.c_size_t)]
+
+def options():
+    """Popen arguments for the same on Linux: the kernel sends SIGTERM to the child when the thread that started
+    it ends. The program starts children from the main thread or from worker threads that live as long as it does."""
+    if os.name=='nt':return {}
+    return dict(preexec_fn=_deathsig)
+
+def _deathsig():
+    import signal
+    PR_SET_PDEATHSIG=1
+    ctypes.CDLL(None,use_errno=True).prctl(PR_SET_PDEATHSIG,signal.SIGTERM)
 
 KILL_ON_JOB_CLOSE=0x2000
 EXTENDED_LIMIT_INFORMATION=9

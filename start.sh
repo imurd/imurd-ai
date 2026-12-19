@@ -1,0 +1,17 @@
+#!/bin/sh
+# imurd AI on Linux: creates .venv on the first start, reinstalls packages when requirements.txt changes.
+cd "$(dirname "$0")" || exit 1
+export PYTHONUTF8=1
+if [ ! -x .venv/bin/python ]; then
+  PY=$(command -v python3 || command -v python)
+  if [ -z "$PY" ]; then
+    echo "Нужен Python 3.12 или новее: sudo apt install python3 python3-venv"
+    exit 1
+  fi
+  "$PY" -m venv .venv || { echo "Не удалось создать .venv: sudo apt install python3-venv"; exit 1; }
+fi
+if ! cmp -s requirements.txt .venv/requirements.txt; then
+  .venv/bin/python -m pip install -r requirements.txt || exit 1
+  cp requirements.txt .venv/requirements.txt
+fi
+exec .venv/bin/python manager.py "$@"

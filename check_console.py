@@ -2,7 +2,7 @@ import check_support;check_support.isolate()
 import tempfile,asyncio,sys,os,shutil,json,time,socket
 from pathlib import Path
 from unittest.mock import patch
-import work,updates,manager,core,lab,experiments,migrate
+import work,updates,manager,core,lab,experiments,migrate,jobs
 from manager import Manager
 from textual.widgets import TabbedContent
 async def run(t):
@@ -23,7 +23,10 @@ async def run(t):
     Path(core.CFG['server']).touch()
     cli=t/'opencode'
     check_support.script(cli,"""#!/usr/bin/env python3
+import time
 from pathlib import Path
+# Long enough for the check to queue a second job while this one runs, on fast machines too.
+time.sleep(2)
 if not Path('sample.py').exists():Path('sample.py').write_text('value=1')
 else:Path('sample.py').write_text('value=2')
 print('agent reply')
@@ -52,7 +55,7 @@ print('agent reply')
             # the second job of the same project is queued behind the first and continues from its result
             app.w('jobtext').load_text('second')
             await p.pause(.8)
-            assert app.w('continuejob').display and app.jobs_active()
+            assert app.w('continuejob').display and app.jobs_active(),(app.w('continuejob').display,app.jobs_active(),app.lastmsg,[jobs.read_status(r.parent) for r in work.RUNS.glob('*/status.json')])
             app.w('continuejob').value=True
             await app.dispatch('runjobs')
             assert 'очеред' in app.lastmsg,app.lastmsg

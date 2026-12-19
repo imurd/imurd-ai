@@ -2,25 +2,39 @@ import check_support;check_support.isolate()
 from unittest.mock import patch
 from pathlib import Path
 from io import BytesIO
-import tempfile,zipfile,hashlib,updates
+import tempfile,tarfile,zipfile,hashlib,updates,system,hardware
 def asset(key,files):
+    """A release archive as this platform gets it: a flat zip on Windows, a tar.gz with one top folder on Linux."""
     buf=BytesIO()
-    with zipfile.ZipFile(buf,'w') as z:
-        for file in files:
-            z.writestr(file,b'test')
+    if key.endswith('.zip'):
+        with zipfile.ZipFile(buf,'w') as z:
+            for file in files:
+                z.writestr(file,b'test')
+    else:
+        with tarfile.open(fileobj=buf,mode='w:gz') as t:
+            for file in files:
+                info=tarfile.TarInfo('llama-b123/'+file);info.size=4;info.mode=0o755
+                t.addfile(info,BytesIO(b'test'))
+            link=tarfile.TarInfo('llama-b123/libggml.so');link.type=tarfile.SYMTYPE;link.linkname=files[-1]
+            t.addfile(link)
     blobs[key]=buf.getvalue()
     return dict(name=key,size=len(blobs[key]),browser_download_url=key,digest='sha256:'+hashlib.sha256(blobs[key]).hexdigest())
 blobs={}
-release={'tag_name':'b123','assets':[asset('llama-b123-bin-win-cuda-12.4-x64.zip',['llama-server.exe']),asset('cudart-llama-bin-win-cuda-12.4-x64.zip',['cudart64_12.dll'])]}
+backend=system.CUDA[-1][0]
+binary,runtime=updates.asset_names('b123',backend)
+release={'tag_name':'b123','assets':[asset(binary,[system.SERVER,'ggml-cuda.dll' if system.WINDOWS else 'libggml-cuda.so']),
+    asset(runtime,['cudart64_12.dll' if system.WINDOWS else 'libcudart.so.12'])]}
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     root=Path(d)
     with patch.object(updates,'info',return_value=release),patch.object(updates,'fetch',side_effect=lambda k:BytesIO(blobs[k])),patch('subprocess.run') as run:
         run.return_value.stdout=b'CUDA0'
         run.return_value.returncode=0
-        old=root/'versions/b122/llama-server.exe'
+        old=root/'versions/b122'/system.SERVER
         old.parent.mkdir(parents=True)
         old.write_bytes(b'original')
-        assert updates.engine(root/'versions',print).exists()
+        new=updates.engine(root/'versions',print)
+        assert new.exists() and new.name==system.SERVER and hardware.build_backend(new.parent)==backend,(new,list(new.parent.iterdir()))
+        if not system.WINDOWS:assert (new.parent/'libggml.so').is_symlink()
         release['tag_name']='b123'
         assert old.read_bytes()==b'original'
     data=b'GGUFtest'
@@ -62,6 +76,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         assert updates.fetch_model(root/'cache','r/s','r.gguf',lambda m:None).read_bytes()==data
     print('PASS')
 
+if not system.WINDOWS:
+    # Linux builds are always installed as a new folder in versions/, swap_build refuses there.
+    print("Replacement: Linux installs into versions/")
+    raise SystemExit(0)
 from replace import swap_build,tag_for
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     base=Path(d)

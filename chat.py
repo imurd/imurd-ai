@@ -11,7 +11,7 @@ def selection():
     model=Path(prefs['model']) if prefs.get('model') else next(iter(core.models()),None)
     profile=prefs.get('profile') if prefs.get('profile') in core.PROFILES else 'Auto 8K'
     if not exe or not exe.is_file() or not model or not model.is_file():
-        raise SystemExit('Модель или сборка llama.cpp не настроены. Запустите start.bat и нажмите «Скачать и настроить» на вкладке «Модель».')
+        raise SystemExit('Модель или сборка llama.cpp не настроены. Запустите start.bat (в Linux ./start.sh) и нажмите «Скачать и настроить» на вкладке «Модель».')
     return exe,model,profile
 
 def main(argv):

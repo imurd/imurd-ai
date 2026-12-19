@@ -1,11 +1,14 @@
-"""Hardware detection and llama.cpp build choice. Read-only: registry, nvidia-smi and psutil."""
+"""Hardware detection and llama.cpp build choice. Read-only: the registry on Windows, /sys and lspci on Linux,
+nvidia-smi and psutil."""
 import re,subprocess,platform
+from pathlib import Path
 import psutil
+import system
 
 VENDORS={'10de':'NVIDIA','1002':'AMD','8086':'Intel'}
-BACKENDS={'cuda-13.5':'NVIDIA · CUDA 13','cuda-12.4':'NVIDIA · CUDA 12','vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':'Только процессор'}
+BACKENDS={**{k:'NVIDIA · CUDA '+k[5:7] for k,_ in system.CUDA},'vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':'Только процессор'}
 # The device name --list-devices prints for a working build of each backend.
-DEVICE={'cuda-13.5':'CUDA0','cuda-12.4':'CUDA0','vulkan':'Vulkan0','cpu':None}
+DEVICE={**{k:'CUDA0' for k,_ in system.CUDA},'vulkan':'Vulkan0','cpu':None}
 CLASS=r'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
 
 def integrated(vendor,name):
@@ -41,6 +44,26 @@ def registry_gpus():
             except OSError:continue
     return out
 
+def sysfs_gpus(root=Path('/sys/class/drm')):
+    """GPUs of a Linux machine: PCI vendor from sysfs, name from lspci, VRAM where the driver reports it (amdgpu)."""
+    out=[]
+    for card in sorted(root.glob('card[0-9]*')):
+        dev=card/'device'
+        if '-' in card.name or not (dev/'vendor').is_file():continue
+        vendor=(dev/'vendor').read_text().strip().lower().removeprefix('0x')
+        if vendor not in VENDORS:continue
+        device=(dev/'device').read_text().strip().lower().removeprefix('0x') if (dev/'device').is_file() else ''
+        name=VENDORS[vendor]+' '+device
+        try:
+            line=subprocess.run(['lspci','-mm','-d',f'{vendor}:{device}'],capture_output=True,text=True,timeout=5).stdout.splitlines()
+            fields=re.findall(r'"([^"]*)"',line[0]) if line else []
+            if len(fields)>=3:name=fields[1].split(' [')[0]+' '+fields[2]
+        except (OSError,subprocess.SubprocessError):pass
+        try:vram=int((dev/'mem_info_vram_total').read_text())//2**20
+        except (OSError,ValueError):vram=0
+        out.append(dict(vendor=VENDORS[vendor],name=name,vram_mib=vram))
+    return out
+
 def nvidia():
     """Exact VRAM per NVIDIA GPU and the CUDA version the driver supports."""
     try:
@@ -57,7 +80,7 @@ def nvidia():
 
 def detect():
     found,cuda=nvidia()
-    for g in registry_gpus():
+    for g in registry_gpus() if system.WINDOWS else sysfs_gpus():
         if g['vendor']=='NVIDIA' and found:continue
         found.append(g)
     for g in found:g['integrated']=integrated(g['vendor'],g['name'])
@@ -70,20 +93,21 @@ def choose(hw):
     dgpu=[g for g in hw['gpus'] if not g['integrated']]
     nv=max((g for g in dgpu if g['vendor']=='NVIDIA'),key=lambda g:g['vram_mib'],default=None)
     if nv and hw['cuda']:
-        if hw['cuda'][0]>=13:return 'cuda-13.5',nv
-        if hw['cuda']>=(12,4):return 'cuda-12.4',nv
+        for backend,need in system.CUDA:
+            if tuple(hw['cuda'])>=need:return backend,nv
     best=max(dgpu,key=lambda g:g['vram_mib'],default=None)
     if best:return 'vulkan',best
     # Integrated graphics shares system RAM. The CPU build is the reliable default; Vulkan can be chosen manually.
     return 'cpu',None
 
 def build_backend(folder):
-    """Backend of an installed llama.cpp folder, judged by the ggml DLLs next to llama-server.exe."""
-    if not (folder/'llama-server.exe').is_file():return None
-    names={p.name.lower() for p in folder.glob('*.dll')}
-    if 'ggml-cuda.dll' in names:
-        return 'cuda-13.5' if any(n.startswith('cudart64_13') for n in names) else 'cuda-12.4'
-    if 'ggml-vulkan.dll' in names:return 'vulkan'
+    """Backend of an installed llama.cpp folder, judged by the ggml libraries next to llama-server."""
+    if not (folder/system.SERVER).is_file():return None
+    names={p.name.lower() for p in folder.iterdir() if '.dll' in p.name.lower() or '.so' in p.name.lower()}
+    cuda13=any(n.startswith(('cudart64_13','libcudart.so.13')) for n in names)
+    if names&{'ggml-cuda.dll','libggml-cuda.so'}:
+        return system.CUDA[0][0] if cuda13 else system.CUDA[1][0]
+    if names&{'ggml-vulkan.dll','libggml-vulkan.so'}:return 'vulkan'
     return 'cpu'
 
 def parse_devices(text):

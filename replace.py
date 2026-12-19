@@ -2,7 +2,7 @@ import storage
 """Install one checked update. No recursive cleanup of user directories."""
 import asyncio, contextlib, hashlib, json, os, re, shutil, tempfile
 from pathlib import Path
-import core, updates, work
+import core, updates, work, system
 
 def tag_for(exe):
     try:
@@ -15,6 +15,9 @@ def tag_for(exe):
 
 @contextlib.contextmanager
 def swap_build(exe,staged,tag):
+    if not system.WINDOWS:
+        # Linux builds carry symlinked libraries; they are always installed as a new folder in versions/.
+        raise ValueError('В Linux сборка обновляется установкой в versions/: выберите «Установить сборку».')
     if exe.name.lower()!='llama-server.exe' or exe.is_symlink():
         raise ValueError('Требуется обычный llama-server.exe')
     base=exe.parent

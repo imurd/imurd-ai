@@ -19,6 +19,7 @@ from core import *
 import updates
 import hardware
 import desktop
+import system
 
 def bar(*items):
     return Horizontal(*(Button(label,id=key,variant='success' if key in ('start','send','save','bench') else 'default') for key,label in items))
@@ -820,9 +821,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 raise ValueError('Неподдерживаемый символ пути для .bat')
             command=' '.join('"'+arg+'"' for arg in actual)
             (out/'run-server.bat').write_text('@echo off\nchcp 65001 >nul\nsetlocal DisableDelayedExpansion\ncd /d "'+str(self.s.active[0].parent)+'" || exit /b 1\n'+command+'\npause\n',encoding='utf8')
+            (out/'run-server.sh').write_text('#!/bin/sh\ncd '+shlex.quote(str(self.s.active[0].parent))+' || exit 1\nexec '+shlex.join(actual)+'\n',encoding='utf8',newline='\n')
             self.note('Экспорт в '+str(out))
-            if os.name=='nt':
-                os.startfile(str(out))
+            system.open_path(out)
         elif key=='shortcuts':
             app=await asyncio.to_thread(desktop.shortcut,NAME,ROOT/'start.bat',NAME+' · менеджер локальной модели')
             chat=await asyncio.to_thread(desktop.shortcut,NAME+' — чат',ROOT/'chat.bat',NAME+' · чат в браузере без терминала')
@@ -849,7 +850,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.w('detail').update(r.stdout+r.stderr)
             if r.returncode: raise ValueError('Ошибка списка устройств · '+str(r.returncode))
         elif key in ('folder','full'):
-            os.startfile(str(ROOT if key=='folder' else self.s.log or LOGS))
+            system.open_path(ROOT if key=='folder' else self.s.log or LOGS)
         elif key=='release':
             if not webbrowser.open('https://github.com/ggml-org/llama.cpp/releases'): raise ValueError('Браузер недоступен')
         elif key=='repo':

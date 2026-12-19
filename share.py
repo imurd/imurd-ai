@@ -11,7 +11,11 @@ def lmstudio_dirs():
     return [p for p in (home/'.lmstudio'/'models',home/'.cache'/'lm-studio'/'models') if p.is_dir()]
 
 def ollama_dir():
-    return Path(os.environ.get('OLLAMA_MODELS') or Path.home()/'.ollama'/'models')
+    if os.environ.get('OLLAMA_MODELS'):return Path(os.environ['OLLAMA_MODELS'])
+    own=Path.home()/'.ollama'/'models'
+    # The Linux install script runs Ollama as a service user with its models here.
+    service=Path('/usr/share/ollama/.ollama/models')
+    return service if os.name!='nt' and not own.is_dir() and service.is_dir() else own
 
 def is_gguf(path):
     try:
@@ -62,7 +66,7 @@ def owner(path):
     return None
 
 def lms():
-    return shutil.which('lms') or next((str(p) for p in [Path.home()/'.lmstudio'/'bin'/'lms.exe'] if p.is_file()),None)
+    return shutil.which('lms') or next((str(p) for p in [Path.home()/'.lmstudio'/'bin'/('lms.exe' if os.name=='nt' else 'lms')] if p.is_file()),None)
 
 def to_lmstudio(path,repo):
     """Show a model in LM Studio through a hard link: the same file under a second name, no extra space."""

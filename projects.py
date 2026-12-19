@@ -1,9 +1,9 @@
 """Project preferences are separate from disposable job folders."""
-import asyncio,os,json,re,subprocess
+import asyncio,os,json,re,shutil,subprocess
 from pathlib import Path
 from textual.widgets import Select,Button,Static
 from textual.containers import Horizontal,Vertical
-import work,core
+import work,core,system
 
 def state_path():
     return work.PREF.with_name('last-project.json')
@@ -52,7 +52,13 @@ def check_run(key):
     return key,source,root.stat().st_ino,root.stat().st_mtime_ns
 
 def recycle(root):
-    if os.name!='nt':raise ValueError('Корзина доступна в Windows.')
+    if os.name!='nt':
+        # The freedesktop trash, as the file manager does it.
+        gio=shutil.which('gio')
+        if not gio:raise ValueError('Нет gio для перемещения в корзину. Удалите папку запуска вручную: '+str(root))
+        result=subprocess.run([gio,'trash','--',str(root)],capture_output=True)
+        if result.returncode or root.exists():raise ValueError('Не удалось переместить запуск в корзину.')
+        return
     code="""$ErrorActionPreference='Stop'
 Add-Type -AssemblyName Microsoft.VisualBasic
 [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($env:LOCALAI_TRASH_PATH,'OnlyErrorDialogs','SendToRecycleBin','ThrowException')"""
@@ -122,7 +128,7 @@ class Projects:
         checked=check_run(value)
         root=work.RUNS/value
         if key=='inspectrun':
-            os.startfile(str(root))
+            system.open_path(root)
             return
         if self.interactive is not None:raise ValueError('Сначала закройте интерактивный OpenCode.')
         if self.job and self.job.root==root:raise ValueError('Этот запуск ещё выполняется.')

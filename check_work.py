@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     (t/'bin/fake.py').write_text("import os,sys\nfrom pathlib import Path\nprint('ARGS',sys.argv[1:])\n"
         "f=Path(os.environ.get('FAKE_FILE','sample.py'))\nf.parent.mkdir(parents=True,exist_ok=True)\n"
         "if not os.environ.get('FAKE_NOOP'):f.write_text('value=2\\n')\nprint('ответ агента')\n",encoding='utf8')
-    (t/'bin/opencode.cmd').write_text(f'@echo off\r\n"{sys.executable}" "{t/"bin/fake.py"}" %*\r\n')
+    check_support.script(t/'bin/fake.py',(t/'bin/fake.py').read_text(encoding='utf8'),'opencode')
     os.environ['PATH']=str(t/'bin')+os.pathsep+os.environ['PATH']
 
     # project inside an unrelated parent git repo

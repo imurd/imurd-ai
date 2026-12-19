@@ -4,7 +4,7 @@ import asyncio,json,time,os,subprocess,re
 from pathlib import Path
 from textual.widgets import Static,Button,Input,Select,TextArea,Checkbox,RichLog
 from textual.containers import Horizontal,VerticalScroll
-import work,core,updates,lab,hardware,desktop
+import work,core,updates,lab,hardware,desktop,system
 
 def buttons(*rows):
     return Horizontal(*(Button(txt,id=k,variant='success' if k=='runjobs' else 'default') for k,txt in rows))
@@ -49,23 +49,23 @@ class Extras:
             self.note('TASK.md загружен в редактор')
         elif key=='runs':
             work.RUNS.mkdir(exist_ok=True)
-            os.startfile(str(work.RUNS))
+            system.open_path(work.RUNS)
         elif key in ('jobdir','joblog','diffjob'):
             if not self.current:
                 raise ValueError('Ещё нет запусков')
             if key=='jobdir':
-                os.startfile(str(self.current))
+                system.open_path(self.current)
             elif key=='joblog':
                 logs=list(self.current.parent.glob('*-agent.log'))
                 if not logs:
                     raise ValueError('Нет журнала автоматических заданий')
-                os.startfile(str(max(logs,key=lambda p:p.stat().st_mtime)))
+                system.open_path(max(logs,key=lambda p:p.stat().st_mtime))
             else:
                 self.feedback(await asyncio.to_thread(work.changes,self.current) or 'Нет изменений')
                 if desktop.open_in_vscode(self.current):
                     self.note('Копия открыта в VS Code · правки во вкладке Source Control')
-                elif os.name=='nt':
-                    subprocess.Popen(['notepad.exe',str(self.current.parent/'changes.patch')])
+                else:
+                    system.open_path(self.current.parent/'changes.patch')
     def update_event(self,text):
         self.note(text)
         self.w('updateinfo').update(text)
@@ -112,7 +112,7 @@ class Extras:
             marks={f'{tag}-{backend}'}|({tag} if backend=='cuda-12.4' else set())
             target=core.ROOT/'versions'/f'{tag}-{backend}'
             if self.engine_mode=='replace':installed=replace.tag_for(exe) in marks
-            else:installed=exe==target/'llama-server.exe'
+            else:installed=exe==target/system.SERVER
             self.w('engine').label='Заменить сборку' if self.engine_mode=='replace' else 'Установить сборку'
             self.w('engine').display=not installed
             size=sum(assets[k]['size'] for k in (binary,runtime) if k)

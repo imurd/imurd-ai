@@ -3,7 +3,7 @@ import asyncio,tempfile,sys,json
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects,updates,hardware
+import manager,core,work,projects,updates,hardware,system
 
 HW=dict(gpus=[dict(vendor='AMD',name='AMD Radeon RX 7600',vram_mib=8176,integrated=False)],cuda=None,ram_gib=16.0,cores=8,threads=16,arch='amd64')
 
@@ -11,13 +11,13 @@ async def main(t):
     core.ROOT=t
     manager.STATE=core.STATE=t/'state.json'
     core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
-    core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'old/llama-server.exe')
-    (t/'old').mkdir();(t/'old/llama-server.exe').touch();(t/'old/ggml-cuda.dll').touch();(t/'old/cudart64_12.dll').touch()
+    core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'old'/system.SERVER)
+    (t/'old').mkdir();(t/'old'/system.SERVER).touch();(t/'old/ggml-cuda.dll').touch();(t/'old/libggml-cuda.so').touch();(t/'old/cudart64_12.dll').touch()
     projects.state_path=lambda:t/'last.json'
     offer=('b500',{'llama-b500-bin-win-vulkan-x64.zip':{'size':30*2**20}},'llama-b500-bin-win-vulkan-x64.zip',None)
     def fake_engine(root,report,o):
-        exe=root/'b500-vulkan/llama-server.exe'
-        exe.parent.mkdir(parents=True,exist_ok=True);exe.write_bytes(b'x');(exe.parent/'ggml-vulkan.dll').touch()
+        exe=root/'b500-vulkan'/system.SERVER
+        exe.parent.mkdir(parents=True,exist_ok=True);exe.write_bytes(b'x');(exe.parent/'ggml-vulkan.dll').touch();(exe.parent/'libggml-vulkan.so').touch()
         import hashlib;(exe.parent/'.localai-build.json').write_text(json.dumps(dict(tag='b500-vulkan',sha=hashlib.sha256(b'x').hexdigest())))
         return exe
     with patch.object(hardware,'detect',return_value=HW),patch.object(updates,'engine_meta',return_value=offer) as meta,patch.object(updates,'engine',side_effect=fake_engine):
@@ -31,7 +31,7 @@ async def main(t):
             assert app.engine_mode=='install' and w('engine').display and str(w('engine').label)=='Установить сборку',app.lastmsg
             assert 'установка в' in app.lastmsg,app.lastmsg
             await app.dispatch('engine')
-            new=t/'versions/b500-vulkan/llama-server.exe'
+            new=t/'versions/b500-vulkan'/system.SERVER
             assert w('exe').value==str(new),(w('exe').value,app.lastmsg)
             assert json.loads(core.STATE.read_text(encoding='utf8'))['exe']==str(new)
             assert 'Установлена сборка b500' in app.lastmsg,app.lastmsg

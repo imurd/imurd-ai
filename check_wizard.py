@@ -1,9 +1,9 @@
 import check_support;check_support.isolate()
-import asyncio,tempfile,sys,json,shutil
+import asyncio,os,tempfile,sys,json,shutil
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects,updates,hardware
+import manager,core,work,projects,updates,hardware,system
 
 HW=dict(gpus=[dict(vendor='Intel',name='Intel(R) UHD Graphics',vram_mib=2048,integrated=True)],cuda=None,ram_gib=8.0,cores=4,threads=8,arch='amd64')
 
@@ -12,12 +12,12 @@ async def main(t):
     core.ROOT=t
     manager.STATE=core.STATE=t/'state.json'
     core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
-    core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'missing/llama-server.exe')
+    core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'missing'/system.SERVER)
     projects.state_path=lambda:t/'last.json'
     calls=[]
     def fake_engine(root,report,offer):
         calls.append(('engine',offer[2]))
-        exe=root/'b1-cpu/llama-server.exe';exe.parent.mkdir(parents=True);exe.write_bytes(b'x')
+        exe=root/'b1-cpu'/system.SERVER;exe.parent.mkdir(parents=True);exe.write_bytes(b'x')
         return exe
     def fake_fetch(root,repo,rel,report):
         calls.append(('fetch',repo,rel))
@@ -40,7 +40,7 @@ async def main(t):
             assert meta.call_args[0][0]=='cpu' and [c[0] for c in calls]==['engine','fetch'],calls
             st=json.loads(core.STATE.read_text(encoding='utf8'))
             name,args=hardware.profile(HW,'cpu',104/hardware.GIB)
-            assert st['profile']==name and st['exe'].endswith('b1-cpu\\llama-server.exe') and st['model'].endswith(entry['file']),st
+            assert st['profile']==name and st['exe'].endswith(os.path.join('b1-cpu',system.SERVER)) and st['model'].endswith(entry['file']),st
             assert w('model').value==st['model'] and w('profile').value==st['profile'] and w('exe').value==st['exe'],(w('model').value,w('profile').value)
             saved=json.loads((t/'settings.json').read_text(encoding='utf8'))['profiles']
             assert saved[name]==args and '-t' in args and 'q8_0' in args,saved.get(name)

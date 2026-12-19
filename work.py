@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime
 import psutil
 import children
+import system
 
 BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
@@ -108,11 +109,9 @@ def check_args(command,root,folder):
     if command.startswith('python '):
         command=subprocess.list2cmdline([python])+command[6:]
     elif command.startswith('ruff '):
-        ruff=Path(python).parent/('ruff.exe' if os.name=='nt' else 'ruff')
+        ruff=system.venv_tool(python,'ruff')
         if ruff.is_file():command=subprocess.list2cmdline([str(ruff)])+command[4:]
-    # A string, not a list: list2cmdline would escape the quotes inside the command, and cmd does not undo that.
-    # /s makes cmd strip only the outer pair of quotes.
-    return f'cmd.exe /d /s /c "{command}"' if os.name=='nt' else ['sh','-c',command]
+    return system.shell(command)
 
 def link_modules(folder,root):
     """node_modules of the source, linked into the copy while the program runs the checks. Returns the link or None.
@@ -151,11 +150,11 @@ def project_python(root):
     try:source=Path((root/'source.txt').read_text(encoding='utf8').strip())
     except OSError:source=None
     for venv in ('.venv','venv','env'):
-        exe=source/venv/'Scripts'/'python.exe' if source else None
+        exe=system.venv_python(source/venv) if source else None
         if exe and exe.is_file():return str(exe)
-    system=shutil.which('python')
+    found=shutil.which('python') or shutil.which('python3')
     # The Microsoft Store alias in WindowsApps opens the Store instead of running Python.
-    if system and 'windowsapps' not in system.lower():return system
+    if found and 'windowsapps' not in found.lower():return found
     return sys.executable
 
 def touched_protected(folder,patterns):
@@ -357,7 +356,7 @@ def environment(folder):
 def execute(args,folder,log,abort,report,timeout=1800):
     env=environment(folder)
     with log.open('wb') as out:
-        proc=subprocess.Popen(args,cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
+        proc=subprocess.Popen(args,cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,**children.options())
         children.bind(proc)
         start=time.monotonic()
         last=0

@@ -23,6 +23,11 @@ def script(path,source,command=None):
         subprocess.Popen=Popen
         if command:
             path.with_name(command+'.cmd').write_text(f'@"{PYTHON}" "{path}" %*\r\n',encoding='utf8')
+    elif command and path.name!=command:
+        # A script already named like the command runs by its shebang.
+        wrapper=path.with_name(command)
+        wrapper.write_text(f'#!/bin/sh\nexec "{PYTHON}" "{path}" "$@"\n',encoding='utf8')
+        wrapper.chmod(0o755)
     return path
 
 def isolate():
@@ -32,3 +37,6 @@ def isolate():
     share.lmstudio_dirs=lambda:[]
     share.ollama_dir=lambda:Path(os.devnull)
     share._cache=(0.0,{})
+    # WSL appends the Windows PATH: a real opencode.exe or git.exe of the host would stand in for the mocks.
+    if os.name!='nt':
+        os.environ['PATH']=os.pathsep.join(p for p in os.environ.get('PATH','').split(os.pathsep) if not p.startswith('/mnt/'))

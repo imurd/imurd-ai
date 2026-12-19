@@ -1,5 +1,6 @@
-"""Windows integration: notifications, folder dialog, desktop shortcut, VS Code. Text reaches PowerShell
-through environment variables only, never through the script itself."""
+"""Desktop integration: notifications, folder dialog, desktop shortcut, VS Code. On Windows text reaches PowerShell
+through environment variables only, never through the script itself. On Linux: notify-send, zenity or kdialog,
+.desktop files."""
 import os,shutil,subprocess
 from pathlib import Path
 
@@ -21,9 +22,12 @@ $null=$t.Item(1).AppendChild($x.CreateTextNode($env:IMURD_TEXT))
 $m::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))"""
 
 def toast(title,text):
-    """Windows notification in the corner of the screen. Does not wait and never raises."""
-    if os.name!='nt':return
-    try:powershell(TOAST,dict(IMURD_TITLE=title[:120],IMURD_TEXT=text[:250]),wait=False)
+    """Notification in the corner of the screen. Does not wait and never raises."""
+    try:
+        if os.name=='nt':
+            powershell(TOAST,dict(IMURD_TITLE=title[:120],IMURD_TEXT=text[:250]),wait=False)
+        elif shutil.which('notify-send'):
+            subprocess.Popen(['notify-send','--',title[:120],text[:250]],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     except OSError:pass
 
 FOLDER=r"""Add-Type -AssemblyName System.Windows.Forms
@@ -36,7 +40,8 @@ $f.TopMost=$true
 if($d.ShowDialog($f) -eq 'OK'){[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write($d.SelectedPath)}"""
 
 def pick_folder(title,start=''):
-    """Standard Windows folder dialog. Empty string when cancelled."""
+    """Standard folder dialog. Empty string when cancelled."""
+    if os.name!='nt':return pick_folder_linux(title,start)
     r=powershell(FOLDER,dict(IMURD_TITLE=title,IMURD_START=str(start or '')))
     if r.returncode:raise ValueError('Диалог недоступен. Вставьте путь вручную.')
     return r.stdout.decode('utf8',errors='replace').strip()
@@ -48,18 +53,48 @@ $s.Description=$env:IMURD_TITLE
 $s.IconLocation=$env:IMURD_ICON
 $s.Save()"""
 
+def pick_folder_linux(title,start):
+    base=str(Path(start))+'/' if start and Path(start).is_dir() else str(Path.home())+'/'
+    if shutil.which('zenity'):args=['zenity','--file-selection','--directory','--title',title,'--filename',base]
+    elif shutil.which('kdialog'):args=['kdialog','--getexistingdirectory',base,'--title',title]
+    else:raise ValueError('Нет zenity или kdialog для диалога выбора папки. Вставьте путь вручную.')
+    r=subprocess.run(args,capture_output=True,text=True,errors='replace')
+    # Both return 1 when the dialog is cancelled.
+    return r.stdout.strip() if r.returncode==0 else ''
+
 def desktop():
+    if os.name!='nt':
+        try:path=subprocess.run(['xdg-user-dir','DESKTOP'],capture_output=True,text=True,timeout=10).stdout.strip()
+        except (OSError,subprocess.SubprocessError):path=''
+        path=Path(path) if path else Path.home()/'Desktop'
+        if not path.is_dir():raise ValueError('Не найден рабочий стол')
+        return path
     r=powershell("[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write([Environment]::GetFolderPath('Desktop'))",timeout=20)
     path=r.stdout.decode('utf8',errors='replace').strip()
     if r.returncode or not path:raise ValueError('Не найден рабочий стол')
     return Path(path)
 
 def shortcut(name,target,description,icon=None):
-    """Desktop shortcut to target. Returns the .lnk path."""
+    """Desktop shortcut to target. Returns the .lnk path; on Linux a .desktop file for the .sh twin of a .bat."""
+    if os.name!='nt':return linux_shortcut(name,Path(target).with_suffix('.sh'),description)
     link=desktop()/(name+'.lnk')
     r=powershell(SHORTCUT,dict(IMURD_LINK=str(link),IMURD_TARGET=str(target),IMURD_DIR=str(Path(target).parent),
         IMURD_TITLE=description,IMURD_ICON=str(icon or os.environ.get('SystemRoot',r'C:\Windows')+r'\System32\shell32.dll,13')),timeout=30)
     if r.returncode or not link.exists():raise ValueError('Не удалось создать ярлык: '+r.stderr.decode('utf8',errors='replace')[-300:])
+    return link
+
+def linux_shortcut(name,target,description):
+    """A .desktop entry in the applications menu and a copy on the desktop, marked trusted where GNOME asks for it."""
+    entry='\n'.join(['[Desktop Entry]','Type=Application','Name='+name,'Comment='+description,
+        'Exec="'+str(target).replace('"','\\"')+'"','Path='+str(target.parent),'Terminal=true','Icon=utilities-terminal',''])
+    apps=Path.home()/'.local/share/applications'
+    apps.mkdir(parents=True,exist_ok=True)
+    file=name.replace('/','-')+'.desktop'
+    (apps/file).write_text(entry,encoding='utf8')
+    link=desktop()/file
+    link.write_text(entry,encoding='utf8')
+    link.chmod(0o755)
+    if shutil.which('gio'):subprocess.run(['gio','set',str(link),'metadata::trusted','true'],capture_output=True,timeout=10)
     return link
 
 def vscode():

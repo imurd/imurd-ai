@@ -88,7 +88,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
 
 # a crash of the program must not leave the model server running: children are tied to a job object
 import subprocess,children,psutil
-p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'])
-assert children.bind(p)
-p.kill()
+if os.name=='nt':
+    p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'])
+    assert children.bind(p)
+    p.kill()
+else:
+    # A parent that exits at once: the kernel must end its child with it.
+    code='import subprocess,sys,children;p=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"],**children.options());print(p.pid)'
+    pid=int(subprocess.run([sys.executable,'-c',code],capture_output=True,text=True,cwd=Path(__file__).resolve().parent).stdout)
+    try:psutil.Process(pid).wait(5)
+    except psutil.NoSuchProcess:pass
+    assert not psutil.pid_exists(pid) or psutil.Process(pid).status()==psutil.STATUS_ZOMBIE,'child survived its parent'
 print('children PASS')
