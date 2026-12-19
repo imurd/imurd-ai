@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     (locked/'main.py').write_text('x=1\n')
     (locked/'AGENTS.md').write_text('## Нельзя\n- не трогай `sample.py` и `data/`\n',encoding='utf8')
     folder=work.prepare(locked,'m','http://x',4096,'dev','task',log)
-    rules=json.loads((folder/'opencode.json').read_text(encoding='utf8'))['permissions']
+    rules=json.loads((folder.parent/'opencode.json').read_text(encoding='utf8'))['permissions']
     assert dict(action='edit',resource='sample.py',effect='deny') in rules and dict(action='edit',resource='data/*',effect='deny') in rules,rules
     try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('protected file was changed')
     except ValueError as e:assert 'Нельзя' in str(e) and 'sample.py' in str(e),e
@@ -128,7 +128,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
 
     # an OpenCode config written by the agent stops the job and never reaches the patch, even when .gitignore hides it
     hidden=t/'hidden';hidden.mkdir();(hidden/'main.py').write_text('x=1\n');(hidden/'.gitignore').write_text('.opencode/\n')
-    for name in ('.opencode/opencode.jsonc','opencode.jsonc'):
+    for name in ('.opencode/opencode.jsonc','opencode.jsonc','.claude/skills/x/SKILL.md','.agents/skills/y.md'):
         os.environ['FAKE_FILE']=name
         folder=work.prepare(hidden,'m','http://x',4096,'dev','task',log)
         try:work.run_job(folder,'task',1,'dev','no',abort,log);raise AssertionError('agent config accepted')
@@ -139,6 +139,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     denied={r['resource'] for r in rules if r['action']=='edit' and r['effect']=='deny'}
     assert {'opencode.jsonc','.opencode/*','AGENTS.md'}<=denied,denied
     assert not any('*' in r['resource'] for r in rules if r['action']=='shell' and r['effect']=='allow'),rules
+    # OpenCode gets only the config of the run: no global config, skills or instructions of this computer
+    env=work.environment(folder)
+    assert env['OPENCODE_CONFIG']==str(folder.parent/'opencode.json') and not (folder/'opencode.json').exists()
+    assert env['XDG_CONFIG_HOME']==env['OPENCODE_TEST_HOME']==str(folder.parent/'opencode-home')
+    skills=t/'skills';(skills/'.claude/skills/s').mkdir(parents=True);(skills/'.claude/skills/s/SKILL.md').write_text('x')
+    (skills/'.agents').mkdir();(skills/'main.py').write_text('x=1\n')
+    copied=work.prepare(skills,'m','http://x',4096,'dev','task',log)
+    assert not (copied/'.claude').exists() and not (copied/'.agents').exists()
     print('config PASS')
 
     # local tests: attempts and outcome are reported; a project without tests is not retried

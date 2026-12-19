@@ -9,14 +9,15 @@ BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
 PREF=BASE/'projects.json'
 MODES={'read':'Анализ','assist':'Интерактивно','dev':'Разработка','docker':'Авто · тесты Docker'}
-SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cache','.pytest_cache','.ruff_cache','.opencode','.ssh','.aws','.vscode','.idea','.tox'}
+SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cache','.pytest_cache','.ruff_cache','.opencode','.claude','.agents','.ssh','.aws','.vscode','.idea','.tox'}
 # Build output and tool folders. Only skipped at the project root: app/models or src/build are usually source code.
 ROOT_SKIP={'logs','jobs','versions','dist','build','target'}
 EXCLUDE={'opencode.json','opencode.jsonc','state.json','projects.json','credentials.json','secrets.json','id_rsa','id_ed25519','localai_job.md'}
 NOCHANGE='Агент не изменил файлы'
-# OpenCode reads its config from these paths of the project folder: a config written by the agent would widen its
-# rights. They never leave the copy, the agent may not write them, and AGENTS.md keeps the list of protected files.
-CONFIG=['opencode.json','opencode.jsonc','.opencode/']
+# OpenCode reads config, skills and instructions from these paths of the project folder: written by the agent they
+# would change its rights or behaviour. They never leave the copy, the agent may not write them, and AGENTS.md keeps
+# the list of protected files.
+CONFIG=['opencode.json','opencode.jsonc','.opencode/','.claude/','.agents/']
 GUARDED=[*CONFIG,'AGENTS.md']
 NOPATCH=[':!'+p.rstrip('/') for p in [*CONFIG,'LOCALAI_JOB.md']]
 def copy_sources(src,dst):
@@ -98,7 +99,7 @@ def guarded(folder):
 def config_written(folder):
     """OpenCode config files in the copy other than ours. The copy never gets them from the source, so the agent wrote
     them. Checked on disk: a .gitignore of the project could hide them from git status."""
-    return [name for name in ('opencode.jsonc','.opencode') if (folder/name).exists()]
+    return [name for name in ('opencode.json','opencode.jsonc','.opencode','.claude','.agents') if (folder/name).exists()]
 
 def settings(model,url,ctx,mode,test='no',locked=()):
     access='ask' if mode=='assist' else 'deny' if mode=='read' else 'allow'
@@ -163,7 +164,8 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
     report(f'{count} файлов · подготовка Git')
     locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
     if agents.strip() and not locked:locked=protected(agents)
-    (folder/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked),ensure_ascii=False,indent=2),encoding='utf8')
+    # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
+    (root/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked),ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
     # A generated AGENTS.md is part of the baseline: the agent reads it, the patch never carries it.
     if agents.strip() and not (folder/'AGENTS.md').exists():
@@ -257,10 +259,16 @@ def stop_tree(proc):
 
 def environment(folder):
     env=os.environ.copy()
-    for k in ('LAB_PG','LAB_SQLITE','OPENCODE_CONFIG','OPENCODE_CONFIG_CONTENT','OPENCODE_MODEL'):
+    for k in [k for k in env if k.startswith(('OPENCODE_','LAB_'))]:
         env.pop(k,None)
+    # OpenCode otherwise merges the user's global config, AGENTS.md and skills from ~/.config/opencode, ~/.claude and
+    # ~/.agents into every run: other models, plugins, MCP servers and instructions. An empty home of the run replaces
+    # them; the project folder (the copy) still supplies its AGENTS.md.
+    home=folder.parent/'opencode-home'
+    home.mkdir(exist_ok=True)
     # OpenCode takes its project folder from PWD when set (Git Bash, MSYS). It must be the copy, not the caller's folder.
-    env.update(PYTHONDONTWRITEBYTECODE='1',PYTHONUTF8='1',PWD=str(folder))
+    env.update(PYTHONDONTWRITEBYTECODE='1',PYTHONUTF8='1',PWD=str(folder),OPENCODE_CONFIG=str(folder.parent/'opencode.json'),
+        XDG_CONFIG_HOME=str(home),OPENCODE_TEST_HOME=str(home),OPENCODE_DISABLE_AUTOUPDATE='1')
     return env
 
 def execute(args,folder,log,abort,report,timeout=1800):
