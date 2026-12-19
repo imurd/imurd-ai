@@ -1,5 +1,6 @@
 """First-run setup: llama.cpp build, a model that fits this machine and a matching profile."""
-import asyncio
+import asyncio,json
+from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Select,Button,Collapsible
 from textual.containers import Horizontal
@@ -69,4 +70,23 @@ class Wizard:
         core.save(core.STATE,prefs)
         self.scan(prefs)
         self.fill_wizard()
-        self.note(f'Готово · {model.name} · {name} · сервер запустится при первом сообщении или по кнопке «Запустить сервер»')
+        self.note(f'Готово · {model.name} · {name} · проверяю скорость на этом ПК…')
+        await self.measure_speed()
+
+    async def measure_speed(self):
+        """A short measurement right after setup: the user learns at once what to expect from this machine.
+        A failure here does not undo the setup."""
+        sel=self.selection()
+        try:
+            if not self.s.alive():self.launch(sel)
+            await self.wait_ready()
+            speed,prompt,ttft=await asyncio.to_thread(core.sample,128,self.abort)
+        except (OSError,RuntimeError,TimeoutError,ValueError,InterruptedError) as e:
+            self.note(f'Настройка готова, скорость не измерена ({e}). Сервер можно запустить кнопкой «Запустить сервер».')
+            return None
+        core.history((datetime.now().isoformat(timespec='seconds'),str(sel[1]),str(sel[0]),sel[2],
+            json.dumps(core.PROFILES[sel[2]]),speed,prompt,ttft,json.dumps([[speed,prompt,ttft]])))
+        verdict=('очень медленно: выберите модель меньше' if speed<3 else
+            'медленно для заданий агента, для чата подойдёт' if speed<8 else 'подходит и для чата, и для заданий')
+        self.note(f'Скорость на этом ПК · {speed:.1f} ток/с ответа · {prompt:.0f} ток/с чтения · {verdict}')
+        return speed

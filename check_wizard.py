@@ -52,6 +52,11 @@ async def main(t):
             assert calls==[],calls
             await app.dispatch('tuneprofile')
             assert 'Этот ПК' in app.lastmsg,app.lastmsg
+            # the speed is measured right after setup; the fake build above cannot start, and the setup stayed
+            async def ready():pass
+            with patch.object(app,'launch'),patch.object(app,'wait_ready',side_effect=ready),patch.object(core,'sample',return_value=[12.0,300.0,100.0]),patch.object(core,'history') as hist:
+                assert await app.measure_speed()==12.0
+            assert 'Скорость на этом ПК · 12.0 ток/с' in app.lastmsg and 'подходит' in app.lastmsg and hist.called,app.lastmsg
             print('wizard PASS')
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

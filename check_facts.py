@@ -40,3 +40,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     folder=work.prepare(p,'m','http://x',16384,'dev','task',lambda m:None)
     assert not (folder.parent/'facts.md').exists()
     print('facts in job PASS')
+
+    # window advice: small projects fit, a large one gets a hint for a bigger window
+    assert facts.window_advice(p,16384)==''
+    assert 'Coding 64K' in facts.window_advice(big,16384) and facts.window_advice(big,10**7)==''
+    print('window advice PASS')

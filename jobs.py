@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Button,DataTable,RichLog
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop,projects,preview,brief
+import core,lab,work,desktop,projects,preview,brief,facts
 
 STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
     'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
@@ -151,6 +151,7 @@ class Jobs:
         if s.get('result'):lines.append(s['result'])
         if s.get('error'):lines.append('Ошибка: '+s['error'])
         if s.get('hint'):lines.append(s['hint'])
+        if s.get('advice'):lines.append(s['advice'])
         w('jobinfo').update('\n'.join(lines))
         log=w('jobstatus')
         log.clear()
@@ -224,7 +225,8 @@ class Jobs:
         job.root=folder.parent
         write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,
             continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'),
-            model=model,context=ctx,profile=self.s.active[2] if self.s.active else '')
+            model=model,context=ctx,profile=self.s.active[2] if self.s.active else '',
+            advice=await asyncio.to_thread(facts.window_advice,folder,ctx))
         projects.remember_last(job.source)
         self.selected_job=job.root.name
         self.refresh_jobs()

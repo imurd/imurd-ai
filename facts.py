@@ -66,6 +66,25 @@ def stack(folder,paths=()):
     if infra:out.append('Инфраструктура · '+', '.join(infra))
     return out
 
+def code_tokens(folder):
+    """Rough size of the project's code in tokens: about 3.5 characters per token for code."""
+    total=0
+    for p in files(Path(folder)):
+        try:total+=p.stat().st_size
+        except OSError:pass
+    return int(total/3.5)
+
+# OpenCode's own prompt and tools take about 8.5K tokens; the agent also needs room for its answer and edits.
+OVERHEAD=12288
+
+def window_advice(folder,ctx):
+    """'' when the window fits the project, otherwise a hint for the person. The agent never reads the whole
+    project, so a window that holds a third of the code and the overhead is enough in practice."""
+    need=OVERHEAD+code_tokens(folder)//3
+    if ctx>=need:return ''
+    return (f'Код проекта ≈ {code_tokens(folder)//1000} тыс. токенов, окно модели {ctx//1024}K: агенту может не хватить места. '
+        'Для такого проекта выберите профиль с окном 64K (Coding 64K) или давайте задания про отдельные папки.')
+
 def collect(folder,agents_md=None):
     """The facts as Markdown, at most BUDGET characters. agents_md: the project's AGENTS.md text, if any."""
     folder=Path(folder)
