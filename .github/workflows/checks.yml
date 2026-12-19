@@ -36,6 +36,8 @@ jobs:
       - name: Self-checks
         env:
           PYTHONUTF8: '1'
+          # GitHub's Ubuntu runner cannot start Chrome's sandbox for headless screenshots.
+          IMURD_BROWSER_NO_SANDBOX: '1'
         run: |
           git config --global user.name ci
           git config --global user.email ci@localhost

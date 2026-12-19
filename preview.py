@@ -74,8 +74,11 @@ def start_dev(folder,root,script,log):
 
 def shoot(exe,url,png,width,height):
     """Screenshot and the console messages of the page itself."""
+    # Hosts without unprivileged user namespaces (CI runners, some containers) cannot start Chrome's sandbox.
+    # Turning it off is an explicit choice of that host, never a fallback: the page is code the agent wrote.
+    sandbox=['--no-sandbox'] if os.environ.get('IMURD_BROWSER_NO_SANDBOX')=='1' else []
     with tempfile.TemporaryDirectory(prefix='imurd-browser-') as profile:
-        r=subprocess.run([exe,'--headless=new','--disable-gpu','--no-first-run','--disable-extensions','--hide-scrollbars',
+        r=subprocess.run([exe,'--headless=new',*sandbox,'--disable-gpu','--no-first-run','--disable-extensions','--hide-scrollbars',
             f'--user-data-dir={profile}','--enable-logging=stderr','--v=0','--virtual-time-budget=4000',
             f'--window-size={width},{height}',f'--screenshot={png}',url],capture_output=True,text=True,errors='replace',timeout=90)
     console=[m[1] for m in re.finditer(r'CONSOLE[^\]]*\] (.+?), source: (?!chrome-extension)',r.stderr)]
