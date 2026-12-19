@@ -60,6 +60,8 @@ class Job:
     steps:bool=False
     # Facts collected by code follow the task (facts.py); settings.json 'facts' decides, set by the measurement.
     facts:bool=field(default_factory=lambda:bool(core.CFG.get('facts',False)))
+    # 'opencode' or the experimental 'pi' (settings.json 'harness'); see bench/harness_ab.py.
+    harness:str=field(default_factory=lambda:core.CFG.get('harness','opencode') if core.CFG.get('harness') in work.HARNESSES else 'opencode')
     key:str=field(default_factory=lambda:'q'+datetime.now().strftime('%H%M%S%f'))
     root:Path|None=None
     abort:threading.Event=field(default_factory=threading.Event)
@@ -221,7 +223,7 @@ class Jobs:
         if previous:
             done=(previous/'1-task.md').read_text(encoding='utf8',errors='replace').strip()[:1500] if (previous/'1-task.md').exists() else ''
             task='Это продолжение работы. Изменения прошлого задания уже есть в коде.\nПрошлое задание:\n'+done+'\n\nНовое задание:\n'+task
-        folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous,job.facts)
+        folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous,job.facts,job.harness)
         job.root=folder.parent
         write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,
             continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'),

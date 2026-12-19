@@ -10,7 +10,7 @@ BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
 PREF=BASE/'projects.json'
 MODES={'read':'Анализ','assist':'Интерактивно','dev':'Разработка','docker':'Авто · тесты Docker'}
-SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cache','.pytest_cache','.ruff_cache','.opencode','.claude','.agents','.ssh','.aws','.vscode','.idea','.tox'}
+SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cache','.pytest_cache','.ruff_cache','.opencode','.claude','.agents','.pi','.ssh','.aws','.vscode','.idea','.tox'}
 # Build output and tool folders. Only skipped at the project root: app/models or src/build are usually source code.
 ROOT_SKIP={'logs','jobs','versions','dist','build','target'}
 EXCLUDE={'opencode.json','opencode.jsonc','state.json','projects.json','credentials.json','secrets.json','id_rsa','id_ed25519','localai_job.md'}
@@ -18,7 +18,7 @@ NOCHANGE='Агент не изменил файлы'
 # OpenCode reads config, skills and instructions from these paths of the project folder: written by the agent they
 # would change its rights or behaviour. They never leave the copy, the agent may not write them, and AGENTS.md keeps
 # the list of protected files.
-CONFIG=['opencode.json','opencode.jsonc','.opencode/','.claude/','.agents/']
+CONFIG=['opencode.json','opencode.jsonc','.opencode/','.claude/','.agents/','.pi/']
 GUARDED=[*CONFIG,'AGENTS.md']
 NOPATCH=[':!'+p.rstrip('/') for p in [*CONFIG,'LOCALAI_JOB.md']]
 def copy_sources(src,dst):
@@ -178,7 +178,7 @@ def guarded(folder):
 def config_written(folder):
     """OpenCode config files in the copy other than ours. The copy never gets them from the source, so the agent wrote
     them. Checked on disk: a .gitignore of the project could hide them from git status."""
-    return [name for name in ('opencode.json','opencode.jsonc','.opencode','.claude','.agents') if (folder/name).exists()]
+    return [name for name in ('opencode.json','opencode.jsonc','.opencode','.claude','.agents','.pi') if (folder/name).exists()]
 
 def settings(model,url,ctx,mode,test='no',locked=(),checks=()):
     access='ask' if mode=='assist' else 'deny' if mode=='read' else 'allow'
@@ -234,7 +234,7 @@ def prune(applied_days=7,any_days=30):
         except OSError:continue
     return removed
 
-def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False):
+def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False,harness='opencode'):
     if not shutil.which('git'):
         raise ValueError('Нужен Git в PATH')
     if not shutil.which('opencode'):
@@ -249,6 +249,9 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
         (folder/'AGENTS.md').write_text(agents,encoding='utf8')
     locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
     checks=project_checks(folder) if test=='project' else []
+    if harness=='pi':
+        (root/'harness.txt').write_text('pi',encoding='utf8')
+        pi_config(root,model,url,ctx)
     if facts and mode!='read':
         import facts as collected
         (root/'facts.md').write_text(collected.collect(folder),encoding='utf8')
@@ -316,6 +319,37 @@ def apply_patch(root,check_only=False):
         (root/'applied.txt').write_text(datetime.now().isoformat(timespec='seconds')+'\n'+str(source),encoding='utf8')
     return source,(root/'changes.txt').read_text(encoding='utf8',errors='replace')
 
+HARNESSES={'opencode':'OpenCode','pi':'pi (экспериментально)'}
+PI=BASE/'harness'/'pi'/'node_modules'/'.bin'/('pi.cmd' if os.name=='nt' else 'pi')
+GUARD=BASE/'harness'/'guard.ts'
+PROMPT=(' Do not ask clarifying questions: nobody can answer them in this run. If something is unclear, '
+    'choose a reasonable option, state it and continue. Reply in Russian.')
+
+def harness_of(root):
+    try:return (root/'harness.txt').read_text(encoding='utf8').strip() or 'opencode'
+    except OSError:return 'opencode'
+
+def pi_config(root,model,url,ctx):
+    """An agent folder of its own for pi: only our model, no user settings, extensions, skills or sessions."""
+    agent=root/'pi-agent'
+    agent.mkdir(exist_ok=True)
+    (agent/'models.json').write_text(json.dumps({'providers':{'localllm':{'baseUrl':url+'/v1','api':'openai-completions','apiKey':'local',
+        'models':[{'id':model,'name':model,'contextWindow':ctx,'maxTokens':min(16384,ctx//4)}]}}},indent=1),encoding='utf8')
+    return agent
+
+def pi_command(root,mode,allowed):
+    if not PI.is_file():
+        raise ValueError('pi не установлен: npm install --prefix harness/pi @earendil-works/pi-coding-agent@1.8.0')
+    goal=('Analyze the project and answer. Do not modify files.' if mode=='read' else
+        'Complete the task by creating or editing files in this folder, not just describing the changes.')
+    model=json.loads((root/'pi-agent'/'models.json').read_text(encoding='utf8'))['providers']['localllm']['models'][0]['id']
+    tools='read,grep,find,ls' if mode=='read' else 'read,edit,write,grep,find,ls'+(',bash' if allowed else '')
+    # -ne/-ns/-np/--no-mcp/-na: nothing from the user's or the project's pi setup; -e loads only the guard.
+    args=['--print','--no-session','--offline','--agent-dir',str(root/'pi-agent'),'-ne','-e',str(GUARD),'--no-mcp','-ns','-np',
+        '--no-themes','-na','--tools',tools,'--provider','localllm','--model',model,
+        'Read LOCALAI_JOB.md and AGENTS.md if present. '+goal+PROMPT]
+    return ['cmd.exe','/d','/c','call',str(PI),*args] if os.name=='nt' else [str(PI),*args]
+
 def command(interactive=False,mode='dev'):
     binary=shutil.which('opencode')
     if not binary:
@@ -324,8 +358,7 @@ def command(interactive=False,mode='dev'):
         'Complete the task by creating or editing files in this folder, not just describing the changes.')
     # OpenCode 2 otherwise talks to its background service, which works in its own folder with the global
     # config: the copy, opencode.json and its permissions would not apply. A fixed title skips a model request.
-    args=['--standalone'] if interactive else ['run','--standalone','--title','imurd AI job','Read LOCALAI_JOB.md and AGENTS.md if present. '+goal+
-        ' Do not ask clarifying questions: nobody can answer them in this run. If something is unclear, choose a reasonable option, state it and continue. Reply in Russian.']
+    args=['--standalone'] if interactive else ['run','--standalone','--title','imurd AI job','Read LOCALAI_JOB.md and AGENTS.md if present. '+goal+PROMPT]
     if os.name=='nt' and binary.lower().endswith(('.cmd','.bat')):
         return ['cmd.exe','/d','/c','call',binary,*args]
     return [binary,*args]
@@ -356,8 +389,8 @@ def environment(folder):
         XDG_CONFIG_HOME=str(home),OPENCODE_TEST_HOME=str(home),OPENCODE_DISABLE_AUTOUPDATE='1')
     return env
 
-def execute(args,folder,log,abort,report,timeout=1800):
-    env=environment(folder)
+def execute(args,folder,log,abort,report,timeout=1800,extra=None):
+    env=dict(environment(folder),**(extra or {}))
     with log.open('wb') as out:
         proc=subprocess.Popen(args,cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,**children.options())
         children.bind(proc)
@@ -409,8 +442,13 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
         if job.is_symlink():
             raise ValueError('Неожиданная ссылка на задание')
         job.write_text(message,encoding='utf8')
-        report(f'Задача {idx} · попытка {attempt}/3 · OpenCode')
-        code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report)
+        report(f'Задача {idx} · попытка {attempt}/3 · '+HARNESSES[harness_of(root)].split()[0])
+        if harness_of(root)=='pi':
+            # The guard of pi gets the same rules as opencode.json: protected paths and the allowed commands.
+            rules=dict(IMURD_LOCKED=json.dumps([*locked,'LOCALAI_JOB.md','.git/']),IMURD_ALLOWED=json.dumps(allowed))
+            code,answer=execute(pi_command(root,mode,allowed),folder,root/f'{idx}-{attempt}-agent.log',abort,report,extra=rules)
+        else:
+            code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report)
         if code:
             raise ValueError(f'OpenCode завершился с кодом {code} · '+answer[-400:])
         written=config_written(folder)

@@ -19,3 +19,4 @@ imurd-*.csv
 settings.json
 bench/results/
 dist/
+harness/pi/
