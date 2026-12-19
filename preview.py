@@ -1,0 +1,118 @@
+"""Preview of a job copy for the person: serves the page or starts the project's dev server, takes screenshots at
+desktop and phone width with a headless browser and collects the page's console messages and the server output.
+The browser runs with an empty profile of its own; the user's browser profile is never touched."""
+import functools,os,re,shutil,socket,subprocess,tempfile,threading,time
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from pathlib import Path
+import system,work
+
+SIZES=[('desktop',1280,800),('phone',390,844)]
+SCRIPTS=('dev','start','preview')
+STATIC=('','public','dist','build','docs','site')
+URL=re.compile(r'https?://(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0):\d+[^\s\'"]*')
+
+def browser():
+    """A Chromium-based browser that can take headless screenshots: Edge is part of Windows."""
+    if system.WINDOWS:
+        for base in (os.environ.get('ProgramFiles(x86)'),os.environ.get('ProgramFiles'),os.environ.get('LOCALAPPDATA')):
+            for rel in ('Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe'):
+                if base and (Path(base)/rel).is_file():return str(Path(base)/rel)
+        return None
+    for name in ('chromium','chromium-browser','google-chrome','google-chrome-stable','microsoft-edge'):
+        if shutil.which(name):return shutil.which(name)
+    return None
+
+def target(folder):
+    """('npm', script) for a project with a dev server script, ('static', folder with index.html) or None."""
+    package=folder/'package.json'
+    if package.is_file():
+        import json
+        try:scripts=json.loads(package.read_text(encoding='utf8')).get('scripts') or {}
+        except ValueError:scripts={}
+        for name in SCRIPTS:
+            if name in scripts:return 'npm',name
+    for rel in STATIC:
+        if (folder/rel/'index.html').is_file():return 'static',folder/rel
+    return None
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1',0))
+        return s.getsockname()[1]
+
+def serve(folder):
+    """A static file server on a free local port. Returns (url, server)."""
+    handler=functools.partial(QuietHandler,directory=str(folder))
+    server=ThreadingHTTPServer(('127.0.0.1',free_port()),handler)
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    return f'http://127.0.0.1:{server.server_address[1]}/',server
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+
+def start_dev(folder,root,script,log):
+    """npm run <script> with the source's node_modules linked in. Returns (url, process, link)."""
+    if not work.link_modules_possible(root):
+        raise ValueError('Для предпросмотра через npm установите пакеты в исходном проекте (npm install).')
+    link=work.link_modules(folder,root)
+    port=free_port()
+    env=dict(os.environ,PORT=str(port),BROWSER='none',FORCE_COLOR='0',NO_COLOR='1')
+    out=log.open('wb')
+    proc=subprocess.Popen(system.shell(f'npm run {script}'),cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
+    proc.log_file=out
+    deadline=time.monotonic()+90
+    while time.monotonic()<deadline:
+        text=log.read_text(encoding='utf8',errors='replace')
+        found=URL.search(text)
+        if found:return found[0].replace('0.0.0.0','127.0.0.1'),proc,link
+        if proc.poll() is not None:break
+        time.sleep(.5)
+    work.stop_tree(proc)
+    out.close()
+    work.unlink_modules(link)
+    raise ValueError(f'npm run {script} не показал адрес за 90 с. Журнал: {log}')
+
+def shoot(exe,url,png,width,height):
+    """Screenshot and the console messages of the page itself."""
+    with tempfile.TemporaryDirectory(prefix='imurd-browser-') as profile:
+        r=subprocess.run([exe,'--headless=new','--disable-gpu','--no-first-run','--disable-extensions','--hide-scrollbars',
+            f'--user-data-dir={profile}','--enable-logging=stderr','--v=0','--virtual-time-budget=4000',
+            f'--window-size={width},{height}',f'--screenshot={png}',url],capture_output=True,text=True,errors='replace',timeout=90)
+    console=[m[1] for m in re.finditer(r'CONSOLE[^\]]*\] (.+?), source: (?!chrome-extension)',r.stderr)]
+    if not png.is_file():raise ValueError('Браузер не сделал снимок: '+r.stderr[-300:])
+    return console
+
+def run(root,report=lambda m:None):
+    """Screenshots of the job copy in root/preview. Returns dict(images, console, url, log)."""
+    folder=root/'project'
+    exe=browser()
+    if not exe:raise ValueError('Нужен браузер на основе Chromium: Edge, Chrome или Chromium.')
+    kind=target(folder)
+    if not kind:raise ValueError('Нечего показать: нет index.html и скриптов dev, start или preview в package.json.')
+    out=root/'preview'
+    shutil.rmtree(out,ignore_errors=True)
+    out.mkdir()
+    log=out/'server.log'
+    proc=link=server=None
+    try:
+        if kind[0]=='static':
+            report('Предпросмотр · раздаю '+str(kind[1].relative_to(folder) or '.'))
+            url,server=serve(kind[1])
+        else:
+            report(f'Предпросмотр · npm run {kind[1]}')
+            url,proc,link=start_dev(folder,root,kind[1],log)
+        images=[];console=[]
+        for name,width,height in SIZES:
+            report(f'Предпросмотр · снимок {name} {width}×{height}')
+            png=out/f'{name}.png'
+            console+=shoot(exe,url,png,width,height)
+            images.append(png)
+        console=list(dict.fromkeys(console))
+        (out/'console.txt').write_text('\n'.join(console),encoding='utf8')
+        return dict(images=images,console=console,url=url,log=log if log.exists() else None)
+    finally:
+        if server:server.shutdown()
+        if proc:
+            work.stop_tree(proc)
+            proc.log_file.close()
+        work.unlink_modules(link)

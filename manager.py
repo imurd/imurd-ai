@@ -780,7 +780,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             return await self.brief_action(key)
         if key in ('engine','update','checkengine','checkmodel'):
             return await self.run_update(key)
-        if key in ('remember','taskfile','runs','jobdir','joblog','diffjob'):
+        if key in ('remember','taskfile','runs','jobdir','joblog','diffjob','previewjob'):
             return await self.manage(key)
         if key=='experiment':
             await self.experiment()

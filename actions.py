@@ -4,7 +4,7 @@ import asyncio,json,time,os,subprocess,re
 from pathlib import Path
 from textual.widgets import Static,Button,Input,Select,TextArea,Checkbox,RichLog
 from textual.containers import Horizontal,VerticalScroll
-import work,core,updates,lab,hardware,desktop,system
+import work,core,updates,lab,hardware,desktop,system,preview
 
 def buttons(*rows):
     return Horizontal(*(Button(txt,id=k,variant='success' if k=='runjobs' else 'default') for k,txt in rows))
@@ -50,6 +50,8 @@ class Extras:
         elif key=='runs':
             work.RUNS.mkdir(exist_ok=True)
             system.open_path(work.RUNS)
+        elif key=='previewjob':
+            await self.show_preview()
         elif key in ('jobdir','joblog','diffjob'):
             if not self.current:
                 raise ValueError('Ещё нет запусков')
@@ -66,6 +68,18 @@ class Extras:
                     self.note('Копия открыта в VS Code · правки во вкладке Source Control')
                 else:
                     system.open_path(self.current.parent/'changes.patch')
+    async def show_preview(self):
+        """Screenshots of the selected job copy. The project's dev server runs only while they are taken."""
+        if not self.current:raise ValueError('Выберите задание в таблице.')
+        root=self.current.parent
+        if self.job and self.job.root==root:raise ValueError('Задание ещё выполняется.')
+        result=await asyncio.to_thread(preview.run,root,self.feedback_thread)
+        log=self.w('jobstatus')
+        log.clear()
+        log.write('Снимки: '+', '.join(str(p) for p in result['images']))
+        log.write('Консоль страницы: '+('\n'+'\n'.join(result['console']) if result['console'] else 'сообщений нет'))
+        system.open_path(result['images'][0])
+        self.note(f'Предпросмотр {result["url"]} · снимков {len(result["images"])} · сообщений консоли {len(result["console"])}')
     def update_event(self,text):
         self.note(text)
         self.w('updateinfo').update(text)

@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Button,DataTable,RichLog
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop,projects
+import core,lab,work,desktop,projects,preview
 
 STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
     'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
@@ -70,6 +70,7 @@ def view():
         with Horizontal():
             yield Button('Открыть копию',id='jobdir')
             yield Button('Посмотреть правки',id='diffjob')
+            yield Button('Предпросмотр',id='previewjob')
             yield Button('Ответ агента',id='joblog')
             yield Button('Перенести в проект…',id='applyjob')
             yield Button('Остановить',id='killjob',variant='error')
@@ -134,6 +135,7 @@ class Jobs:
         state=s.get('state')
         finished=root is not None and state not in ACTIVE
         w('jobdir').display=w('diffjob').display=self.current is not None
+        w('previewjob').display=self.current is not None and finished and preview.target(self.current) is not None
         w('joblog').display=root is not None and any(root.glob('*-agent.log'))
         w('applyjob').display=finished and s.get('mode')!='read' and not s.get('applied') and state in ('done','nochange','failed','stopped','interactive','unknown')
         w('killjob').display=state in ACTIVE
