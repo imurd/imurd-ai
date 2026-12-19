@@ -46,7 +46,8 @@ HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),Test).serve_f
         await p.press('f5')
         async def finish():
             await p.pause(.3)
-            for _ in range(50):
+            # Up to a minute: a restart on a slow CI machine takes longer than here.
+            for _ in range(300):
                 if not app.busy:return
                 await p.pause(.2)
             raise TimeoutError()

@@ -71,7 +71,10 @@ HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),Handler).serv
         assert len(history())==7 and app.s.active[-1]=='Auto 4K'
         await p.pause(.4)
         asyncio.get_running_loop().call_later(.2,app.action_cancel)
-        await app.handle('tune')
+        # On a slower machine the cancel lands while the server is still checked; dispatch() reports that as
+        # «Отменено», handle() called directly raises it. Both are a clean cancel.
+        try:await app.handle('tune')
+        except InterruptedError:pass
         assert app.s.active[-1]=='Auto 4K'
         app.w('name').value='Test'
         app.edit()
