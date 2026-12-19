@@ -234,7 +234,7 @@ def prune(applied_days=7,any_days=30):
         except OSError:continue
     return removed
 
-def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None):
+def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False):
     if not shutil.which('git'):
         raise ValueError('Нужен Git в PATH')
     if not shutil.which('opencode'):
@@ -249,6 +249,9 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
         (folder/'AGENTS.md').write_text(agents,encoding='utf8')
     locked=protected((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace')) if (folder/'AGENTS.md').exists() else []
     checks=project_checks(folder) if test=='project' else []
+    if facts and mode!='read':
+        import facts as collected
+        (root/'facts.md').write_text(collected.collect(folder),encoding='utf8')
     # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
     (root/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked,checks),ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
@@ -394,6 +397,9 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
         task+='\n\nПосле правок программа выполнит проверки: '+'; '.join(checks)+'.'
     if allowed:
         task+='\n\nТесты можно запускать самостоятельно: '+', '.join(c.rstrip('*') for c in allowed[:3])+'. Другие команды запрещены.'
+    # Facts collected by prepare() follow the task, which stays word for word at the top.
+    if (root/'facts.md').is_file():
+        task+='\n\n---\n'+(root/'facts.md').read_text(encoding='utf8')
     message=task
     for attempt in range(1,4):
         if abort.is_set():

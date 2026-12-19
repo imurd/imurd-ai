@@ -1,7 +1,7 @@
 """A/B measurement of the task wizard.
 
 A: the task exactly as a user typed it. B: AGENTS.md from the project, clarifying questions answered with the
-model's own defaults, then the composed task. Each run uses a fresh copy; the result is judged by hidden tests
+model's own defaults, then the composed task. C: the task word for word plus facts collected by code (facts.py). Each run uses a fresh copy; the result is judged by hidden tests
 the agent never sees. Usage:
     .venv\\Scripts\\python.exe bench\\brief_ab.py --reps 2 [--profile "Qwen Coding 32K"] [--model Qwen3.8] [--resume FILE]
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import core,lab,work,brief
+import core,lab,work,brief,jobs
 
 TASKS=ROOT/'bench'/'tasks'
 OUT=ROOT/'bench'/'results'
@@ -27,7 +27,7 @@ def judge(folder,hidden):
     v=run(['discover','-q'])
     return h.returncode==0,v.returncode==0,(h.stdout+h.stderr)[-600:]
 
-def one(task_dir,variant,model,ctx,runs):
+def one(task_dir,variant,model,ctx,runs,log=None):
     src=task_dir/'project'
     task=(task_dir/'task.txt').read_text(encoding='utf8').strip()
     row=dict(task=task_dir.name,variant=variant,started=datetime.now().isoformat(timespec='seconds'))
@@ -47,13 +47,15 @@ def one(task_dir,variant,model,ctx,runs):
         row.update(questions=len(qa),qa=qa,spec=task,agents_lines=len(agents.splitlines()))
     row['wizard_s']=round(time.perf_counter()-t0,1)
     work.RUNS=runs
-    folder=work.prepare(src,model,core.URL,ctx,'dev',task,lambda m:None,'no',agents)
+    folder=work.prepare(src,model,core.URL,ctx,'dev',task,lambda m:None,'no',agents,facts=variant=='C')
+    offset=log.stat().st_size if log and log.exists() else 0
     t1=time.perf_counter()
     try:
         row['result']=work.run_job(folder,task,1,'dev','no',threading.Event(),lambda m:None)
     except Exception as e:
         row['result']='error: '+str(e)[:300]
     row['agent_s']=round(time.perf_counter()-t1,1)
+    row['prompt_tokens'],row['generated_tokens']=jobs.tokens(log,offset) if log else (None,None)
     row['changed']=work.changes(folder).strip().splitlines()[-1:] or ['0 files']
     row['hidden'],row['visible'],row['hidden_out']=judge(folder,task_dir/'hidden.py')
     row['folder']=str(folder)
@@ -69,17 +71,21 @@ def rejudge(path):
     return data
 
 def summary(rows):
-    lines=['| Задача | A: скрытые тесты | B: скрытые тесты | A: время агента, с | B: мастер + агент, с |','|---|---|---|---|---|']
+    variants=[v for v in 'ABC' if any(r['variant']==v for r in rows)]
+    lines=['| Задача | '+' | '.join(f'{v}: скрытые тесты' for v in variants)+' | '+' | '.join(f'{v}: время, с' for v in variants)+' |',
+        '|---|'+'---|'*2*len(variants)]
+    ok=lambda xs:f'{sum(r["hidden"] for r in xs)}/{len(xs)}' if xs else '—'
+    t=lambda xs:f'{sum(r.get("wizard_s",0)+r["agent_s"] for r in xs)/len(xs):.0f}' if xs else '—'
     for name in sorted({r['task'] for r in rows}):
-        cell=lambda v,k:[r for r in rows if r['task']==name and r['variant']==v]
-        a,b=cell('A',0),cell('B',0)
-        ok=lambda xs:f'{sum(r["hidden"] for r in xs)}/{len(xs)}'
-        t=lambda xs,f:f'{sum(f(r) for r in xs)/len(xs):.0f}' if xs else '—'
-        lines.append(f'| {name} | {ok(a)} | {ok(b)} | {t(a,lambda r:r["agent_s"])} | {t(b,lambda r:r["wizard_s"]+r["agent_s"])} |')
-    for v in 'AB':
+        cell=lambda v:[r for r in rows if r['task']==name and r['variant']==v]
+        lines.append(f'| {name} | '+' | '.join(ok(cell(v)) for v in variants)+' | '+' | '.join(t(cell(v)) for v in variants)+' |')
+    for v in variants:
         xs=[r for r in rows if r['variant']==v]
-        if xs:lines.append(f'\n{v}: решено {sum(r["hidden"] for r in xs)}/{len(xs)}, видимые тесты целы {sum(r["visible"] for r in xs)}/{len(xs)}, '
-            f'без правок {sum(str(r["result"]).startswith(work.NOCHANGE) for r in xs)}')
+        solved=sum(r['hidden'] for r in xs)
+        spent=[r['prompt_tokens']+r['generated_tokens'] for r in xs if r.get('prompt_tokens') is not None]
+        per=f', токенов на решённую задачу {sum(spent)/solved:,.0f}'.replace(',',' ') if spent and solved and len(spent)==len(xs) else ''
+        lines.append(f'\n{v}: решено {solved}/{len(xs)}, видимые тесты целы {sum(r["visible"] for r in xs)}/{len(xs)}, '
+            f'без правок {sum(str(r["result"]).startswith(work.NOCHANGE) for r in xs)}{per}')
     return '\n'.join(lines)
 
 def main():
@@ -91,7 +97,7 @@ def main():
     ap.add_argument('--resume')
     ap.add_argument('--rejudge')
     ap.add_argument('--answers',choices=['empty','defaults'],default='empty',help='empty: wizard v2; defaults: v1')
-    ap.add_argument('--variants',default='AB',help='AB or B to repeat only the wizard runs')
+    ap.add_argument('--variants',default='AB',help='any of A (plain), B (wizard), C (task + facts), e.g. AC')
     args=ap.parse_args()
     global ANSWERS
     ANSWERS=args.answers
@@ -118,9 +124,10 @@ def main():
         for rep in range(args.reps):
             for i,task_dir in enumerate(sorted(p for p in TASKS.iterdir() if p.is_dir())):
                 # Alternate the order so drift (heat, cache) does not favour one variant.
-                for variant in [v for v in ('AB' if (i+rep)%2==0 else 'BA') if v in args.variants]:
+                order=args.variants if (i+rep)%2==0 else args.variants[::-1]
+                for variant in order:
                     if (task_dir.name,variant,rep) in done:continue
-                    row=one(task_dir,variant,model_id,ctx,OUT/'runs')
+                    row=one(task_dir,variant,model_id,ctx,OUT/'runs',server.log)
                     row['rep']=rep
                     data['rows'].append(row)
                     out.write_text(json.dumps(data,ensure_ascii=False,indent=1),encoding='utf8')

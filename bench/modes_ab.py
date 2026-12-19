@@ -11,17 +11,18 @@ sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'bench'))
-import core,lab,work,brief,judge
+import core,lab,work,brief,judge,jobs
 
 TASKS=ROOT/'bench'/'tasks2'
 OUT=ROOT/'bench'/'results'
 
-def one(task_dir,variant,model,ctx,runs):
+def one(task_dir,variant,model,ctx,runs,log=None):
     task=(task_dir/'task.txt').read_text(encoding='utf8').strip()
     row=dict(task=task_dir.name,variant=variant,started=datetime.now().isoformat(timespec='seconds'))
     work.RUNS=runs
     folder=work.prepare(task_dir/'project',model,core.URL,ctx,'dev',task,lambda m:None,'project')
     stats={}
+    offset=log.stat().st_size if log and log.exists() else 0
     t=time.perf_counter()
     try:
         if variant=='S':
@@ -34,6 +35,7 @@ def one(task_dir,variant,model,ctx,runs):
         row['result']='error: '+str(e)[:300]
     row.update(seconds=round(time.perf_counter()-t,1),attempts=stats.get('attempts'),steps=stats.get('steps',1),
         checks_passed=stats.get('tests'))
+    row['prompt_tokens'],row['generated_tokens']=jobs.tokens(log,offset) if log else (None,None)
     row['changed']=work.changes(folder).strip().splitlines()[-1:] or ['0 files']
     row['hidden'],row['visible'],row['hidden_out']=judge.judge(folder,task_dir)
     row['folder']=str(folder)
@@ -81,7 +83,7 @@ def main():
                 # Alternate the order so drift (heat, cache) does not favour one variant.
                 for variant in [v for v in ('AS' if (i+rep)%2==0 else 'SA') if v in args.variants]:
                     if (task_dir.name,variant,rep) in done:continue
-                    row=one(task_dir,variant,model_id,ctx,OUT/'runs')
+                    row=one(task_dir,variant,model_id,ctx,OUT/'runs',server.log)
                     row['rep']=rep
                     data['rows'].append(row)
                     out.write_text(json.dumps(data,ensure_ascii=False,indent=1),encoding='utf8')
