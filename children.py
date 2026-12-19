@@ -2,7 +2,7 @@
 PR_SET_PDEATHSIG on Linux.
 Windows closes the job handle when this process exits and then terminates every process in the job.
 Processes started by a child after it was bound belong to the job too."""
-import ctypes,os
+import ctypes,os,sys
 if os.name=='nt':
     from ctypes import wintypes
 
@@ -18,7 +18,8 @@ if os.name=='nt':
 def options():
     """Popen arguments for the same on Linux: the kernel sends SIGTERM to the child when the thread that started
     it ends. The program starts children from the main thread or from worker threads that live as long as it does."""
-    if os.name=='nt':return {}
+    # macOS has no PR_SET_PDEATHSIG: there a crash of the program leaves the children running.
+    if os.name=='nt' or sys.platform=='darwin':return {}
     return dict(preexec_fn=_deathsig)
 
 def _deathsig():

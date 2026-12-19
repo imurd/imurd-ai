@@ -134,11 +134,15 @@ def model(root,path,report,offer=None):
 
 def backend_of(binary):
     # The Linux CPU build has no backend in its name: llama-<tag>-bin-ubuntu-x64.tar.gz.
+    if '-bin-macos-' in binary:return 'metal'
     m=re.search(r'-bin-(?:win|ubuntu)(?:-(cuda-[0-9.]+|vulkan|cpu))?-x64\.(?:zip|tar\.gz)$',binary)
-    return (m[1] or 'cpu') if m else system.CUDA[-1][0]
+    return (m[1] or 'cpu') if m else (system.CUDA[-1][0] if system.CUDA else 'cpu')
 
 def asset_names(tag,backend):
     """Archive of the build and of the CUDA runtime (None for other backends) on this platform."""
+    if system.MAC:
+        # One build for Apple Silicon; Metal is part of it.
+        return f'llama-{tag}-bin-macos-arm64.tar.gz',None
     part='' if backend=='cpu' and not system.WINDOWS else '-'+backend
     binary=f'llama-{tag}-bin-{system.PLATFORM}{part}-x64{system.ARCHIVE}'
     if not backend.startswith('cuda'):return binary,None
@@ -147,7 +151,7 @@ def asset_names(tag,backend):
     return binary,runtime
 
 def engine_meta(backend=None):
-    backend=backend or system.CUDA[-1][0]
+    backend=backend or ('metal' if system.MAC else system.CUDA[-1][0])
     # Numbered builds are published as pre-releases, and /latest may point to a release without Windows files.
     base='https://api.github.com/repos/ggml-org/llama.cpp/releases'
     for tail in ['?per_page=10','/latest']:

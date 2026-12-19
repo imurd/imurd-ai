@@ -92,7 +92,7 @@ if os.name=='nt':
     p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'])
     assert children.bind(p)
     p.kill()
-else:
+elif sys.platform!='darwin':
     # A parent that exits at once: the kernel must end its child with it.
     code='import subprocess,sys,children;p=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"],**children.options());print(p.pid)'
     pid=int(subprocess.run([sys.executable,'-c',code],capture_output=True,text=True,cwd=Path(__file__).resolve().parent).stdout)

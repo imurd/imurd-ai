@@ -20,10 +20,13 @@ def asset(key,files):
     blobs[key]=buf.getvalue()
     return dict(name=key,size=len(blobs[key]),browser_download_url=key,digest='sha256:'+hashlib.sha256(blobs[key]).hexdigest())
 blobs={}
-backend=system.CUDA[-1][0]
+backend=system.CUDA[-1][0] if system.CUDA else 'metal'
 binary,runtime=updates.asset_names('b123',backend)
-release={'tag_name':'b123','assets':[asset(binary,[system.SERVER,'ggml-cuda.dll' if system.WINDOWS else 'libggml-cuda.so']),
-    asset(runtime,['cudart64_12.dll' if system.WINDOWS else 'libcudart.so.12'])]}
+if system.MAC:
+    release={'tag_name':'b123','assets':[asset(binary,[system.SERVER,'libggml-metal.dylib'])]}
+else:
+    release={'tag_name':'b123','assets':[asset(binary,[system.SERVER,'ggml-cuda.dll' if system.WINDOWS else 'libggml-cuda.so']),
+        asset(runtime,['cudart64_12.dll' if system.WINDOWS else 'libcudart.so.12'])]}
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     root=Path(d)
     with patch.object(updates,'info',return_value=release),patch.object(updates,'fetch',side_effect=lambda k:BytesIO(blobs[k])),patch('subprocess.run') as run:

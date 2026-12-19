@@ -283,6 +283,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             if isinstance(preset.value,str) and (self.w('inlen').value,self.w('outlen').value)!=tuple(map(str,exp.PRESETS[preset.value])):
                 preset.clear()
     def on_select_changed(self,event):
+        # A change queued while the app closes arrives after the widgets are gone.
+        if not self.is_running or not event.select.is_attached:return
         if event.select.id and event.select.id.startswith('opt_'):return
         if event.select.id=='backend' and self.hw is not None:self.fill_wizard()
         if event.select.id=='model':self.close_remove()

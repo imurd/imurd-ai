@@ -1,7 +1,7 @@
 """Desktop integration: notifications, folder dialog, desktop shortcut, VS Code. On Windows text reaches PowerShell
 through environment variables only, never through the script itself. On Linux: notify-send, zenity or kdialog,
 .desktop files."""
-import os,shutil,subprocess
+import os,shutil,subprocess,sys
 from pathlib import Path
 
 POWERSHELL=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -26,6 +26,10 @@ def toast(title,text):
     try:
         if os.name=='nt':
             powershell(TOAST,dict(IMURD_TITLE=title[:120],IMURD_TEXT=text[:250]),wait=False)
+        elif sys.platform=='darwin':
+            # Text goes to AppleScript as arguments, never into the script itself.
+            subprocess.Popen(['osascript','-e','on run argv','-e','display notification (item 2 of argv) with title (item 1 of argv)',
+                '-e','end run',title[:120],text[:250]],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         elif shutil.which('notify-send'):
             subprocess.Popen(['notify-send','--',title[:120],text[:250]],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     except OSError:pass
@@ -41,6 +45,7 @@ if($d.ShowDialog($f) -eq 'OK'){[Console]::OutputEncoding=[Text.Encoding]::UTF8;[
 
 def pick_folder(title,start=''):
     """Standard folder dialog. Empty string when cancelled."""
+    if sys.platform=='darwin':return pick_folder_mac(title)
     if os.name!='nt':return pick_folder_linux(title,start)
     r=powershell(FOLDER,dict(IMURD_TITLE=title,IMURD_START=str(start or '')))
     if r.returncode:raise ValueError('Диалог недоступен. Вставьте путь вручную.')
@@ -53,6 +58,12 @@ $s.Description=$env:IMURD_TITLE
 $s.IconLocation=$env:IMURD_ICON
 $s.Save()"""
 
+def pick_folder_mac(title):
+    r=subprocess.run(['osascript','-e','on run argv','-e','POSIX path of (choose folder with prompt (item 1 of argv))','-e','end run',title],
+        capture_output=True,text=True,errors='replace')
+    # Cancel ends the script with an error.
+    return r.stdout.strip().rstrip('/') if r.returncode==0 else ''
+
 def pick_folder_linux(title,start):
     base=str(Path(start))+'/' if start and Path(start).is_dir() else str(Path.home())+'/'
     if shutil.which('zenity'):args=['zenity','--file-selection','--directory','--title',title,'--filename',base]
@@ -63,6 +74,8 @@ def pick_folder_linux(title,start):
     return r.stdout.strip() if r.returncode==0 else ''
 
 def desktop():
+    if sys.platform=='darwin':
+        return Path.home()/'Desktop'
     if os.name!='nt':
         try:path=subprocess.run(['xdg-user-dir','DESKTOP'],capture_output=True,text=True,timeout=10).stdout.strip()
         except (OSError,subprocess.SubprocessError):path=''
@@ -76,11 +89,20 @@ def desktop():
 
 def shortcut(name,target,description,icon=None):
     """Desktop shortcut to target. Returns the .lnk path; on Linux a .desktop file for the .sh twin of a .bat."""
+    if sys.platform=='darwin':return mac_shortcut(name,Path(target).with_suffix('.sh'))
     if os.name!='nt':return linux_shortcut(name,Path(target).with_suffix('.sh'),description)
     link=desktop()/(name+'.lnk')
     r=powershell(SHORTCUT,dict(IMURD_LINK=str(link),IMURD_TARGET=str(target),IMURD_DIR=str(Path(target).parent),
         IMURD_TITLE=description,IMURD_ICON=str(icon or os.environ.get('SystemRoot',r'C:\Windows')+r'\System32\shell32.dll,13')),timeout=30)
     if r.returncode or not link.exists():raise ValueError('Не удалось создать ярлык: '+r.stderr.decode('utf8',errors='replace')[-300:])
+    return link
+
+def mac_shortcut(name,target):
+    """A .command file on the desktop: Finder opens it in Terminal."""
+    import shlex
+    link=desktop()/(name.replace('/','-')+'.command')
+    link.write_text('#!/bin/sh\nexec '+shlex.quote(str(target))+'\n',encoding='utf8')
+    link.chmod(0o755)
     return link
 
 def linux_shortcut(name,target,description):

@@ -44,5 +44,8 @@ async def main(t):
             assert meta.call_args[0][0]=='cpu' and app.engine_mode=='install'
             print('engine UI PASS')
 
+if system.MAC:
+    # A Mac has one build (Metal); choosing between CUDA, Vulkan and CPU builds does not apply.
+    print("engine UI: not applicable on macOS");sys.exit(0)
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     asyncio.run(main(Path(d)))

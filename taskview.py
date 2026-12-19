@@ -226,7 +226,7 @@ class Layout(jobs.Jobs,Extras):
         model,ctx,url=await self.server_for_jobs()
         folder=await asyncio.to_thread(work.prepare,src,model,url,ctx,'assist',task,self.feedback_thread,'no',agents)
         jobs.write_status(folder.parent,state='interactive',source=str(src),task=task,mode='assist')
-        self.interactive=subprocess.Popen(**system.terminal(work.command(True)),cwd=folder,env=work.environment(folder))
+        self.interactive=subprocess.Popen(**system.terminal(work.command(True),folder,work.environment(folder)))
         self.selected_job=folder.parent.name
         self.refresh_jobs()
         self.note('В новом окне введите «Выполни LOCALAI_JOB.md». Затем закройте OpenCode и нажмите «Посмотреть правки».')

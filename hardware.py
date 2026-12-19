@@ -6,9 +6,10 @@ import psutil
 import system
 
 VENDORS={'10de':'NVIDIA','1002':'AMD','8086':'Intel'}
-BACKENDS={**{k:'NVIDIA · CUDA '+k[5:7] for k,_ in system.CUDA},'vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':'Только процессор'}
+BACKENDS={'metal':'Apple Silicon · Metal','cpu':'Только процессор'} if system.MAC else {**{k:'NVIDIA · CUDA '+k[5:7] for k,_ in system.CUDA},'vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':'Только процессор'}
 # The device name --list-devices prints for a working build of each backend.
-DEVICE={**{k:'CUDA0' for k,_ in system.CUDA},'vulkan':'Vulkan0','cpu':None}
+# Metal's device name differs between llama.cpp versions, so a Metal build is only checked to start.
+DEVICE={**{k:'CUDA0' for k,_ in system.CUDA},'vulkan':'Vulkan0','metal':None,'cpu':None}
 CLASS=r'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
 
 def integrated(vendor,name):
@@ -78,7 +79,18 @@ def nvidia():
         if mem.strip().isdigit():gpus.append(dict(vendor='NVIDIA',name=name.strip(),vram_mib=int(mem)))
     return gpus,(int(m[1]),int(m[2])) if m else None
 
+def apple_gpu(ram_gib):
+    """Apple Silicon: the GPU shares the RAM; macOS lets it use about two thirds of it."""
+    try:name=subprocess.run(['sysctl','-n','machdep.cpu.brand_string'],capture_output=True,text=True,timeout=5).stdout.strip()
+    except (OSError,subprocess.SubprocessError):name=''
+    return dict(vendor='Apple',name=name or 'Apple Silicon',vram_mib=int(ram_gib*1024*2/3),integrated=False)
+
 def detect():
+    if system.MAC:
+        ram=psutil.virtual_memory().total/2**30
+        gpus=[apple_gpu(ram)] if platform.machine().lower()=='arm64' else []
+        return dict(gpus=gpus,cuda=None,ram_gib=round(ram,1),cores=psutil.cpu_count(False) or 4,threads=psutil.cpu_count() or 4,
+            arch=platform.machine().lower())
     found,cuda=nvidia()
     for g in registry_gpus() if system.WINDOWS else sysfs_gpus():
         if g['vendor']=='NVIDIA' and found:continue
@@ -90,6 +102,8 @@ def detect():
 
 def choose(hw):
     """Best build for this machine and the GPU it targets."""
+    apple=next((g for g in hw['gpus'] if g['vendor']=='Apple'),None)
+    if apple:return 'metal',apple
     dgpu=[g for g in hw['gpus'] if not g['integrated']]
     nv=max((g for g in dgpu if g['vendor']=='NVIDIA'),key=lambda g:g['vram_mib'],default=None)
     if nv and hw['cuda']:
@@ -103,7 +117,8 @@ def choose(hw):
 def build_backend(folder):
     """Backend of an installed llama.cpp folder, judged by the ggml libraries next to llama-server."""
     if not (folder/system.SERVER).is_file():return None
-    names={p.name.lower() for p in folder.iterdir() if '.dll' in p.name.lower() or '.so' in p.name.lower()}
+    names={p.name.lower() for p in folder.iterdir() if '.dll' in p.name.lower() or '.so' in p.name.lower() or p.suffix=='.dylib'}
+    if system.MAC:return 'metal' if any('metal' in n for n in names) or any(folder.glob('*.dylib')) else 'cpu'
     cuda13=any(n.startswith(('cudart64_13','libcudart.so.13')) for n in names)
     if names&{'ggml-cuda.dll','libggml-cuda.so'}:
         return system.CUDA[0][0] if cuda13 else system.CUDA[1][0]
@@ -153,7 +168,10 @@ RESERVE_GIB=2.5
 def budget(hw,backend):
     """Memory a model may use: most of the RAM plus VRAM of the target GPU."""
     gpu=0 if backend=='cpu' else (choose(hw)[1] or {}).get('vram_mib',0)/1024
-    return max(0.5,hw['ram_gib']-RESERVE_GIB-max(0,hw['ram_gib']-16)*0.1),gpu
+    ram=hw['ram_gib']-RESERVE_GIB-max(0,hw['ram_gib']-16)*0.1
+    # Unified memory: what the GPU takes is not available to the CPU side any more.
+    if backend=='metal':ram-=gpu
+    return max(0.5,ram),gpu
 
 def rate(entry,hw,backend):
     """(fits, fast, explanation). Speed is limited by the memory the active weights are read from."""
