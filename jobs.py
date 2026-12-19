@@ -13,8 +13,6 @@ STATES={'queued':'в очереди','preparing':'подготовка','running
 ACTIVE=('queued','preparing','running','testing')
 # Actions that stop or restart the model server and would break a running job.
 SERVER_KEYS={'start','restart','stop','applyprofile','bench','tune','series','experiment','quick','engine','update','setup','external'}
-# OpenCode itself takes about 8.5K tokens of the window; below this a task has no room for the code.
-MIN_CTX=12288
 
 def tokens(log,offset):
     """Prompt and generated tokens the server reported after offset in its log."""
@@ -205,9 +203,6 @@ class Jobs:
         await self.wait_ready()
         ctx=await asyncio.to_thread(lab.context)
         if ctx<1024:raise ValueError('Не удалось получить окно модели')
-        if ctx<MIN_CTX:
-            raise ValueError(f'Окно модели {ctx//1024}K: OpenCode сам занимает около 8.5K, на задание места не остаётся. '
-                'Выберите профиль от 16K (Coding 16K или «Этот ПК» с большим окном) или модель меньше. Чат работает и с маленьким окном.')
         model=(await asyncio.to_thread(core.api,'/v1/models',None,8))['data'][0]['id']
         return model,ctx,core.URL
     async def execute_job(self,job):
@@ -217,6 +212,11 @@ class Jobs:
             if r.returncode or r.stdout.strip()!='linux':
                 raise ValueError('Docker Desktop не запущен с Linux-контейнерами')
         model,ctx,url=await self.server_for_jobs()
+        need=work.MIN_CTX[job.harness]
+        if ctx<need:
+            raise ValueError(f'Окно модели {ctx//1024}K, а для {work.HARNESSES[job.harness]} нужно от {need//1024}K: его служебный текст '
+                'занимает большую часть окна, и на задание не остаётся места. Выберите профиль с окном больше (например Qwen Coding 32K) '
+                'или модель меньше. Чат работает и с маленьким окном.')
         # Evaluated when the job starts: a queued job continues from the job that ran just before it.
         previous=work.last_run(job.source) if job.cont else None
         task=job.task
@@ -228,7 +228,7 @@ class Jobs:
         write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,
             continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'),
             model=model,context=ctx,profile=self.s.active[2] if self.s.active else '',
-            advice=await asyncio.to_thread(facts.window_advice,folder,ctx))
+            advice=await asyncio.to_thread(facts.window_advice,folder,ctx,job.harness))
         projects.remember_last(job.source)
         self.selected_job=job.root.name
         self.refresh_jobs()

@@ -74,13 +74,10 @@ def code_tokens(folder):
         except OSError:pass
     return int(total/3.5)
 
-# OpenCode's own prompt and tools take about 8.5K tokens; the agent also needs room for its answer and edits.
-OVERHEAD=12288
-
-def window_advice(folder,ctx):
+def window_advice(folder,ctx,harness='opencode'):
     """'' when the window fits the project, otherwise a hint for the person. The agent never reads the whole
     project, so a window that holds a third of the code and the overhead is enough in practice."""
-    need=OVERHEAD+code_tokens(folder)//3
+    need=work.MIN_CTX[harness]+code_tokens(folder)//3
     if ctx>=need:return ''
     return (f'Код проекта ≈ {code_tokens(folder)//1000} тыс. токенов, окно модели {ctx//1024}K: агенту может не хватить места. '
         'Для такого проекта выберите профиль с окном 64K (Coding 64K) или давайте задания про отдельные папки.')

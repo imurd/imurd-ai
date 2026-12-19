@@ -320,6 +320,9 @@ def apply_patch(root,check_only=False):
     return source,(root/'changes.txt').read_text(encoding='utf8',errors='replace')
 
 HARNESSES={'opencode':'OpenCode','pi':'pi (экспериментально)'}
+# The smallest window a job can run in. OpenCode's own prompt and tools take about 9K tokens: in a 16K window it
+# compacts the history at once, and a small model returns an empty summary that ends the run (seen on a 4B model).
+MIN_CTX={'opencode':24576,'pi':12288}
 PI=BASE/'harness'/'pi'/'node_modules'/'.bin'/('pi.cmd' if os.name=='nt' else 'pi')
 GUARD=BASE/'harness'/'guard.ts'
 PROMPT=(' Do not ask clarifying questions: nobody can answer them in this run. If something is unclear, '

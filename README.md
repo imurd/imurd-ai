@@ -72,7 +72,7 @@ Vulkan reached about 92 % of CUDA speed here, which makes it a good path for AMD
 
 ## What to expect from a local model
 
-A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, small focused edits and documentation. Multi-file refactoring and long agentic sessions are much less reliable than with frontier cloud models. The context window is also much smaller in practice: OpenCode alone uses about 8.5K tokens of a 32K window. Use a 64K profile (`Coding 64K`) for larger tasks and keep each task small and explicit. Jobs need a window of at least 12K and refuse to start with a smaller one; the profile for weak PCs uses 16K with a q8_0 KV cache when memory allows.
+A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, small focused edits and documentation. Multi-file refactoring and long agentic sessions are much less reliable than with frontier cloud models. The context window is also much smaller in practice: OpenCode alone uses about 8.5K tokens of a 32K window. Use a 64K profile (`Coding 64K`) for larger tasks and keep each task small and explicit. Jobs need a window of at least 24K with OpenCode (its own prompt and tools take about 9K, and in a 16K window it compacts at once, which a small model fails at) and 12K with the experimental pi harness; they refuse to start with less. The profile for weak PCs uses 24K with a q8_0 KV cache when memory allows.
 
 ## Development
 
