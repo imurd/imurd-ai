@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 import psutil
 import children
-import system
+import system,packages
 
 BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
@@ -113,27 +113,11 @@ def check_args(command,root,folder):
         if ruff.is_file():command=subprocess.list2cmdline([str(ruff)])+command[4:]
     return system.shell(command)
 
-def link_modules(folder,root):
-    """node_modules of the source, linked into the copy while the program runs the checks. Returns the link or None.
-    The agent never runs with it: through the link it could change the source's packages."""
+def attach_modules(folder,root,report=lambda m:None,abort=None):
+    """The job's own copy of the source's node_modules, in place while the program runs npm. Returns its path or None."""
     try:source=Path((root/'source.txt').read_text(encoding='utf8').strip())
     except OSError:return None
-    target=source/'node_modules'
-    link=folder/'node_modules'
-    if not target.is_dir() or link.exists():return None
-    if os.name=='nt':
-        subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(link),str(target)],capture_output=True,timeout=20)
-    else:
-        os.symlink(target,link,target_is_directory=True)
-    return link if link.exists() else None
-
-def unlink_modules(link):
-    # rmdir and unlink remove the link itself; rmtree could follow it and delete the source's packages.
-    if link is None:return
-    try:
-        if os.name=='nt':os.rmdir(link)
-        else:os.unlink(link)
-    except OSError:pass
+    return packages.attach(source,folder,root,report,abort)
 
 def protected(agents_md):
     """Paths and masks in backticks from the 'Нельзя' section of AGENTS.md: the agent must not change them."""
@@ -226,13 +210,17 @@ def prune(applied_days=7,any_days=30):
     """Removes old project copies; patch, answers and status of each run stay. A copy is up to 512 MiB."""
     now=time.time()
     removed=0
+    # Copies of packages live as long as their job; these were left by a crash.
+    for left in [*RUNS.glob('*/'+packages.NAME),*RUNS.glob('*/'+packages.NAME+'.part')]:
+        try:packages.remove(left)
+        except OSError:pass
     for root in RUNS.glob('*/project'):
         try:
             age=(now-root.parent.stat().st_mtime)/86400
             if age>any_days or (age>applied_days and (root.parent/'applied.txt').exists()):
                 # A node_modules link left by a crash points into the source: remove the link, never its contents.
                 link=root/'node_modules'
-                if link.is_symlink() or getattr(os.path,'isjunction',lambda _:False)(link):unlink_modules(link)
+                if packages.is_link(link):packages.remove(link)
                 # Git marks its objects read-only; rmtree cannot delete them on Windows without this.
                 shutil.rmtree(root,onexc=lambda f,p,e:(os.chmod(p,0o666),f(p)))
                 removed+=1
@@ -626,9 +614,9 @@ def link_modules_possible(root):
 
 def run_checks(checks,folder,root,name,abort,report):
     """Runs the checks in order and stops at the first failure: (exit code, output for the agent)."""
-    link=link_modules(folder,root) if any(c.startswith(NODE) for c in checks) else None
-    if link:
-        # The link must never reach git status or a patch.
+    modules=attach_modules(folder,root,report,abort) if any(c.startswith(NODE) for c in checks) else None
+    if modules:
+        # The packages must never reach git status or a patch.
         exclude=folder/'.git'/'info'/'exclude'
         exclude.parent.mkdir(exist_ok=True)
         if '/node_modules' not in (exclude.read_text(encoding='utf8') if exclude.exists() else ''):
@@ -645,7 +633,7 @@ def run_checks(checks,folder,root,name,abort,report):
                 return code,'\n\n'.join(outputs)
         return 0,'\n\n'.join(outputs)
     finally:
-        unlink_modules(link)
+        packages.detach(modules)
 
 def run_steps(folder,task,steps,mode,test,abort,report,stats=None):
     """Runs a planned task step by step in the same copy. Each step has its own attempts and checks; a failed step

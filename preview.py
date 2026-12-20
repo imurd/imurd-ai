@@ -4,7 +4,7 @@ The browser runs with an empty profile of its own; the user's browser profile is
 import functools,os,re,shutil,socket,subprocess,tempfile,threading,time
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
-import system,work
+import system,work,packages
 
 SIZES=[('desktop',1280,800),('phone',390,844)]
 SCRIPTS=('dev','start','preview')
@@ -50,11 +50,12 @@ def serve(folder):
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 
-def start_dev(folder,root,script,log):
-    """npm run <script> with the source's node_modules linked in. Returns (url, process, link)."""
+def start_dev(folder,root,script,log,report=lambda m:None):
+    """npm run <script> with the job's copy of the packages. Returns (url, process, packages)."""
     if not work.link_modules_possible(root):
         raise ValueError('Для предпросмотра через npm установите пакеты в исходном проекте (npm install).')
-    link=work.link_modules(folder,root)
+    report('Предпросмотр · готовлю пакеты')
+    modules=work.attach_modules(folder,root,report)
     port=free_port()
     env=dict(os.environ,PORT=str(port),BROWSER='none',FORCE_COLOR='0',NO_COLOR='1')
     out=log.open('wb')
@@ -64,12 +65,12 @@ def start_dev(folder,root,script,log):
     while time.monotonic()<deadline:
         text=log.read_text(encoding='utf8',errors='replace')
         found=URL.search(text)
-        if found:return found[0].replace('0.0.0.0','127.0.0.1'),proc,link
+        if found:return found[0].replace('0.0.0.0','127.0.0.1'),proc,modules
         if proc.poll() is not None:break
         time.sleep(.5)
     work.stop_tree(proc)
     out.close()
-    work.unlink_modules(link)
+    packages.detach(modules)
     raise ValueError(f'npm run {script} не показал адрес за 90 с. Журнал: {log}')
 
 def shoot(exe,url,png,width,height):
@@ -96,14 +97,14 @@ def run(root,report=lambda m:None):
     shutil.rmtree(out,ignore_errors=True)
     out.mkdir()
     log=out/'server.log'
-    proc=link=server=None
+    proc=modules=server=None
     try:
         if kind[0]=='static':
             report('Предпросмотр · раздаю '+str(kind[1].relative_to(folder) or '.'))
             url,server=serve(kind[1])
         else:
             report(f'Предпросмотр · npm run {kind[1]}')
-            url,proc,link=start_dev(folder,root,kind[1],log)
+            url,proc,modules=start_dev(folder,root,kind[1],log,report)
         images=[];console=[]
         for name,width,height in SIZES:
             report(f'Предпросмотр · снимок {name} {width}×{height}')
@@ -118,4 +119,4 @@ def run(root,report=lambda m:None):
         if proc:
             work.stop_tree(proc)
             proc.log_file.close()
-        work.unlink_modules(link)
+        packages.detach(modules)

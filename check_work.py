@@ -310,16 +310,55 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         assert r.startswith('Проверки прошли') and 'страница без ошибок' in r,r
         print('page check PASS')
 
-    # npm checks use the source's node_modules through a link that exists only while the program runs them
+    # The job's copy of the packages: damage done by a check stays in the copy, also through links inside node_modules.
+    import packages
+    src=t/'pk';(src/'node_modules/.store/dep').mkdir(parents=True);(src/'libs/own').mkdir(parents=True)
+    (src/'node_modules/.store/dep/index.js').write_text('1')
+    (src/'libs/own/a.js').write_text('own')
+    def folder_link(to,at):
+        if os.name=='nt':
+            import _winapi
+            _winapi.CreateJunction(str(to),str(at))
+        else:os.symlink(to,at,target_is_directory=True)
+    folder_link(src/'node_modules/.store/dep',src/'node_modules/dep')
+    folder_link(src/'node_modules',src/'node_modules/.store/dep/loop')
+    folder_link(src/'libs/own',src/'node_modules/own')
+    (t/'gone').mkdir();folder_link(t/'gone',src/'node_modules/broken');(t/'gone').rmdir()
+    run=t/'pkrun';(run/'project/libs/own').mkdir(parents=True);(run/'project/libs/own/a.js').write_text('copy')
+    said=[]
+    there=packages.attach(src,run/'project',run,said.append)
+    assert there==run/'project/node_modules' and (there/'dep/index.js').read_text()=='1' and (there/'own/a.js').read_text()=='copy',there
+    (there/'dep/index.js').write_text('bad');(there/'own/a.js').write_text('bad')
+    assert (src/'node_modules/dep/index.js').read_text()=='1' and (src/'libs/own/a.js').read_text()=='own'
+    packages.detach(there)
+    assert not there.exists() and (run/'node_modules').is_dir()
+    count=len(said)
+    packages.detach(packages.attach(src,run/'project',run,said.append))
+    assert len(said)==count,'the second check takes the same copy'
+    packages.drop(run)
+    assert not (run/'node_modules').exists() and (run/'project/libs/own/a.js').exists() and (src/'node_modules/.store/dep/index.js').read_text()=='1' and (src/'libs/own/a.js').exists()
+    import threading as _threading
+    stop=_threading.Event();stop.set()
+    try:packages.attach(src,run/'project',run,said.append,stop);raise AssertionError('copied after a stop')
+    except InterruptedError:pass
+    assert [p.name for p in run.iterdir()]==['project'],list(run.iterdir())
+    (t/'outside').mkdir();folder_link(t/'outside',src/'node_modules/far')
+    try:packages.attach(src,run/'project',run,said.append);raise AssertionError('a folder outside the project was taken')
+    except ValueError as e:assert 'вне проекта' in str(e),e
+    print('packages copy PASS')
+
+    # npm checks use a copy of the source's node_modules, in place only while the program runs them
     if shutil.which('npm'):
         node=t/'node';(node/'node_modules/dep').mkdir(parents=True)
         (node/'node_modules/dep/index.js').write_text('module.exports=42\n')
-        (node/'package.json').write_text(json.dumps({'name':'n','dependencies':{'dep':'1.0.0'},'scripts':{'test':'node -e "process.exit(require(\'dep\')===42?0:1)"'}}))
+        (node/'package.json').write_text(json.dumps({'name':'n','dependencies':{'dep':'1.0.0'},'scripts':{'test':'node -e "const ok=require(\'dep\')===42;require(\'fs\').writeFileSync(\'node_modules/dep/index.js\',\'broken\');process.exit(ok?0:1)"'}}))
         folder=work.prepare(node,'m','http://x',16384,'dev','task',log,test='project')
         assert not (folder/'node_modules').exists()
         r=work.run_job(folder,'task',1,'dev','project',abort,log)
         assert r.startswith('Проверки прошли'),r
-        assert not (folder/'node_modules').exists() and (node/'node_modules/dep/index.js').exists()
+        assert not (folder/'node_modules').exists() and (node/'node_modules/dep/index.js').read_text()=='module.exports=42\n'
+        packages.drop(folder.parent)
+        assert not (folder.parent/'node_modules').exists()
         work.changes(folder)
         assert b'node_modules' not in (folder.parent/'changes.patch').read_bytes()
         shutil.rmtree(node/'node_modules')

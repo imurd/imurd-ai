@@ -4,7 +4,7 @@ import asyncio,json,time,os,subprocess,re
 from pathlib import Path
 from textual.widgets import Static,Button,Input,Select,TextArea,Checkbox,RichLog
 from textual.containers import Horizontal,VerticalScroll
-import work,core,updates,lab,hardware,desktop,system,preview
+import work,core,updates,lab,hardware,desktop,system,preview,packages
 
 def buttons(*rows):
     return Horizontal(*(Button(txt,id=k,variant='success' if k=='runjobs' else 'default') for k,txt in rows))
@@ -73,7 +73,8 @@ class Extras:
         if not self.current:raise ValueError('Выберите задание в таблице.')
         root=self.current.parent
         if self.job and self.job.root==root:raise ValueError('Задание ещё выполняется.')
-        result=await asyncio.to_thread(preview.run,root,self.feedback_thread)
+        try:result=await asyncio.to_thread(preview.run,root,self.feedback_thread)
+        finally:await asyncio.to_thread(packages.drop,root)
         log=self.w('jobstatus')
         log.clear()
         log.write('Снимки: '+', '.join(str(p) for p in result['images']))
