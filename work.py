@@ -1,5 +1,5 @@
 """Project copies and command execution. The source changes only through apply_patch after confirmation."""
-import fnmatch,json,os,re,shutil,subprocess,sys,time,uuid
+import fnmatch,json,os,re,shutil,subprocess,sys,threading,time,uuid
 from pathlib import Path
 from datetime import datetime
 import psutil
@@ -446,8 +446,24 @@ def isolated(root):
     """Whether checks of this job run without network and personal files: settings.json "isolation" (on by default)
     and a system that allows it. The answer is kept in the job's status for the person to see."""
     import core
-    if not core.CFG.get('isolation',True):return False
-    return sandbox.available()
+    if not core.CFG.get('isolation',True) or not sandbox.available():return False
+    return probe(root)[0]
+
+_probed={}
+def probe(root):
+    """Starts the job's Python isolated once per Python: a system may allow the container and still not let it run
+    (other rights on the Python folder, an admin account). Then checks run as before and the job says so."""
+    python=project_python(root)
+    if python not in _probed:
+        import shutil
+        folder=root/'sandbox-probe'
+        folder.mkdir(parents=True,exist_ok=True)
+        try:
+            code,text=execute_isolated([python,'-c',"print('imurd-ok')"],folder,root/'sandbox-probe.log',threading.Event(),lambda m:None,60)
+            _probed[python]=('imurd-ok' in text,text.strip()[-300:] or f'код {code}')
+        except (OSError,InterruptedError,sandbox.Unavailable) as e:_probed[python]=(False,str(e)[-300:])
+        finally:shutil.rmtree(folder,ignore_errors=True)
+    return _probed[python]
 
 def execute_isolated(args,folder,log,abort,report,timeout):
     root=folder.parent

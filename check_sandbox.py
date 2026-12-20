@@ -7,6 +7,13 @@ import sandbox,work,system
 if not sandbox.available():
     print('sandbox SKIP: not available on this system')
     sys.exit(0)
+with tempfile.TemporaryDirectory() as d:
+    ok,why=work.probe(Path(d))
+    sandbox.release(Path(d))
+if not ok:
+    # Jobs then run their checks as before and say so; this shows why for the log.
+    print('sandbox SKIP: the container cannot start Python here:',why)
+    sys.exit(0)
 SPY=r'''
 import os,socket,sys,pathlib,urllib.request
 out={}
