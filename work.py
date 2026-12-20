@@ -310,19 +310,42 @@ def check_apply(root):
             '. Перенос запрещён. Если эти изменения нужны, внесите их вручную.')
     return source.resolve(),patch
 
-def apply_patch(root,check_only=False):
-    source,patch=check_apply(root)
+def patch_source(source,patch,refusal,check_only,reverse=False):
+    """git apply in the source folder. All files are checked first: either the whole patch goes in or nothing changes."""
     # Paths in the patch are relative to the project folder, so git must not find a repository above it.
     env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
     env['GIT_CEILING_DIRECTORIES']=str(source.parent)
-    args=['git','-c','core.autocrlf=false','apply','--whitespace=nowarn']
+    args=['git','-c','core.autocrlf=false','apply','--whitespace=nowarn',*(['-R'] if reverse else [])]
     for extra in [['--check']]+([] if check_only else [[]]):
         p=subprocess.run(args+extra+[str(patch)],cwd=source,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
-        if p.returncode:
-            raise ValueError('Правки не переносятся: исходник изменился после копирования или файлы уже существуют.\n'+p.stderr.decode(errors='replace')[-600:])
+        if p.returncode:raise ValueError(refusal+'\n'+p.stderr.decode(errors='replace')[-600:])
+
+def apply_patch(root,check_only=False):
+    source,patch=check_apply(root)
+    # changes.patch follows later edits of the copy; undo needs exactly what went into the source.
+    if not check_only:(root/'applied.patch').write_bytes(patch.read_bytes())
+    patch_source(source,patch,'Правки не переносятся: исходник изменился после копирования или файлы уже существуют.',check_only)
     if not check_only:
         (root/'applied.txt').write_text(datetime.now().isoformat(timespec='seconds')+'\n'+str(source),encoding='utf8')
     return source,(root/'changes.txt').read_text(encoding='utf8',errors='replace')
+
+def applied_patch(root):
+    # Runs applied before undo existed have only changes.patch; if it differs from the source, undo refuses.
+    patch=root/'applied.patch'
+    return patch if patch.exists() else root/'changes.patch'
+
+def undo_patch(root,check_only=False):
+    """Takes an applied patch back out of the source. Works without the copy, which prune() removes after a week."""
+    mark=root/'applied.txt'
+    if not mark.exists():raise ValueError('Правки этого задания не перенесены: отменять нечего.')
+    source=Path((root/'source.txt').read_text(encoding='utf8').strip())
+    if not source.is_absolute() or not source.is_dir():raise ValueError('Исходная папка не найдена: '+str(source))
+    patch=applied_patch(root)
+    if not patch.exists():raise ValueError('Не найден патч переноса: отмена невозможна.')
+    patch_source(source.resolve(),patch,'Отменить нельзя: эти файлы изменились после переноса, вручную или следующим заданием. '
+        'Ничего не изменено. Если позже переносили другое задание, сначала отмените его.',check_only,reverse=True)
+    if not check_only:mark.unlink()
+    return source.resolve()
 
 HARNESSES={'opencode':'OpenCode','pi':'pi (экспериментально)'}
 # The smallest window a job can run in. OpenCode's own prompt and tools take about 9K tokens: in a 16K window it

@@ -32,9 +32,15 @@ class Wizard:
         box=self.w('catalog')
         box.set_options(options)
         box.value=str(hardware.CATALOG.index(best))
-        self.w('wizinfo').update(f'{hardware.describe(self.hw)}\nСборка · {hardware.BACKENDS[backend]} · рекомендуется {best["file"]}\n'
+        self.wizard_text=(f'{hardware.describe(self.hw)}\nСборка · {hardware.BACKENDS[backend]} · рекомендуется {best["file"]}\n'
             '✓ уже скачана   + подходит   ~ поместится, но медленно   × не поместится')
+        self.wizard_suits()
         if not core.models():self.w('wizard').collapsed=False
+    def wizard_suits(self):
+        """Under the hardware summary: what the model chosen in the catalog can and cannot be given."""
+        value=self.w('catalog').value
+        suits=hardware.suits(hardware.CATALOG[int(value)]['file']) if isinstance(value,str) else None
+        self.w('wizinfo').update(self.wizard_text+(f'\nПодходит: {suits[0]}\nНе стоит: {suits[1]}' if suits else ''))
     def local_model(self,entry):
         folder='models--'+entry['repo'].replace('/','--')
         return next((p for p in core.models() if p.name==entry['file'] and folder in p.parts),None)

@@ -1,8 +1,10 @@
-# imurd AI 2.7 for Windows
+# imurd AI 2.7 (beta)
+
+> **This is a beta.** Review the edits before you apply them. The agent is held back by its own rules, not by isolation at the OS level: local checks and the preview run code it wrote with your user rights and network access. Do not trust a result nobody reviewed, above all for servers and security.
 
 [Русская версия](README.ru.md)
 
-A terminal manager for running a local LLM with [llama.cpp](https://github.com/ggml-org/llama.cpp) on Windows and for letting the [OpenCode](https://opencode.ai) agent work on a **copy** of your project. The model runs on your machine and needs no cloud API keys. The manager goes online only for downloads and update checks you start: GitHub releases of llama.cpp and Hugging Face.
+A terminal manager for running a local LLM with [llama.cpp](https://github.com/ggml-org/llama.cpp) and for letting the [OpenCode](https://opencode.ai) agent work on a **copy** of your project. The model runs on your machine and needs no cloud API keys. The manager goes online only for downloads and update checks you start: GitHub releases of llama.cpp and Hugging Face.
 
 The user interface is in Russian.
 
@@ -10,7 +12,7 @@ The user interface is in Russian.
 
 - **Picks a build for your hardware.** Detects the GPU, VRAM, RAM and CPU cores, then installs the matching llama.cpp build: CUDA 13 or CUDA 12 for NVIDIA, Vulkan for AMD and Intel, CPU-only otherwise. Integrated graphics is kept out of the way when a discrete GPU is present.
 - **Suggests a model that fits.** A catalog of single-file GGUF models from [ggml-org](https://huggingface.co/ggml-org), rated for your machine: fits, fits but slow, does not fit. It downloads the model with a SHA-256 check and creates a launch profile: context size from free memory, threads by physical cores, quantized KV cache when memory is tight.
-- **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. Note that tests run on this computer execute code the agent wrote. You review the diff and apply it to your project with one button.
+- **Runs coding tasks safely.** Each task runs in a fresh copy of your project with a Git baseline. The agent's tools cannot edit your files, use the network or run arbitrary commands. Only the test command you allowed is permitted. Tests run on this computer do execute code the agent wrote, with your rights and network access. You review the diff, apply it to your project with one button and can undo that with another.
 - **Shares models with LM Studio and Ollama.** Models they already downloaded appear in the list and run in place; ours can be shown in LM Studio through a hard link. No copies, no second download, no network.
 - **Project facts.** Before each job the program itself, without the model, collects a short note about the project: stack, check commands, protected paths from `AGENTS.md`, a map of files with their functions and classes, at most ~800 tokens. The agent gets your task word for word with the note below it. Measured: on 5 tasks, 3 runs each, 13 of 15 solved with the facts against 10 of 15 without, with 18 % fewer tokens per solved task (`bench/brief_ab.py --variants AC`). On by default; `"facts": false` in `settings.json` turns it off.
 - **Task wizard and templates.** AGENTS.md from the project, clarifying questions, a structured task; ready templates for common jobs. Measured against it: on 5 tasks with hidden tests, 3 runs each, isolated OpenCode and Qwen3.8-35B solved 11 of 15 with the plain task and 3 of 15 with the composed one, taking three times longer. Use it to get to know a project; give the agent a short task in your own words (`bench/brief_ab.py`). A job can continue from the previous run, or run step by step: the model splits the task into 2–6 steps that run one after another in the same copy, each with its own attempts and checks; a failed step stops the rest. Measured against it: on 3 multi-file tasks, 2 runs each, one run solved 4 of 6 and step mode 2 of 6, taking 2–4 times longer (`bench/modes_ab.py`), so it is off by default.
@@ -19,7 +21,7 @@ The user interface is in Russian.
 
 ## Requirements
 
-- Windows 10/11 x64
+- Windows 10/11 x64. Linux works from source through `start.sh`; macOS is covered by CI only, nobody has tried it on a real Mac
 - Python is not needed for the portable archive. From source: Python 3.12 in `PATH`
 - For coding tasks: [Git](https://git-scm.com) and the OpenCode CLI 2.x in `PATH` (tested with 2.0.15)
 - Optional: Docker Desktop with Linux containers, to run tests of Python projects without third-party packages in an isolated container
@@ -40,9 +42,10 @@ The wizard decides on the spot from detected memory. Typical results:
 | Machine | Build | Recommended model | Context |
 |---|---|---|---|
 | 4 GB RAM | CPU | Qwen3.5-0.8B Q8_0 | 4K |
-| 8 GB RAM, integrated graphics | CPU | gemma-4-E2B Q4_0 | 8K, q8_0 KV |
+| 8 GB RAM, integrated graphics | CPU | Qwen3.5-0.8B Q8_0 (short answers only, too weak for coding tasks) | 24K, q8_0 KV |
+| 12 GB RAM, no GPU | CPU | Qwen3.5-4B Q4_K_M | 24K, q8_0 KV |
 | 16 GB RAM, no GPU | CPU | Qwen3.5-4B Q4_K_M | 32K, q8_0 KV |
-| 16 GB RAM + 6 GB NVIDIA | CUDA 12 | gemma-4-26B-A4B Q4_0 (MoE) | 8K, q8_0 KV |
+| 16 GB RAM + 6 GB NVIDIA | CUDA 12 | gemma-4-26B-A4B Q4_0 (MoE) | 24K, q8_0 KV |
 | 32 GB RAM + 8 GB GPU | CUDA / Vulkan | Qwen3.6-35B-A3B Q4_K_M (MoE) | 32K |
 
 Mixture-of-experts models read only a few billion parameters per token, so they stay usable with most weights in system RAM.
@@ -70,8 +73,20 @@ Vulkan reached about 92 % of CUDA speed here, which makes it a good path for AMD
 - Each job records its time, attempts, prompt and generated tokens, test outcome and patch size in `jobs\<run>\status.json`.
 - **Предпросмотр** shows a web project before you apply it. A `dev`, `start` or `preview` script of `package.json` is started (packages come from the source's `node_modules` through a temporary link); otherwise `index.html` from the root, `public`, `dist`, `build`, `docs` or `site` is served. Headless Edge, Chrome or Chromium with an empty profile takes screenshots at 1280 and 390 pixels, the page's console messages are collected, and the server is stopped. The images are in `jobs\<run>\preview`. Starting a dev server runs project code, so use it with projects you trust.
 - **Перенести в проект…** applies `changes.patch` to your folder only after `git apply --check` succeeds and you confirm. A patch that touches protected paths from the `Нельзя` section or `AGENTS.md` is refused, also for failed and interactive jobs. The confirmation warns when the job failed or its tests did not pass.
+- **Отменить перенос…** takes the applied patch back out, also after the copy is gone. If those files changed since, it refuses and changes nothing.
 
 ## What to expect from a local model
+
+The program shows this hint (in Russian) for the chosen model in the setup wizard and on the **Задача** tab:
+
+| Model | RAM without a GPU | Good for | Not for |
+|---|---|---|---|
+| 0.8B, E2B | 4–8 GB | checking that everything starts, short questions | coding tasks |
+| 4B, E4B | 12–16 GB | chat, explaining code, an edit in one file | new apps, edits across files; it may invent facts |
+| 12B | 8 GB GPU | edits in one or two files, tests from a description | large refactoring |
+| 20B, 26B, 35B | 24 GB and more | small edits, tests, simple pages and programs | large refactoring, servers and security without human review |
+
+This is a guide by model size. Measurements exist only for Qwen3.8-35B (21 of 30 small tasks solved) and, few, for Qwen3.5-4B.
 
 A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, small focused edits and documentation. Multi-file refactoring and long agentic sessions are much less reliable than with frontier cloud models. The context window is also much smaller in practice: OpenCode alone uses about 8.5K tokens of a 32K window. Use a 64K profile (`Coding 64K`) for larger tasks and keep each task small and explicit. Jobs need a window of at least 24K with OpenCode (its own prompt and tools take about 9K, and in a 16K window it compacts at once, which a small model fails at) and 12K with the experimental pi harness; they refuse to start with less. The profile for weak PCs uses 24K with a q8_0 KV cache when memory allows.
 
@@ -81,7 +96,7 @@ A 35B MoE model at 4-bit is useful for scaffolding, tests from a specification, 
 run-checks.bat
 ```
 
-It runs all self-checks (`check*.py`). They use mock servers and do not need a GPU. The same checks run in GitHub Actions on `windows-latest`.
+It runs all self-checks (`check*.py`). They use mock servers and do not need a GPU. The same checks run in GitHub Actions on Windows, Linux and macOS; the agent itself is replaced by a stub there.
 
 | File | Purpose |
 |---|---|

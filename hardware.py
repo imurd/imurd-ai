@@ -165,6 +165,19 @@ CATALOG=[
 ]
 RESERVE_GIB=2.5
 
+# What to give a model of this size: (billions of parameters below, suitable, not suitable). A guide by size: own
+# measurements exist only for Qwen3.8-35B (21 of 30 small tasks) and, much fewer, for Qwen3.5-4B.
+SUITS=[
+    (3,'проверить, что всё запускается, короткие вопросы в чате','задания с кодом: для них модель слишком слаба'),
+    (9,'чат, объяснить код, правка в одном файле','новые приложения, правки в нескольких файлах; факты проверяйте, может выдумывать'),
+    (20,'чат, правки в одном-двух файлах, тесты по описанию','большие переделки'),
+    (10**6,'небольшие правки, тесты, простые страницы и программы','большие переделки, серверы и безопасность без проверки человеком')]
+
+def suits(name):
+    """(suitable, not suitable) by the size in the model's file name, or None when the name does not tell it."""
+    size=re.search(r'(?<![\w.])[a-z]?(\d+(?:\.\d+)?)b(?![a-z])',name,re.I)
+    return next((yes,no) for limit,yes,no in SUITS if float(size[1])<limit) if size else None
+
 def budget(hw,backend):
     """Memory a model may use: most of the RAM plus VRAM of the target GPU."""
     gpu=0 if backend=='cpu' else (choose(hw)[1] or {}).get('vram_mib',0)/1024

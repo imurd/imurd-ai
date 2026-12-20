@@ -39,11 +39,11 @@ def read_status(root):
 def describe_run(root):
     """Status of a run folder; runs made before 2.8 have no status.json and are described from their files."""
     s=read_status(root)
-    if not s:
+    if 'state' not in s:
         task=root/'1-task.md'
         s=dict(state='done' if (root/'changes.txt').exists() else 'unknown',
             task=task.read_text(encoding='utf8',errors='replace').strip() if task.exists() else '',
-            source=(root/'source.txt').read_text(encoding='utf8').strip() if (root/'source.txt').exists() else '')
+            source=(root/'source.txt').read_text(encoding='utf8').strip() if (root/'source.txt').exists() else '')|s
     if (root/'applied.txt').exists():s['applied']=True
     return s
 
@@ -77,6 +77,7 @@ def view():
             yield Button('Предпросмотр',id='previewjob')
             yield Button('Ответ агента',id='joblog')
             yield Button('Перенести в проект…',id='applyjob')
+            yield Button('Отменить перенос…',id='undojob')
             yield Button('Остановить',id='killjob',variant='error')
         with Vertical(id='applyconfirm'):
             yield Static(id='applywarning',markup=False)
@@ -142,6 +143,7 @@ class Jobs:
         w('previewjob').display=self.current is not None and finished and preview.target(self.current) is not None
         w('joblog').display=root is not None and any(root.glob('*-agent.log'))
         w('applyjob').display=finished and s.get('mode')!='read' and not s.get('applied') and state in ('done','nochange','failed','stopped','interactive','unknown')
+        w('undojob').display=finished and bool(s.get('applied'))
         w('killjob').display=state in ACTIVE
         w('killjob').label='Убрать из очереди' if state=='queued' else 'Остановить'
         if not key:

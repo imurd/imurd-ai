@@ -7,7 +7,7 @@ from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
 from pathlib import Path
 import time,os,asyncio,subprocess,sys,shutil
-import work, core, system
+import work, core, system, hardware
 from actions import Extras,buttons
 
 SECTIONS=[('Параметры запуска','profiles'),('Порт, CUDA и экспорт настроек','tools'),('Лаборатория · контекст, кеш и сравнение моделей','laboratory'),('Подбор профиля для кода','code'),('Короткий тест скорости','tests')]
@@ -141,7 +141,8 @@ class Layout(jobs.Jobs,Extras):
             model=f'{sel[1].stem}  ·  {sel[2]}'
         w('selected').update(model)
         w('restart').label='Применить и перезапустить' if different else 'Перезапустить'
-        w('planhelp').update(model+'\n'+{'dev':'OpenCode изменит только рабочую копию. ','read':'Анализ копии без правок. ','assist':'Работа в отдельном окне. '}.get(mode,'')+
+        suits=hardware.suits(sel[1].stem) if valid else None
+        w('planhelp').update(model+(f'\nПодходит: {suits[0]}. Не стоит: {suits[1]}.' if suits else '')+'\n'+{'dev':'OpenCode изменит только рабочую копию. ','read':'Анализ копии без правок. ','assist':'Работа в отдельном окне. '}.get(mode,'')+
             {'docker':'Тесты unittest в Docker.','unit':'Локальный unittest.','pytest':'Локальный pytest.','no':'Без автотестов.'}.get(test,'')+self.checks_hint(test))
         reason=''
         primary='runjobs'
@@ -238,24 +239,43 @@ class Layout(jobs.Jobs,Extras):
         self.pending_apply=None
         w('applyconfirm').display=False
         if key=='cancelapply':
-            self.note('Перенос отменён. Исходный проект не изменён.')
+            self.note('Отмена. Исходный проект не изменён.')
             return
         if self.interactive is not None:raise ValueError('Сначала закройте окно OpenCode.')
-        if not self.current:raise ValueError('Выберите задание в таблице.')
-        root=self.current.parent
+        undo=key=='undojob' or (key=='confirmapply' and token and token[2])
+        # Undo works without the copy, which is removed a week after the edits were applied.
+        root=self.current.parent if self.current else work.RUNS/self.selected_job if undo and self.selected_job else None
+        if root is None:raise ValueError('Выберите задание в таблице.')
         if self.job and self.job.root==root:raise ValueError('Задание ещё выполняется.')
+        if key=='undojob':
+            source=await asyncio.to_thread(work.undo_patch,root,True)
+            self.pending_apply=(root,work.applied_patch(root).read_bytes(),True)
+            w('applywarning').update(f'Вернуть файлы в {source} к состоянию до переноса?\nПравки этого задания будут убраны из проекта. В истории задания они останутся, их можно перенести снова, пока цела копия.')
+            w('confirmapply').label='Отменить перенос'
+            w('applyconfirm').display=True
+            self.call_after_refresh(w('cancelapply').focus)
+            self.note('Проверка прошла. Подтвердите отмену переноса.')
+            return
         if key=='applyjob':
             source,stats=await asyncio.to_thread(work.apply_patch,root,True)
-            self.pending_apply=(root,(root/'changes.patch').read_bytes())
+            self.pending_apply=(root,(root/'changes.patch').read_bytes(),False)
             s=jobs.read_status(root)
             risk=('Тесты этого задания не прошли: правки, вероятно, неполные или с ошибками.\n' if s.get('tests_passed') is False else
                 'Задание завершилось с ошибкой или было остановлено: правки могут быть неполными.\n' if s.get('state') in ('failed','stopped') else '')
-            w('applywarning').update(f'{risk}Изменить файлы в {source}?\n{stats.strip()}\nОтменить перенос можно только вручную: через Git исходного проекта или резервную копию.')
+            w('applywarning').update(f'{risk}Изменить файлы в {source}?\n{stats.strip()}\nПотом можно вернуть как было кнопкой «Отменить перенос…», пока вы не изменили эти файлы.')
+            w('confirmapply').label='Перенести правки'
             w('applyconfirm').display=True
             self.call_after_refresh(w('cancelapply').focus)
             self.note('Проверка прошла. Подтвердите перенос.')
             return
         if not token or token[0]!=root:raise ValueError('Запуск изменился. Повторите перенос.')
+        if undo:
+            if work.applied_patch(root).read_bytes()!=token[1]:raise ValueError('Запуск изменился. Повторите отмену.')
+            source=await asyncio.to_thread(work.undo_patch,root)
+            jobs.write_status(root,hint='Перенос отменён: файлы в '+str(source)+' вернулись к прежнему виду.',applied=False)
+            self.refresh_jobs()
+            self.note('Перенос отменён: '+str(source))
+            return
         await asyncio.to_thread(work.changes,self.current)
         if (root/'changes.patch').read_bytes()!=token[1]:raise ValueError('Правки в копии изменились. Повторите перенос.')
         source,_=await asyncio.to_thread(work.apply_patch,root)

@@ -287,6 +287,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if not self.is_running or not event.select.is_attached:return
         if event.select.id and event.select.id.startswith('opt_'):return
         if event.select.id=='backend' and self.hw is not None:self.fill_wizard()
+        if event.select.id=='catalog' and self.hw is not None:self.wizard_suits()
         if event.select.id=='model':self.close_remove()
         if event.select.id in ('profile','model'):self.pin_label()
         if event.select.id in ('projects','runlist'):self.reset_confirmation()
@@ -761,7 +762,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             return await self.browse_folder()
         if key=='runjobs':
             return await self.run_flow()
-        if key in ('applyjob','confirmapply','cancelapply'):
+        if key in ('applyjob','undojob','confirmapply','cancelapply'):
             return await self.apply_action(key)
         if key in ('savebrief','acceptqa'):return await self.brief_action(key)
         if key in ('send','bench','tune','series','experiment','start','restart','describe','clarify','compose'):

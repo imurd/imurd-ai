@@ -40,6 +40,47 @@ async def main(t):
         await app.dispatch('confirmapply')
         assert (src/'a.py').read_text()=='a=3\n' and not w('applyjob').display,app.lastmsg
         assert 'перенесены' in app.lastmsg
+        # Undo: asks first, refuses when the file changed since, restores the source, works without the copy.
+        root=folder.parent
+        app.selected_job=root.name
+        app.refresh_jobs()
+        await p.pause(.2)
+        assert w('undojob').display
+        await app.dispatch('undojob')
+        assert w('applyconfirm').display and 'Отменить' in str(w('confirmapply').label) and (src/'a.py').read_text()=='a=3\n',app.lastmsg
+        await app.dispatch('cancelapply')
+        await app.dispatch('confirmapply')
+        assert (src/'a.py').read_text()=='a=3\n' and 'Повторите' in app.lastmsg,app.lastmsg
+        (src/'a.py').write_text('a=4\n')
+        (src/'mine.py').write_text('mine=1\n')
+        await app.dispatch('undojob')
+        assert (src/'a.py').read_text()=='a=4\n' and 'Отменить нельзя' in app.lastmsg and not w('applyconfirm').display,app.lastmsg
+        (src/'a.py').write_text('a=3\n')
+        await app.dispatch('undojob')
+        await app.dispatch('confirmapply')
+        assert (src/'a.py').read_text()=='a=1\n' and (src/'mine.py').exists() and not w('undojob').display and w('applyjob').display,app.lastmsg
+        assert work.last_run(src)==root
+        await app.dispatch('applyjob')
+        assert 'Перенести' in str(w('confirmapply').label)
+        await app.dispatch('confirmapply')
+        assert (src/'a.py').read_text()=='a=3\n',app.lastmsg
+        # New, deleted and binary files; the copy is already gone.
+        with patch('work.shutil.which',return_value='opencode'):
+            second=work.prepare(src,'m','http://x',4096,'dev','task',lambda m:None)
+        (second/'new').mkdir()
+        (second/'new'/'b.bin').write_bytes(bytes(range(256)))
+        (second/'mine.py').unlink()
+        work.apply_patch(second.parent)
+        assert (src/'new'/'b.bin').exists() and not (src/'mine.py').exists()
+        second.rename(second.parent/'gone')
+        app.selected_job=second.parent.name
+        app.refresh_jobs()
+        await p.pause(.2)
+        assert app.current is None and w('undojob').display
+        await app.dispatch('undojob')
+        await app.dispatch('confirmapply')
+        assert not (src/'new').exists() and (src/'mine.py').read_text()=='mine=1\n' and (src/'a.py').read_text()=='a=3\n',app.lastmsg
+        print('undo PASS')
         print('UI apply PASS')
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

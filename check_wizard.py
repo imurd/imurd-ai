@@ -36,6 +36,17 @@ async def main(t):
             entry=hardware.CATALOG[int(w('catalog').value)]
             assert entry['file']=='gemma-4-E2B-it-Q4_0.gguf',entry
             assert 'Только процессор' in str(w('wizinfo').content)
+            for name,word in [('Qwen3.5-0.8B-Q8_0','слишком слаба'),('gemma-4-E2B-it-Q4_0','слишком слаба'),('Qwen3.5-4B-Q4_K_M','выдумывать'),
+                ('gemma-4-12B-it-Q4_0','большие'),('gpt-oss-20b-MXFP4','серверы'),('gemma-4-26B-A4B-it-Q4_0','серверы'),('Qwen3.6-35B-A3B-Q4_K_M','серверы')]:
+                assert word in hardware.suits(name)[1],(name,hardware.suits(name))
+            assert hardware.suits('my-model-Q4_K_M') is None and all(hardware.suits(e['file']) for e in hardware.CATALOG)
+            assert 'слишком слаба' in str(w('wizinfo').content)
+            chosen=w('catalog').value
+            w('catalog').value=str(next(i for i,e in enumerate(hardware.CATALOG) if '35B' in e['file']))
+            await p.pause(.2)
+            assert 'серверы' in str(w('wizinfo').content) and 'Только процессор' in str(w('wizinfo').content)
+            w('catalog').value=chosen
+            await p.pause(.2)
             await app.dispatch('setup')
             assert meta.call_args[0][0]=='cpu' and [c[0] for c in calls]==['engine','fetch'],calls
             st=json.loads(core.STATE.read_text(encoding='utf8'))
