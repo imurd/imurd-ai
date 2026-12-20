@@ -67,4 +67,12 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     assert 'bash' in [t['function']['name'] for t in bodies[0]['tools']]
     assert 'запрещена' not in results[0] and 'запрещена' in results[1] and not (folder/'hacked.txt').exists(),results
     print('pi shell allowlist PASS')
+
+    # the same refused call in a row ends the run instead of burning the time limit
+    CALLS[:]=[('bash',{'command':'python3 -c 1'})]*40
+    bodies.clear()
+    folder=work.prepare(src,'m',f'http://127.0.0.1:{port}',16384,'dev','task',lambda m:None,test='unit',harness='pi')
+    r=work.run_job(folder,'task',1,'dev','unit',threading.Event(),lambda m:None)
+    assert r.startswith(work.NOCHANGE) and work.LOOP_NOTE in r and len(bodies)==work.LOOP,(r,len(bodies))
+    print('pi loop PASS')
 server.shutdown()

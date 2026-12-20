@@ -1,5 +1,5 @@
 import check_support;check_support.isolate()
-import os,sys,json,shutil,tempfile,threading,subprocess
+import os,sys,json,shutil,tempfile,threading,subprocess,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import work
@@ -9,9 +9,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     work.RUNS=t/'jobs'
     # fake opencode: writes sample.py unless FAKE_NOOP is set
     (t/'bin').mkdir()
-    (t/'bin/fake.py').write_text("import os,sys\nfrom pathlib import Path\nprint('ARGS',sys.argv[1:])\n"
+    (t/'bin/fake.py').write_text("import os,sys\nfrom pathlib import Path\n\nif not os.environ.get('FAKE_SILENT'):print('ARGS',sys.argv[1:])\n"
         "f=Path(os.environ.get('FAKE_FILE','sample.py'))\nf.parent.mkdir(parents=True,exist_ok=True)\n"
-        "if not os.environ.get('FAKE_NOOP'):f.write_text('value=2\\n')\nprint('ответ агента')\n",encoding='utf8')
+        "if not os.environ.get('FAKE_NOOP'):f.write_text('value=2\\n')\nif not os.environ.get('FAKE_SILENT'):print('ответ агента')\n",encoding='utf8')
     check_support.script(t/'bin/fake.py',(t/'bin/fake.py').read_text(encoding='utf8'),'opencode')
     os.environ['PATH']=str(t/'bin')+os.pathsep+os.environ['PATH']
 
@@ -138,6 +138,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     rules=work.settings('m','http://x',16384,'dev','pytest')['permissions']
     denied={r['resource'] for r in rules if r['action']=='edit' and r['effect']=='deny'}
     assert {'opencode.jsonc','.opencode/*','AGENTS.md'}<=denied,denied
+    # no tool with network access, and no questions unless a person sits at the window
+    for mode in ('dev','read','assist'):
+        effect={r['action']:r['effect'] for r in work.settings('m','http://x',16384,mode)['permissions'] if r['resource']=='*'}
+        assert {effect[k] for k in ('webfetch','websearch','subagent','execute')}=={'deny'},effect
+        assert effect['question']==('allow' if mode=='assist' else 'deny'),effect
     assert not any('*' in r['resource'] for r in rules if r['action']=='shell' and r['effect']=='allow'),rules
     # OpenCode gets only the config of the run: no global config, skills or instructions of this computer
     env=work.environment(folder)
@@ -161,6 +166,42 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     stats={}
     r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
     assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    # an agent that ends without a word: its edits go to the checks; without edits or in read mode it is an error
+    os.environ['FAKE_SILENT']='1'
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
+    stats={}
+    r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
+    assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log)
+    r=work.run_job(folder,'task',1,'dev','no',abort,log)
+    assert 'не дал ответа' in r,r
+    os.environ['FAKE_NOOP']='1'
+    for mode in ('dev','read'):
+        folder=work.prepare(tested,'m','http://x',16384,mode,'task',log)
+        try:work.run_job(folder,'task',1,mode,'no',abort,log);raise AssertionError('empty answer accepted')
+        except ValueError as e:assert 'OpenCode завершился без ответа' in str(e),e
+    del os.environ['FAKE_NOOP'],os.environ['FAKE_SILENT']
+    print('silent agent PASS')
+
+    # the same call over and over: the agent is stopped long before the timeout and its edits go to the checks
+    real=(t/'bin/fake.py').read_text(encoding='utf8')
+    looping=("import time\nfrom pathlib import Path\nimport sys\nsys.stdout.reconfigure(encoding='utf-8')\n"
+        "for i in range(20):print('← Edit sample.py',flush=True)\nPath('sample.py').write_text('value=2\\n')\n"
+        "for i in range(1000):print('\\x1b[0m✗ \\x1b[0mpython3 failed\\nError: Permission denied: shell',flush=True);time.sleep(.05)\n")
+    (t/'bin/fake.py').write_text(looping,encoding='utf8')
+    check_support.script(t/'bin/fake.py',looping,'opencode')
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
+    stats={}
+    began=time.monotonic()
+    r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
+    assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True} and time.monotonic()-began<30,(r,stats)
+    assert work.LOOP_NOTE in (folder.parent/'1-1-agent.log').read_text(encoding='utf8')
+    folder=work.prepare(tested,'m','http://x',16384,'read','task',log)
+    try:work.run_job(folder,'task',1,'read','no',abort,log);raise AssertionError('a loop passed as an answer')
+    except ValueError as e:assert work.LOOP_NOTE in str(e),e
+    (t/'bin/fake.py').write_text(real,encoding='utf8')
+    check_support.script(t/'bin/fake.py',real,'opencode')
+    print('loop PASS')
     os.environ.pop('FAKE_FILE')
     # Docker has no network: projects with third-party packages are refused before the agent runs
     (tested/'requirements.txt').write_text('# comment\n\n')

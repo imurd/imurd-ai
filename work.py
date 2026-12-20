@@ -184,7 +184,12 @@ def settings(model,url,ctx,mode,test='no',locked=(),checks=()):
     access='ask' if mode=='assist' else 'deny' if mode=='read' else 'allow'
     rules=[dict(action=k,resource='*',effect=v) for k,v in [
         ('external_directory','deny'),('edit',access),('shell','ask' if mode=='assist' else 'deny'),
-        ('webfetch','deny'),('websearch','deny'),('subagent','deny')]]
+        ('webfetch','deny'),('websearch','deny'),('subagent','deny'),
+        # execute runs scripts with fetch: network access past the two rules above. It also costs 10K characters per
+        # request, and small models keep calling it to run the tests, which it cannot do.
+        ('execute','deny'),
+        # Nobody answers questions in a job: OpenCode dismisses them and ends the run with an error.
+        ('question','allow' if mode=='assist' else 'deny')]]
     # Later rules override earlier ones, as with the protected files below.
     for command in test_commands(mode,test,checks):
         rules.append(dict(action='shell',resource=command,effect='allow'))
@@ -392,13 +397,41 @@ def environment(folder):
         XDG_CONFIG_HOME=str(home),OPENCODE_TEST_HOME=str(home),OPENCODE_DISABLE_AUTOUPDATE='1')
     return env
 
-def execute(args,folder,log,abort,report,timeout=1800,extra=None):
+# A small model can repeat one refused command for half an hour. Normal runs repeat an action up to 3 times in a row.
+LOOP=8
+LOOP_NOTE='Агент остановлен: повторял одно и то же действие.'
+LOOP_ADVICE=' Не повторяй запрещённую команду: ответ не изменится, проверки запустит программа.'
+
+class Repeats:
+    """Finds the same tool call LOOP times in a row in the growing log of OpenCode. Edits do not count: the log names
+    only the file, and several edits of one file are normal work."""
+    CALL=re.compile(r'^[⚙→✗✱$%] ?.+')
+    def __init__(self,log):
+        self.log,self.offset,self.rest,self.last,self.count=log,0,b'',None,0
+    def found(self):
+        with self.log.open('rb') as f:
+            f.seek(self.offset)
+            data=f.read()
+        self.offset+=len(data)
+        *lines,self.rest=(self.rest+data).split(b'\n')
+        for line in lines:
+            line=re.sub(r'\x1b\[[0-9;]*m','',line.decode('utf8',errors='replace')).strip()
+            if line.startswith('←'):
+                self.last,self.count=None,0
+            elif self.CALL.match(line):
+                self.count=self.count+1 if line==self.last else 1
+                self.last=line
+                if self.count>=LOOP:return True
+        return False
+
+def execute(args,folder,log,abort,report,timeout=1800,extra=None,repeats=False):
     env=dict(environment(folder),**(extra or {}))
     with log.open('wb') as out:
         proc=subprocess.Popen(args,cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,**children.options())
         children.bind(proc)
         start=time.monotonic()
         last=0
+        watch=Repeats(log) if repeats else None
         while proc.poll() is None:
             if abort.wait(.25) or time.monotonic()-start>timeout:
                 stop_tree(proc)
@@ -406,6 +439,12 @@ def execute(args,folder,log,abort,report,timeout=1800,extra=None):
             if log.stat().st_size!=last:
                 last=log.stat().st_size
                 report(f'{log.stem} · журнал {last} байт')
+                if watch and watch.found():
+                    stop_tree(proc)
+                    out.seek(0,2)
+                    out.write(('\n'+LOOP_NOTE+'\n').encode('utf8'))
+                    out.flush()
+                    return 0,log.read_bytes()[-4500:].decode(errors='replace')
     return proc.returncode,log.read_bytes()[-4500:].decode(errors='replace')
 
 def run_job(folder,task,idx,mode,test,abort,report,stats=None):
@@ -437,6 +476,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
     if (root/'facts.md').is_file():
         task+='\n\n---\n'+(root/'facts.md').read_text(encoding='utf8')
     message=task
+    agent=HARNESSES[harness_of(root)].split()[0]
     for attempt in range(1,4):
         if abort.is_set():
             raise InterruptedError('Остановлено')
@@ -445,27 +485,35 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
         if job.is_symlink():
             raise ValueError('Неожиданная ссылка на задание')
         job.write_text(message,encoding='utf8')
-        report(f'Задача {idx} · попытка {attempt}/3 · '+HARNESSES[harness_of(root)].split()[0])
+        report(f'Задача {idx} · попытка {attempt}/3 · '+agent)
         if harness_of(root)=='pi':
             # The guard of pi gets the same rules as opencode.json: protected paths and the allowed commands.
-            rules=dict(IMURD_LOCKED=json.dumps([*locked,'LOCALAI_JOB.md','.git/']),IMURD_ALLOWED=json.dumps(allowed))
+            rules=dict(IMURD_LOCKED=json.dumps([*locked,'LOCALAI_JOB.md','.git/']),IMURD_ALLOWED=json.dumps(allowed),
+                IMURD_LOOP=str(LOOP),IMURD_LOOP_NOTE=LOOP_NOTE)
             code,answer=execute(pi_command(root,mode,allowed),folder,root/f'{idx}-{attempt}-agent.log',abort,report,extra=rules)
         else:
-            code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report)
-        if code:
-            raise ValueError(f'OpenCode завершился с кодом {code} · '+answer[-400:])
+            code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report,repeats=True)
+        # An aborted pi exits with an error code.
+        looped=LOOP_NOTE in answer
+        if code and not looped:
+            raise ValueError(f'{agent} завершился с кодом {code} · '+answer[-400:])
         written=config_written(folder)
         if written:
             raise ValueError('Агент создал файлы настроек OpenCode: '+', '.join(written)+'. Задание остановлено, перенос этих файлов невозможен.')
         broken=touched_protected(folder,locked)
         if broken:
             raise ValueError('Агент изменил файлы из раздела «Нельзя» AGENTS.md: '+', '.join(broken[:8]))
-        if not answer.strip():
-            raise ValueError('OpenCode завершился без ответа. Проверьте журнал задания.')
-        if mode!='read' and snapshot(folder)==before:
-            return NOCHANGE+' · проверьте ответ агента'
+        if looped and mode=='read':
+            raise ValueError(LOOP_NOTE+' Ответа нет.')
+        silent=not answer.strip()
+        unchanged=snapshot(folder)==before
+        # A small model may finish the edits and end its turn without a word: then the checks judge the edits.
+        if silent and (mode=='read' or unchanged):
+            raise ValueError(f'{agent} завершился без ответа. Проверьте журнал задания.')
+        if mode!='read' and unchanged:
+            return NOCHANGE+(' · '+LOOP_NOTE if looped else ' · проверьте ответ агента')
         if test=='no':
-            return 'Ответ получен · тесты выключены'
+            return (LOOP_NOTE+' Правки есть' if looped else f'{agent} внёс правки, но не дал ответа' if silent else 'Ответ получен')+' · тесты выключены'
         if test=='project' and not checks and not previewable(root):
             return 'Проверок в проекте не найдено · правки не проверены. Их можно задать разделом «Проверка» в AGENTS.md'
         report(f'Задача {idx} · проверка {test}')
@@ -477,7 +525,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
                 stats['tests']=True
                 return 'Проверки прошли · '+'; '.join(checks or ['страница без ошибок консоли'])
             stats['tests']=False
-            message=task+'\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.\n'+output
+            message=task+'\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.'+(LOOP_ADVICE if looped else '')+'\n'+output
             continue
         if test=='docker':
             name='localai-'+uuid.uuid4().hex[:10]
@@ -502,7 +550,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
             stats['tests']=True
             return 'Тесты прошли · '+output.strip()[-120:]
         stats['tests']=False
-        message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.\n'+output
+        message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.'+(LOOP_ADVICE if looped else '')+'\n'+output
     raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')
 
 # Console messages that mean the page is broken. Chrome's log has no level, so the text decides.

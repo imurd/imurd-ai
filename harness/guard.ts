@@ -5,6 +5,7 @@
  *
  * IMURD_LOCKED: JSON list of protected paths and masks (AGENTS.md, configs, the 'Нельзя' section).
  * IMURD_ALLOWED: JSON list of shell commands allowed word for word.
+ * IMURD_LOOP, IMURD_LOOP_NOTE: the same call this many times in a row ends the run with the note.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { realpathSync } from "node:fs";
@@ -12,6 +13,9 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 
 const locked: string[] = JSON.parse(process.env.IMURD_LOCKED || "[]");
 const allowed: string[] = JSON.parse(process.env.IMURD_ALLOWED || "[]");
+const loop = Number(process.env.IMURD_LOOP || "0");
+let lastCall = "";
+let repeated = 0;
 
 function real(path: string): string {
 	// A path that does not exist yet is judged by its nearest existing parent: a symlink there could lead outside.
@@ -46,6 +50,15 @@ function matches(rel: string, pattern: string): boolean {
 
 export default function (pi: ExtensionAPI) {
 	pi.on("tool_call", async (event, ctx) => {
+		const call = event.toolName + JSON.stringify(event.input);
+		repeated = call === lastCall ? repeated + 1 : 1;
+		lastCall = call;
+		if (loop && repeated >= loop) {
+			const note = process.env.IMURD_LOOP_NOTE || "loop";
+			if (repeated === loop) console.error(note);
+			ctx.abort();
+			return { block: true, reason: note };
+		}
 		const root = ctx.cwd ?? process.cwd();
 		if (event.toolName === "bash") {
 			const command = String((event.input as { command?: string }).command ?? "").trim();
