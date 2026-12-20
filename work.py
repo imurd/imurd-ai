@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 import psutil
 import children
-import system,packages
+import system,packages,sandbox
 
 BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
@@ -214,6 +214,7 @@ def prune(applied_days=7,any_days=30):
     for left in [*RUNS.glob('*/'+packages.NAME),*RUNS.glob('*/'+packages.NAME+'.part')]:
         try:packages.remove(left)
         except OSError:pass
+    for left in RUNS.glob('*/'+sandbox.GRANTS):sandbox.release(left.parent)
     for root in RUNS.glob('*/project'):
         try:
             age=(now-root.parent.stat().st_mtime)/86400
@@ -441,7 +442,27 @@ class Repeats:
                 if self.count>=LOOP:return True
         return False
 
-def execute(args,folder,log,abort,report,timeout=1800,extra=None,repeats=False):
+def isolated(root):
+    """Whether checks of this job run without network and personal files: settings.json "isolation" (on by default)
+    and a system that allows it. The answer is kept in the job's status for the person to see."""
+    import core
+    if not core.CFG.get('isolation',True):return False
+    return sandbox.available()
+
+def execute_isolated(args,folder,log,abort,report,timeout):
+    root=folder.parent
+    proc=sandbox.start(args,folder,log,dict(os.environ,PYTHONDONTWRITEBYTECODE='1',PYTHONUTF8='1'),root,folder)
+    start=time.monotonic()
+    while proc.poll() is None:
+        if abort.wait(.25) or time.monotonic()-start>timeout:
+            proc.kill()
+            raise InterruptedError('Остановлено или превышен тайм-аут')
+    try:text=log.read_bytes()[-4500:].decode(errors='replace')
+    except OSError:text=''
+    return proc.returncode,text
+
+def execute(args,folder,log,abort,report,timeout=1800,extra=None,repeats=False,isolate=False):
+    if isolate:return execute_isolated(args,folder,log,abort,report,timeout)
     env=dict(environment(folder),**(extra or {}))
     with log.open('wb') as out:
         proc=subprocess.Popen(args,cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT,**children.options())
@@ -496,6 +517,8 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
         task+='\n\n---\n'+(root/'facts.md').read_text(encoding='utf8')
     message=task
     agent=HARNESSES[harness_of(root)].split()[0]
+    safe=test in LOCAL_TESTS and isolated(root)
+    if test in LOCAL_TESTS:stats['isolated']=safe
     for attempt in range(1,4):
         if abort.is_set():
             raise InterruptedError('Остановлено')
@@ -544,6 +567,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
         report(f'Задача {idx} · проверка {test}')
         if test=='project':
             code,output=run_checks(checks,folder,root,f'{idx}-{attempt}',abort,report) if checks else (0,'')
+            if checks and run_checks.alone:stats['isolated']=False
             if not code:
                 code,output=page_errors(root,report)
             if not code:
@@ -561,7 +585,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
         else:
             args=[project_python(root),'-B','-m']+(['pytest','-q','-p','no:cacheprovider'] if test=='pytest' else ['unittest','discover','-v'])
         try:
-            code,output=execute(args,folder,root/f'{idx}-{attempt}-tests.log',abort,report,600)
+            code,output=execute(args,folder,root/f'{idx}-{attempt}-tests.log',abort,report,600,isolate=test!='docker' and safe)
         except InterruptedError:
             if test=='docker':
                 subprocess.run(['docker','stop',name],capture_output=True,timeout=20)
@@ -622,10 +646,15 @@ def run_checks(checks,folder,root,name,abort,report):
         if '/node_modules' not in (exclude.read_text(encoding='utf8') if exclude.exists() else ''):
             with exclude.open('a',encoding='utf8') as f:f.write('\n/node_modules\n')
     outputs=[]
+    # Checks that ran without isolation; run_job reports them.
+    alone=run_checks.alone=[]
     try:
         for i,check in enumerate(checks,1):
             report(f'проверка {i}/{len(checks)} · {check}')
-            code,output=execute(check_args(check,root,folder),folder,root/f'{name}-check{i}.log',abort,report,600)
+            args=check_args(check,root,folder)
+            safe=isolated(root) and sandbox.suits(args)
+            if not safe:alone.append(check)
+            code,output=execute(args,folder,root/f'{name}-check{i}.log',abort,report,600,isolate=safe)
             # pytest without tests: nothing to verify in this step, the other checks decide.
             if code==5 and 'pytest' in check:code=0
             outputs.append(f'$ {check}\n{output.strip()[-2500:]}')
@@ -652,6 +681,7 @@ def run_steps(folder,task,steps,mode,test,abort,report,stats=None):
         try:result=run_job(folder,message,i,mode,test,abort,report,one,[c for c in checks if f'`{c}`' in step])
         except ValueError as e:
             stats['attempts']+=one.get('attempts',0)
+            if 'isolated' in one:stats['isolated']=one['isolated']
             if 'tests' in one:stats['tests']=False
             stats['done_steps']=i-1
             raise ValueError(f'Шаг {i} из {len(steps)} не выполнен: {e}') from e

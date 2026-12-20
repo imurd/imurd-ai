@@ -160,18 +160,18 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
     stats={}
     r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
-    assert r.startswith('Тестов в проекте нет') and stats=={'attempts':1},(r,stats)
+    assert r.startswith('Тестов в проекте нет') and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':1},(r,stats)
     (tested/'test_main.py').write_text('import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):self.assertTrue(True)\n')
     folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
     stats={}
     r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
-    assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    assert r.startswith('Тесты прошли') and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':1,'tests':True},(r,stats)
     # an agent that ends without a word: its edits go to the checks; without edits or in read mode it is an error
     os.environ['FAKE_SILENT']='1'
     folder=work.prepare(tested,'m','http://x',16384,'dev','task',log,test='unit')
     stats={}
     r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
-    assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    assert r.startswith('Тесты прошли') and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':1,'tests':True},(r,stats)
     folder=work.prepare(tested,'m','http://x',16384,'dev','task',log)
     r=work.run_job(folder,'task',1,'dev','no',abort,log)
     assert 'не дал ответа' in r,r
@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     stats={}
     began=time.monotonic()
     r=work.run_job(folder,'task',1,'dev','unit',abort,log,stats)
-    assert r.startswith('Тесты прошли') and stats=={'attempts':1,'tests':True} and time.monotonic()-began<30,(r,stats)
+    assert r.startswith('Тесты прошли') and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':1,'tests':True} and time.monotonic()-began<30,(r,stats)
     assert work.LOOP_NOTE in (folder.parent/'1-1-agent.log').read_text(encoding='utf8')
     folder=work.prepare(tested,'m','http://x',16384,'read','task',log)
     try:work.run_job(folder,'task',1,'read','no',abort,log);raise AssertionError('a loop passed as an answer')
@@ -245,12 +245,12 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     assert dict(action='shell',resource='python -m unittest discover',effect='allow') in rules,rules
     stats={}
     r=work.run_job(folder,'task',1,'dev','project',abort,log,stats)
-    assert r.startswith('Проверки прошли') and stats=={'attempts':1,'tests':True},(r,stats)
+    assert r.startswith('Проверки прошли') and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':1,'tests':True},(r,stats)
     (checked/'AGENTS.md').write_text('## Проверка\n`python -c "raise SystemExit(3)"`\n',encoding='utf8')
     folder=work.prepare(checked,'m','http://x',16384,'dev','task',log,test='project')
     stats={}
     try:work.run_job(folder,'task',1,'dev','project',abort,log,stats);raise AssertionError('failing check passed')
-    except ValueError as e:assert 'трёх попыток' in str(e) and stats=={'attempts':3,'tests':False},(e,stats)
+    except ValueError as e:assert 'трёх попыток' in str(e) and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':3,'tests':False},(e,stats)
     print('checks run PASS')
 
     # step mode: each step runs in the same copy with its own attempts; a failed step stops the rest
@@ -259,7 +259,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     folder=work.prepare(stepped,'m','http://x',16384,'dev','task',log)
     stats={}
     r=work.run_steps(folder,'big task',['add a','add b'],'dev','no',abort,log,stats)
-    assert r.startswith('Выполнено шагов: 2') and stats=={'steps':2,'attempts':2,'done_steps':2},(r,stats)
+    assert r.startswith('Выполнено шагов: 2') and {k:v for k,v in stats.items() if k!='isolated'}=={'steps':2,'attempts':2,'done_steps':2},(r,stats)
     job=(folder/'LOCALAI_JOB.md').read_text(encoding='utf8')
     assert 'шаг 2 из 2: add b' in job and '1. add a' in job,job
     (stepped/'AGENTS.md').write_text('## Проверка\n`python -c "raise SystemExit(2)"`\n',encoding='utf8')
@@ -302,7 +302,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         folder=work.prepare(page,'m','http://x',16384,'dev','task',log,test='project')
         stats={}
         try:work.run_job(folder,'task',1,'dev','project',abort,log,stats);raise AssertionError('page errors ignored')
-        except ValueError as e:assert stats=={'attempts':3,'tests':False},(e,stats)
+        except ValueError as e:assert {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':3,'tests':False},(e,stats)
         assert 'notDefinedFunction' in (folder/'LOCALAI_JOB.md').read_text(encoding='utf8'),'the agent gets the console errors'
         (page/'index.html').write_text('<html><body><h1>ok</h1></body></html>')
         folder=work.prepare(page,'m','http://x',16384,'dev','task',log,test='project')

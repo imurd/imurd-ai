@@ -50,6 +50,8 @@ def describe(root,s):
     elif state=='done':lines=['Готово, но правки никто не проверял. Просмотрите их перед переносом.']
     else:lines=[]
     if s.get('error'):lines.append('Причина: '+s['error'])
+    if s.get('isolated') is False:lines.append('Проверки шли без изоляции, с вашими правами и доступом к сети: изоляция выключена, недоступна или не подходит для них (проверки Node.js на Windows).')
+    elif s.get('isolated'):lines.append('Проверки шли в изоляции: без сети и без доступа к вашим файлам.')
     changed=files(root)
     if changed:lines.append('Изменены файлы: '+', '.join(changed))
     if s.get('result') and state!='nochange':lines.append('Проверки: '+s['result'] if s.get('tests_passed') is not None else s['result'])

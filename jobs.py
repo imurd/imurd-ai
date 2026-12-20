@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Button,DataTable,RichLog,Collapsible
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop,projects,preview,brief,facts,packages,outcome,system,hardware
+import core,lab,work,desktop,projects,preview,brief,facts,packages,outcome,system,hardware,sandbox
 
 STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
     'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
@@ -257,11 +257,12 @@ class Jobs:
                 result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report,metrics)
         finally:
             await asyncio.to_thread(packages.drop,job.root)
+            await asyncio.to_thread(sandbox.release,job.root)
             stats=await asyncio.to_thread(work.changes,folder)
             prompt,generated=tokens(log,offset)
             write_status(job.root,changes=stats.strip().splitlines()[-1:] or [],seconds=round(time.monotonic()-clock,1),
                 attempts=metrics.get('attempts'),tests_passed=metrics.get('tests'),prompt_tokens=prompt,generated_tokens=generated,
-                steps=metrics.get('steps'),done_steps=metrics.get('done_steps'),
+                steps=metrics.get('steps'),done_steps=metrics.get('done_steps'),isolated=metrics.get('isolated'),
                 patch_bytes=(job.root/'changes.patch').stat().st_size if (job.root/'changes.patch').exists() else 0)
         nochange=result.startswith(work.NOCHANGE)
         if nochange:hint='Агент не изменил файлы. Откройте «Ответ агента»: возможно, он только описал решение. Уточните задание и запустите снова.'
