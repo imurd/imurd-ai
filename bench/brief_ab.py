@@ -12,10 +12,10 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import core,lab,work,brief,jobs
+import core,lab,work,brief,jobs,paths
 
 TASKS=ROOT/'bench'/'tasks'
-OUT=ROOT/'bench'/'results'
+OUT=paths.results()
 ANSWERS='empty'
 
 def judge(folder,hidden):
@@ -105,7 +105,7 @@ def main():
         data=rejudge(args.rejudge)
         print(summary(data['rows']))
         return
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True,exist_ok=True)
     out=Path(args.resume) if args.resume else OUT/datetime.now().strftime('ab-%Y%m%d-%H%M%S.json')
     data=json.loads(out.read_text(encoding='utf8')) if out.exists() else dict(profile=args.profile,rows=[])
     exe=Path(args.exe) if args.exe else core.servers()[0]

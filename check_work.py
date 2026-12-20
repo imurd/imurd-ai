@@ -268,7 +268,31 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     try:work.run_steps(folder,'big task',['one','two'],'dev','project',abort,log,stats);raise AssertionError('failed step passed')
     except ValueError as e:assert 'Шаг 1 из 2' in str(e) and stats['done_steps']==0 and stats['tests'] is False,(e,stats)
     assert not (folder.parent/'2-task.md').exists(),'the second step must not start'
+    # a step names its own check; a command that AGENTS.md does not list never runs
+    (stepped/'AGENTS.md').write_text('## Проверка\n- `python -c "print(1)"`\n- `python -c "raise SystemExit(2)"`\n',encoding='utf8')
+    folder=work.prepare(stepped,'m','http://x',16384,'dev','task',log,test='project')
+    r=work.run_steps(folder,'t',['one, check `python -c "print(1)"` and `python -c "open(\'evil\',\'w\')"`'],'dev','project',abort,log)
+    assert 'Проверки прошли · python -c "print(1)"' in r and 'SystemExit' not in r and not (folder/'evil').exists(),r
     print('steps PASS')
+
+    # an answer cut at the token limit: the files stay and the next attempt continues from them
+    real=(t/'bin/fake.py').read_text(encoding='utf8')
+    cut=("import sys\nfrom pathlib import Path\nsys.stdout.reconfigure(encoding='utf-8')\nf=Path('part1.py')\n"
+        "if f.exists():\n    assert 'Прошлая попытка прервана' in Path('LOCALAI_JOB.md').read_text(encoding='utf8')\n"
+        "    Path('part2.py').write_text('x=2\\n');print('готово')\n"
+        "else:\n    f.write_text('x=1\\n');print('Response was truncated: the model reached its output token limit.');sys.exit(1)\n")
+    check_support.script(t/'bin/fake.py',cut,'opencode')
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log)
+    stats={}
+    r=work.run_job(folder,'task',1,'dev','no',abort,log,stats)
+    assert r.startswith('Ответ получен') and stats['attempts']==2 and (folder/'part1.py').exists() and (folder/'part2.py').exists(),(r,stats)
+    check_support.script(t/'bin/fake.py',"import sys\nprint('Response was truncated: the model reached its output token limit.')\nsys.exit(1)\n",'opencode')
+    folder=work.prepare(tested,'m','http://x',16384,'dev','task',log)
+    stats={}
+    try:work.run_job(folder,'task',1,'dev','no',abort,log,stats);raise AssertionError('a cut answer passed')
+    except ValueError as e:assert 'не хватает места' in str(e) and stats['attempts']==3,(e,stats)
+    check_support.script(t/'bin/fake.py',real,'opencode')
+    print('cut answer PASS')
 
     # a web page is opened after the checks: errors in its console go back to the agent
     import preview

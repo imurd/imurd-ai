@@ -402,6 +402,12 @@ LOOP=8
 LOOP_NOTE='Агент остановлен: повторял одно и то же действие.'
 LOOP_ADVICE=' Не повторяй запрещённую команду: ответ не изменится, проверки запустит программа.'
 
+# An answer cut at the token limit (pi) or a history that could not be compacted (OpenCode): the files written so far are
+# kept, and the next attempt continues from them in an empty window.
+CUT=re.compile(r'reached (?:its|the) output token limit')
+CONTINUE=('\n\nПрошлая попытка прервана: не хватило места на ответ. Сделанное сохранено. Посмотри, какие файлы уже есть, '
+    'и сделай только недостающее. Создавай по одному файлу за ответ, без длинных рассуждений.')
+
 class Repeats:
     """Finds the same tool call LOOP times in a row in the growing log of OpenCode. Edits do not count: the log names
     only the file, and several edits of one file are normal work."""
@@ -447,8 +453,9 @@ def execute(args,folder,log,abort,report,timeout=1800,extra=None,repeats=False):
                     return 0,log.read_bytes()[-4500:].decode(errors='replace')
     return proc.returncode,log.read_bytes()[-4500:].decode(errors='replace')
 
-def run_job(folder,task,idx,mode,test,abort,report,stats=None):
-    """stats, when given, receives the number of attempts and whether the tests passed (missing: not run)."""
+def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
+    """stats, when given, receives the number of attempts and whether the tests passed (missing: not run).
+    only: the project checks to run, when not all of them."""
     stats={} if stats is None else stats
     if mode=='read':
         test='no'
@@ -464,6 +471,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
     before=snapshot(folder)
     locked=guarded(folder)
     checks=project_checks(folder,baseline_agents(folder)) if test=='project' else []
+    checks=[c for c in checks if c in only] or checks
     if any(c.startswith(NODE) for c in checks) and not link_modules_possible(root):
         raise ValueError('Для проверок '+', '.join(c for c in checks if c.startswith(NODE))+' в исходном проекте нужны установленные пакеты: '
             'выполните там npm install (или pnpm/yarn) и запустите задание снова.')
@@ -495,7 +503,8 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
             code,answer=execute(command(mode=mode),folder,root/f'{idx}-{attempt}-agent.log',abort,report,repeats=True)
         # An aborted pi exits with an error code.
         looped=LOOP_NOTE in answer
-        if code and not looped:
+        cut=bool(code and CUT.search(answer))
+        if code and not looped and not cut:
             raise ValueError(f'{agent} завершился с кодом {code} · '+answer[-400:])
         written=config_written(folder)
         if written:
@@ -505,15 +514,20 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None):
             raise ValueError('Агент изменил файлы из раздела «Нельзя» AGENTS.md: '+', '.join(broken[:8]))
         if looped and mode=='read':
             raise ValueError(LOOP_NOTE+' Ответа нет.')
+        if cut and attempt<3:
+            message=task+CONTINUE
+            continue
         silent=not answer.strip()
         unchanged=snapshot(folder)==before
         # A small model may finish the edits and end its turn without a word: then the checks judge the edits.
+        if cut and (mode=='read' or unchanged):
+            raise ValueError('Модели не хватает места на ответ. Разбейте задание на части или выберите профиль с большим окном.')
         if silent and (mode=='read' or unchanged):
             raise ValueError(f'{agent} завершился без ответа. Проверьте журнал задания.')
         if mode!='read' and unchanged:
             return NOCHANGE+(' · '+LOOP_NOTE if looped else ' · проверьте ответ агента')
         if test=='no':
-            return (LOOP_NOTE+' Правки есть' if looped else f'{agent} внёс правки, но не дал ответа' if silent else 'Ответ получен')+' · тесты выключены'
+            return (LOOP_NOTE+' Правки есть' if looped else 'Ответ обрезан, правки есть' if cut else f'{agent} внёс правки, но не дал ответа' if silent else 'Ответ получен')+' · тесты выключены'
         if test=='project' and not checks and not previewable(root):
             return 'Проверок в проекте не найдено · правки не проверены. Их можно задать разделом «Проверка» в AGENTS.md'
         report(f'Задача {idx} · проверка {test}')
@@ -612,17 +626,19 @@ def run_checks(checks,folder,root,name,abort,report):
 
 def run_steps(folder,task,steps,mode,test,abort,report,stats=None):
     """Runs a planned task step by step in the same copy. Each step has its own attempts and checks; a failed step
-    stops the rest. The agent sees the whole plan but works on one step."""
+    stops the rest. The agent sees the whole plan but works on one step. A step that names some of the project's checks
+    in backticks is judged by them alone; only checks of AGENTS.md count, since the model may have written the plan."""
     stats={} if stats is None else stats
     plan='\n'.join(f'{i}. {s}' for i,s in enumerate(steps,1))
     results=[]
     stats.update(steps=len(steps),attempts=0)
+    checks=project_checks(folder,baseline_agents(folder)) if test=='project' else []
     for i,step in enumerate(steps,1):
         report(f'Шаг {i}/{len(steps)} · {step[:80]}')
         message=(f'Общая задача:\n{task}\n\nПлан:\n{plan}\n\nСейчас выполни только шаг {i} из {len(steps)}: {step}\n'
             'Предыдущие шаги уже выполнены, их изменения есть в коде. Следующие шаги не делай.')
         one={}
-        try:result=run_job(folder,message,i,mode,test,abort,report,one)
+        try:result=run_job(folder,message,i,mode,test,abort,report,one,[c for c in checks if f'`{c}`' in step])
         except ValueError as e:
             stats['attempts']+=one.get('attempts',0)
             if 'tests' in one:stats['tests']=False

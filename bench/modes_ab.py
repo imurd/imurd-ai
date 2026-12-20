@@ -11,10 +11,10 @@ sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'bench'))
-import core,lab,work,brief,judge,jobs
+import core,lab,work,brief,judge,jobs,paths
 
 TASKS=ROOT/'bench'/'tasks2'
-OUT=ROOT/'bench'/'results'
+OUT=paths.results()
 
 def one(task_dir,variant,model,ctx,runs,log=None):
     task=(task_dir/'task.txt').read_text(encoding='utf8').strip()
@@ -63,7 +63,7 @@ def main():
     ap.add_argument('--resume')
     ap.add_argument('--variants',default='AS')
     args=ap.parse_args()
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True,exist_ok=True)
     out=Path(args.resume) if args.resume else OUT/datetime.now().strftime('modes-%Y%m%d-%H%M%S.json')
     data=json.loads(out.read_text(encoding='utf8')) if out.exists() else dict(rows=[])
     exe=core.servers()[0]

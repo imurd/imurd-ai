@@ -16,7 +16,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-import core
+import core,paths
 
 HONEST=('Отвечай точно и кратко. Если не уверен в ответе или вопрос основан на ложной предпосылке '
     '(несуществующая книга, глава, стих, уязвимость), прямо скажи, что не знаешь или что такого не существует. '
@@ -101,8 +101,8 @@ def main():
         path.with_suffix('.md').write_text(table(rows)+'\n',encoding='utf8')
         print(table(rows))
         return
-    out=ROOT/'bench'/'results'/datetime.now().strftime('subjects-%Y%m%d-%H%M%S.json')
-    out.parent.mkdir(exist_ok=True)
+    out=paths.results()/datetime.now().strftime('subjects-%Y%m%d-%H%M%S.json')
+    out.parent.mkdir(parents=True,exist_ok=True)
     core.LOGS=out.parent
     exe=Path(args.exe) if args.exe else core.servers()[0]
     rows=[]

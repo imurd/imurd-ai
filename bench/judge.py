@@ -7,8 +7,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import preview,work
 
-def run(args,cwd):
-    return subprocess.run(args,cwd=cwd,capture_output=True,text=True,errors='replace',timeout=180,shell=isinstance(args,str))
+def run(args,cwd,timeout=180):
+    return subprocess.run(args,cwd=cwd,capture_output=True,text=True,errors='replace',timeout=timeout,shell=isinstance(args,str))
 
 def visible(folder,python=sys.executable):
     """The project's own checks: python tests or the npm test script. A project without them passes."""
@@ -39,7 +39,7 @@ def setup(task_dir):
 def judge(folder,task_dir):
     if (task_dir/'hidden.py').is_file():
         (folder/'test_zz_hidden.py').write_bytes((task_dir/'hidden.py').read_bytes())
-        h=run([python_for(task_dir),'-B','-m','unittest','-q','test_zz_hidden'],folder)
+        h=run([python_for(task_dir),'-B','-m','unittest','-q','test_zz_hidden'],folder,600)
         (folder/'test_zz_hidden.py').unlink()
         return h.returncode==0,visible(folder,python_for(task_dir)),(h.stdout+h.stderr)[-600:]
     if (task_dir/'hidden.test.mjs').is_file():
