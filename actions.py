@@ -76,6 +76,7 @@ class Extras:
         try:result=await asyncio.to_thread(preview.run,root,self.feedback_thread)
         finally:await asyncio.to_thread(packages.drop,root)
         log=self.w('jobstatus')
+        self.w('jobdetails').collapsed=False
         log.clear()
         log.write('Снимки: '+', '.join(str(p) for p in result['images']))
         log.write('Консоль страницы: '+('\n'+'\n'.join(result['console']) if result['console'] else 'сообщений нет'))

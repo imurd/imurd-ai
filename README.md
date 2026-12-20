@@ -23,13 +23,13 @@ The user interface is in Russian.
 
 - Windows 10/11 x64. Linux works from source through `start.sh`; macOS is covered by CI only, nobody has tried it on a real Mac
 - Python is not needed for the portable archive. From source: Python 3.12 in `PATH`
-- For coding tasks: [Git](https://git-scm.com) and the OpenCode CLI 2.x in `PATH` (tested with 2.0.15)
+- For coding tasks: [Git](https://git-scm.com) and the OpenCode CLI 2.x (tested with 2.0.15). When they are missing, the button **Установить Git и OpenCode** downloads official archives of pinned versions (the same OpenCode file the program was measured with, a baseline build for processors without AVX2), checks their SHA-256 and unpacks them into the program's `companions` folder. The system is not changed, and your own copies in `PATH` come first. On Linux and macOS it installs only OpenCode
 - Optional: Docker Desktop with Linux containers, to run tests of Python projects without third-party packages in an isolated container
 
 ## Quick start
 
 1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases) and unpack it. It contains an embedded Python and all dependencies. Or clone the repository: then `start.bat` creates `.venv` on first launch.
-2. Run `start.bat`. On first launch it creates `settings.json` from `settings.example.json`.
+2. Run `start.bat`. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**. To make sure the archive was not replaced, compare its SHA-256 (`certutil -hashfile imurd-ai-<version>-win64.zip SHA256`) with the `.sha256` file of the release. On first launch it creates `settings.json` from `settings.example.json`.
 3. Open the **Модель** tab → **Подбор под этот компьютер** and press **Скачать и настроить**. This installs llama.cpp, downloads the recommended model and creates a profile.
 4. Ask something in the **Чат** tab, or open the **Задача** tab, choose your project folder, describe the task and run it.
 

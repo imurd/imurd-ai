@@ -6,12 +6,14 @@ jobs/
 logs/
 models/
 versions/
+companions/
 results.db
 state.json
 projects.json
 last-project.json
 default.json
 diagnostics.txt
+problem-report.txt
 Export-*/
 Lab-*.csv
 Lab-*.html

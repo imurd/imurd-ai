@@ -44,6 +44,7 @@ if (Test-Path $archive) { Remove-Item -Force $archive }
 & $Python -c "import shutil,sys;shutil.make_archive(sys.argv[1][:-4],'zip',sys.argv[2],sys.argv[3])" $archive $dist $name
 if ($LASTEXITCODE) { throw 'zip failed' }
 $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
-Set-Content -Path "$archive.sha256" -Encoding ascii -Value "$hash  $name.zip"
+# One line with LF: sha256sum -c reads CR as part of the file name.
+[IO.File]::WriteAllText("$archive.sha256", "$hash  $name.zip`n")
 Write-Host "$archive"
 Write-Host "SHA-256 $hash"

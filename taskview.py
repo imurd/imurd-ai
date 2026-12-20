@@ -7,7 +7,7 @@ from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
 from pathlib import Path
 import time,os,asyncio,subprocess,sys,shutil
-import work, core, system, hardware
+import work, core, system, hardware, companions
 from actions import Extras,buttons
 
 SECTIONS=[('Параметры запуска','profiles'),('Порт, CUDA и экспорт настроек','tools'),('Лаборатория · контекст, кеш и сравнение моделей','laboratory'),('Подбор профиля для кода','code'),('Короткий тест скорости','tests')]
@@ -51,6 +51,7 @@ def task_view():
             yield Button('Выполнить задание',variant='success',id='runjobs')
             yield Button('Настроить модель',id='fixmodel')
             yield Button('Сменить проверку',id='fixcheck')
+            yield Button('Установить Git и OpenCode',variant='success',id='fixtools')
 
 class Layout(jobs.Jobs,Extras):
     def init_layout(self):
@@ -146,8 +147,12 @@ class Layout(jobs.Jobs,Extras):
             {'docker':'Тесты unittest в Docker.','unit':'Локальный unittest.','pytest':'Локальный pytest.','no':'Без автотестов.'}.get(test,'')+self.checks_hint(test))
         reason=''
         primary='runjobs'
+        gone=companions.missing()
         if not valid or different:
             primary='fixmodel'
+        elif gone:
+            reason=self.tools_text()
+            primary='fixtools'
         elif not w('src').value.strip():
             reason='Сначала выберите папку проекта.'
         elif not Path(w('src').value.strip().strip(chr(34))).is_absolute():
@@ -157,8 +162,6 @@ class Layout(jobs.Jobs,Extras):
         elif local and not w('localok').value:
             reason='Подтвердите локальные тесты в настройках или выберите Docker.'
             primary='fixcheck'
-        elif not shutil.which('git') or not shutil.which('opencode'):
-            reason='В PATH нужны Git и OpenCode. После установки перезапустите программу.'
         elif test=='docker' and not shutil.which('docker'):
             primary='fixcheck'
             reason='Docker не найден. Выберите другой способ проверки.'
@@ -170,8 +173,14 @@ class Layout(jobs.Jobs,Extras):
         w('nextstep').update(reason)
         w('nextstep').display=bool(reason)
         w('fixcheck').label='Настроить проверку'
-        for k in ('runjobs','fixmodel','fixcheck'): w(k).display=k==primary
+        for k in ('runjobs','fixmodel','fixcheck','fixtools'): w(k).display=k==primary
         w('runjobs').disabled=self.busy or not ready
+        w('wiztools').display=w('installtools').display=bool(gone)
+        if gone:
+            able=companions.offer()[0]
+            w('wiztools').update(self.tools_text())
+            w('fixtools').label=w('installtools').label='Установить '+' и '.join(companions.NAMES[n] for n in able or gone)
+            w('fixtools').disabled=w('installtools').disabled=self.busy or not able
     def pulse(self):
         if not self.is_running:return
         super().pulse()

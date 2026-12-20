@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Select,Button,Collapsible
 from textual.containers import Horizontal
-import core,updates,hardware
+import core,updates,hardware,companions,system
 
 def view():
     with Collapsible(title='Подбор под этот компьютер · сборка, модель и профиль',id='wizard'):
@@ -15,6 +15,8 @@ def view():
             yield Button('Профиль под этот ПК',id='tuneprofile')
         yield Static('«Скачать и настроить» при необходимости ставит сборку llama.cpp, скачивает модель с проверкой SHA-256 и создаёт профиль. '
             '«Профиль под этот ПК» подбирает окно контекста и кеш для модели, выбранной ниже. F8 прерывает загрузку.',classes='dim')
+        yield Static(id='wiztools',markup=False)
+        yield Button('Установить Git и OpenCode',id='installtools')
 
 class Wizard:
     def target_backend(self):
@@ -36,6 +38,17 @@ class Wizard:
             '✓ уже скачана   + подходит   ~ поместится, но медленно   × не поместится')
         self.wizard_suits()
         if not core.models():self.w('wizard').collapsed=False
+    def tools_text(self):
+        able,size,hand=companions.offer()
+        text='Для заданий с кодом не хватает: '+', '.join(companions.NAMES[n] for n in companions.missing())+'. Чат работает и без них.'
+        if able:text+=f' Программа скачает официальные архивы ({size} МиБ), сверит SHA-256 и положит в свою папку, Windows не меняется.' if system.WINDOWS else f' Программа скачает OpenCode ({size} МиБ), сверит SHA-256 и положит в свою папку.'
+        return text+''.join(' '+h+'.' for h in hand)
+    async def install_tools(self):
+        def report(text):
+            if self.abort.is_set():raise InterruptedError('Загрузка отменена')
+            self.call_from_thread(self.note,text)
+        done=await asyncio.to_thread(companions.install,report)
+        self.note('Установлено: '+', '.join(companions.NAMES[n] for n in done)+'. Можно давать задания.' if done else 'Git и OpenCode уже есть.')
     def wizard_suits(self):
         """Under the hardware summary: what the model chosen in the catalog can and cannot be given."""
         value=self.w('catalog').value

@@ -19,6 +19,7 @@ from core import *
 import updates
 import hardware
 import desktop
+import companions
 import system
 
 def bar(*items):
@@ -700,6 +701,10 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.w('advanced').collapsed=False
             self.w('localok' if self.w('localok').display else 'checks').focus()
             return
+        if key=='hidejob':
+            try:self.hide_job()
+            except ValueError as e:self.note(str(e))
+            return
         if key=='killjob':
             self.stop_job()
             return
@@ -724,6 +729,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.w('note').display=False
         self.abort.clear()
         self.activity=str(self.w(key).label)
+        self.problem_message=self.lastmsg
         self.started=time.monotonic()
         self.note('Запуск…')
         self.pulse()
@@ -756,6 +762,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     async def handle(self,key):
         if key=='applyprofile':return await self.apply_profile()
         if key in ('setup','tuneprofile'):return await self.wizard_action(key)
+        if key=='problem':return await self.report_problem()
+        if key in ('installtools','fixtools'):return await self.install_tools()
         if key in ('forget','confirmproject','cancelproject','inspectrun','droprun','confirmrun','cancelrun'):return await self.project_action(key)
         if key in ('pin','revisions','remove','keep','erase','duplicates','tolmstudio'):return await self.storage_action(key)
         if key=='browse':
@@ -899,4 +907,5 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.s.stop()
 
 if __name__=='__main__':
+    companions.activate()
     Manager().run()

@@ -1,12 +1,12 @@
 """Jobs of any project: one queue, one runner, the status of each job in its run folder (status.json).
 One job runs at a time: jobs share one model and one KV cache, interleaved requests would evict each other."""
-import asyncio,json,re,shutil,subprocess,threading,time
+import asyncio,json,re,shutil,subprocess,threading,time,webbrowser
 from dataclasses import dataclass,field
 from datetime import datetime
 from pathlib import Path
-from textual.widgets import Static,Button,DataTable,RichLog
+from textual.widgets import Static,Button,DataTable,RichLog,Collapsible
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop,projects,preview,brief,facts,packages
+import core,lab,work,desktop,projects,preview,brief,facts,packages,outcome,system,hardware
 
 STATES={'queued':'в очереди','preparing':'подготовка','running':'работает','testing':'проверка','done':'готово',
     'nochange':'без правок','failed':'ошибка','stopped':'остановлено','interactive':'в окне OpenCode','unknown':'—'}
@@ -75,16 +75,20 @@ def view():
             yield Button('Открыть копию',id='jobdir')
             yield Button('Посмотреть правки',id='diffjob')
             yield Button('Предпросмотр',id='previewjob')
-            yield Button('Ответ агента',id='joblog')
             yield Button('Перенести в проект…',id='applyjob')
             yield Button('Отменить перенос…',id='undojob')
+            yield Button('Убрать из списка',id='hidejob')
             yield Button('Остановить',id='killjob',variant='error')
         with Vertical(id='applyconfirm'):
             yield Static(id='applywarning',markup=False)
             with Horizontal():
                 yield Button('Отмена',id='cancelapply')
                 yield Button('Перенести правки',id='confirmapply',variant='error')
-        yield RichLog(id='jobstatus',wrap=True,max_lines=300)
+        with Collapsible(title='Подробности для специалиста · журнал агента',id='jobdetails'):
+            yield Static('Что агент читал, менял и в чём ему отказали. Строки с ✗ и Error часто безобидны: агент пробует иначе. Итог смотрите выше.',classes='dim')
+            yield RichLog(id='jobstatus',wrap=True,max_lines=300)
+            yield Button('Открыть журнал целиком',id='joblog')
+        yield Button('Сообщить о проблеме…',id='problem')
 
 class Jobs:
     def init_jobs(self):
@@ -109,7 +113,8 @@ class Jobs:
             rows.append((j.key,dict(state='queued',source=str(j.source),task=j.task)))
         if self.job and self.job.root is None:
             rows.append((self.job.key,dict(state='preparing',source=str(self.job.source),task=self.job.task)))
-        for status in sorted(work.RUNS.glob('*/source.txt'),reverse=True)[:40]:
+        shown=[p for p in sorted(work.RUNS.glob('*/source.txt'),reverse=True) if not (p.parent/'hidden.txt').exists()]
+        for status in shown[:40]:
             rows.append((status.parent.name,describe_run(status.parent)))
         return rows
     def refresh_jobs(self):
@@ -144,6 +149,8 @@ class Jobs:
         w('joblog').display=root is not None and any(root.glob('*-agent.log'))
         w('applyjob').display=finished and s.get('mode')!='read' and not s.get('applied') and state in ('done','nochange','failed','stopped','interactive','unknown')
         w('undojob').display=finished and bool(s.get('applied'))
+        w('hidejob').display=finished
+        w('jobdetails').display=root is not None
         w('killjob').display=state in ACTIVE
         w('killjob').label='Убрать из очереди' if state=='queued' else 'Остановить'
         if not key:
@@ -151,15 +158,15 @@ class Jobs:
             return
         lines=[f'{Path(s.get("source","")).name} · {STATES.get(state,state)}'+(f' · попытка {s["attempt"]}' if s.get('attempt') else '')]
         if s.get('plan'):lines.append('План: '+' · '.join(f'{i}) {p[:60]}' for i,p in enumerate(s['plan'],1)))
-        if s.get('result'):lines.append(s['result'])
-        if s.get('error'):lines.append('Ошибка: '+s['error'])
-        if s.get('hint'):lines.append(s['hint'])
+        if finished:lines+=outcome.describe(root,s)
+        elif s.get('phase'):lines.append('Сейчас: '+s['phase'])
+        if s.get('hint'):lines.append('Что дальше: '+s['hint'])
         if s.get('advice'):lines.append(s['advice'])
         w('jobinfo').update('\n'.join(lines))
         log=w('jobstatus')
         log.clear()
         logs=sorted(root.glob('*-agent.log'),key=lambda p:p.stat().st_mtime) if root else []
-        if logs:log.write(logs[-1].read_text(encoding='utf8',errors='replace')[-3500:])
+        if logs:log.write(outcome.clean(logs[-1].read_text(encoding='utf8',errors='replace')[-3500:]))
         elif s.get('task'):log.write(s['task'])
     def job_report(self,job,msg):
         """Progress from the worker thread: status file first, the table at most twice a second."""
@@ -261,6 +268,26 @@ class Jobs:
         elif job.mode=='read':hint='Анализ завершён. Исходный проект не изменялся.'
         else:hint='Проверьте правки. «Перенести в проект…» применит их; следующее задание с галочкой «Продолжить» начнётся с них.'
         write_status(job.root,state='nochange' if nochange else 'done',result=result,hint=hint,finished=datetime.now().isoformat(timespec='seconds'))
+    def hide_job(self):
+        """Takes a finished job out of the table. Its copy and edits stay and are listed under the previous runs."""
+        key=self.selected_job
+        root=work.RUNS/key if key and key[:1].isdigit() else None
+        if root is None or not root.is_dir():raise ValueError('Выберите завершённое задание в таблице.')
+        if self.job and self.job.root==root:raise ValueError('Задание ещё выполняется.')
+        (root/'hidden.txt').write_text('',encoding='utf8')
+        self.selected_job=None
+        self.refresh_jobs()
+        self.note('Задание убрано из списка. Копия и правки остались в «Предыдущих запусках», там же их можно удалить.')
+    async def report_problem(self):
+        rows=[(k,s) for k,s in self.job_rows() if k[:1].isdigit()]
+        try:_,model,profile=self.selection();running=f'{model.name} · {profile}'
+        except (ValueError,AttributeError,TypeError):running=''
+        if self.hw is None:self.hw=await asyncio.to_thread(hardware.detect)
+        path=core.ROOT/'problem-report.txt'
+        path.write_text(outcome.report(core,self.hw,running,rows,self.problem_message),encoding='utf-8-sig')
+        system.open_path(path)
+        webbrowser.open('https://github.com/imurd/imurd-ai/issues/new')
+        self.note('Отчёт открыт: прочитайте его, скопируйте на открывшуюся страницу или отправьте автору. Сама программа ничего не отправила.')
     def stop_job(self):
         key=self.selected_job
         queued=next((j for j in self.jobq if j.key==key),None)

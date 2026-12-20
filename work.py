@@ -229,9 +229,9 @@ def prune(applied_days=7,any_days=30):
 
 def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False,harness='opencode'):
     if not shutil.which('git'):
-        raise ValueError('Нужен Git в PATH')
+        raise ValueError('Не найден Git. Его можно установить кнопкой на вкладке «Задача».')
     if not shutil.which('opencode'):
-        raise ValueError('OpenCode не найден в PATH')
+        raise ValueError('Не найден OpenCode. Его можно установить кнопкой на вкладке «Задача».')
     root=RUNS/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     folder=root/'project'
     report('Копирование исходников…')

@@ -36,7 +36,7 @@ print('agent reply')
         await p.pause(.4)
         app.s.active=app.selection();app.running_args=manager.PROFILES[app.s.active[2]]
         with patch.object(app.s,'alive',return_value=True),patch('manager.ready',return_value=True),patch('lab.context',return_value=32768),patch('core.api',return_value={'data':[{'id':'qwen'}]}):
-            for project,sleep in zip(folders,('1.5','0.2','0.2')):
+            for project,sleep in zip(folders,('6','0.2','0.2')):
                 w('src').value=str(project)
                 w('jobtext').load_text(f'task {project.name} sleep={sleep}')
                 await p.pause(.7)
@@ -68,6 +68,22 @@ print('agent reply')
             gamma=json.loads((app.selected_job and work.RUNS/app.selected_job/'status.json').read_text(encoding='utf8'))
             assert gamma['state']=='stopped',gamma
             assert w('jobtable').row_count==3
+            # the person sees an outcome, the technical log stays folded
+            done=next(r for s,r in runs.items() if Path(s).name=='beta')
+            app.selected_job=done.name;app.refresh_jobs()
+            await p.pause(.2)
+            info=str(w('jobinfo').content)
+            assert 'никто не проверял' in info and 'result.txt' in info and 'agent reply' in info and 'Что дальше' in info,info
+            assert w('jobdetails').collapsed and w('hidejob').display
+            # out of the list, still on the disk
+            await app.dispatch('hidejob')
+            assert w('jobtable').row_count==2 and (done/'project/result.txt').exists() and (done/'hidden.txt').exists()
+            # the report opens for reading; nothing of the project is in it and nothing is sent
+            with patch('jobs.system.open_path') as opened,patch('jobs.webbrowser.open') as page,patch.object(core,'ROOT',t):
+                await app.dispatch('problem')
+            text=(t/'problem-report.txt').read_text(encoding='utf-8-sig')
+            assert opened.called and page.call_args[0][0].endswith('/issues/new'),app.lastmsg
+            assert 'stopped' in text and 'task alpha' not in text and 'agent reply' not in text and str(t) not in text and Path.home().name not in text,text
             print('jobs PASS')
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
