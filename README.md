@@ -72,4 +72,4 @@ A local model is weaker than cloud models: keep each task small and clear.
 
 ## License
 
-[MIT](LICENSE). llama.cpp, OpenCode, Textual and the models have their own licenses. Check each model's license on its Hugging Face page before use. This project is not affiliated with llama.cpp, OpenCode or the model authors.
+Author: Anatoli Drumi. [MIT](LICENSE). llama.cpp, OpenCode, Textual and the models have their own licenses. Check each model's license on its Hugging Face page before use. This project is not affiliated with llama.cpp, OpenCode or the model authors.

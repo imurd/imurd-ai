@@ -42,6 +42,10 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     #updateinfo {color:#81e3da; height:auto; min-height:2}
     #appupdate {color:#f0c674; height:auto; display:none}
     #appupgrade {width:100%}
+    #chatfiles {height:auto}
+    #chatfile {width:1fr}
+    #chatunpick {width:auto; min-width:16}
+    #chatpicked {color:#f0c674; height:auto}
     #title {color:#65e3c1; text-style:bold}
     #note {color:#ffcd80; max-height:3}
     #title,#note,#status,#speed {padding:0 1; height:1; width:100%}
@@ -119,7 +123,10 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             with TabPane(tr('Чат'),id='chat'):
                 yield Static(tr('Введите вопрос и нажмите Enter. Сервер запускается автоматически. Чат сохраняется между запусками.'),classes='dim')
                 yield RichLog(id='messages',wrap=True)
-                yield Select([],id='chatfile',prompt=tr('Без файла · вопрос о файле проекта с вкладки «Задача»'))
+                with Horizontal(id='chatfiles'):
+                    yield Select([],id='chatfile',prompt=tr('Добавить к вопросу файл проекта с вкладки «Задача»'))
+                    yield Button(tr('Убрать файлы'),id='chatunpick')
+                yield Static('',id='chatpicked',markup=False)
                 yield Input(placeholder=tr('Ваш вопрос'),id='prompt')
                 with Horizontal():
                     yield Button(tr('Отправить'),id='send',variant='success')
@@ -299,6 +306,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.abort=threading.Event()
         self.dialog=chatlog.load()
         self.show_dialog()
+        self.pick_chat_files([])
         self.graph=[[0]*60 for _ in range(4)]
         self.foreign=None
         found=next((m for m in models() if m.name.lower()=='qwen3.8-35b-a3b-q4_k_m.gguf'),None)
@@ -331,6 +339,11 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if event.select.id=='catalog' and self.hw is not None:self.wizard_suits()
         if event.select.id=='hubrepo' and isinstance(event.value,str):self.run_worker(self.dispatch('hubfiles'))
         if event.select.id=='hubfile':self.hub_card()
+        if event.select.id=='chatfile' and isinstance(event.value,str):
+            if event.value not in getattr(self,'chat_picked',[]):
+                if len(self.chat_picked)>=chatlog.MAX_PICK:self.notify(tr('Не больше {n} файлов в одном вопросе',n=chatlog.MAX_PICK))
+                else:self.pick_chat_files(self.chat_picked+[event.value])
+            event.select.clear()
         if event.select.id=='model':self.close_remove()
         if event.select.id in ('profile','model'):self.pin_label()
         if event.select.id in ('projects','runlist'):self.reset_confirmation()
@@ -693,11 +706,12 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             return
         self.w('prompt').value=''
         box=self.w('messages')
-        rel=self.w('chatfile').value
-        if isinstance(rel,str):
-            # About half of the window for the file; the rest for the dialog and the answer.
-            message,cut=chatlog.attach(self.chat_root,rel,text,max(4000,(self.limit or 8192)*3//2))
-            if cut:self.note(tr('Файл длинный: модели передано только начало ({n} симв.).',n=max(4000,(self.limit or 8192)*3//2)))
+        if self.chat_picked:
+            # About half of the window for the files; the rest for the dialog and the answer.
+            message,cut=chatlog.attach(self.chat_root,self.chat_picked,text,max(4000,(self.limit or 8192)*3//2))
+            if cut:self.note(tr('Не поместились целиком, передано начало: {names}.',names=', '.join(cut)))
+            # The files stay in the dialog: follow-up questions see them without attaching them again.
+            self.pick_chat_files([])
         else:message={'role':'user','content':text}
         convo=self.dialog[-8:]+[message]
         box.write(chatlog.shown(message))
@@ -746,11 +760,14 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         root=self.w('src').value.strip().strip(chr(34))
         names=await asyncio.to_thread(chatlog.files,root) if root and Path(root).is_absolute() else []
         if not self.is_running:return
+        if root!=getattr(self,'chat_root',None):self.pick_chat_files([])
         self.chat_root=root
-        box=self.w('chatfile')
-        keep=box.value
-        box.set_options([(n,n) for n in names])
-        if isinstance(keep,str) and keep in names:box.value=keep
+        self.w('chatfile').set_options([(n,n) for n in names])
+    def pick_chat_files(self,picked):
+        self.chat_picked=picked
+        self.w('chatpicked').update(tr('Файлы к вопросу: {names}',names=', '.join(picked)) if picked else '')
+        self.w('chatpicked').display=bool(picked)
+        self.w('chatunpick').display=bool(picked)
     def on_input_submitted(self,event):
         if event.input.id=='prompt':
             self.run_worker(self.dispatch('send'))
@@ -935,6 +952,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             if not webbrowser.open('https://github.com/ggml-org/llama.cpp/releases'): raise ValueError(tr('Браузер недоступен'))
         elif key=='repo':
             if not webbrowser.open('https://huggingface.co/'+updates.repo(Path(self.val('model')))): raise ValueError(tr('Браузер недоступен'))
+        elif key=='chatunpick':
+            self.pick_chat_files([])
         elif key=='clear':
             self.dialog=[]
             self.w('messages').clear()

@@ -1,4 +1,4 @@
-"""The chat of the Чат tab: kept in chat.json between runs, and a file of the chosen project attached to a question.
+"""The chat of the Чат tab: kept in chat.json between runs, and files of the chosen project attached to a question.
 Files are offered by the same rules as the copy of a coding task: secrets, key stores, databases and binaries never."""
 from i18n import tr
 import json,os
@@ -8,6 +8,7 @@ import core,work
 PATH=core.ROOT/'chat.json'
 KEEP=200            # messages kept in the file; the model sees the last few
 MAX_FILES=3000
+MAX_PICK=10        # files of one question
 
 def load(path=None):
     """The saved dialog: a list of {'role','content'} with an optional 'file' shown instead of the attached text."""
@@ -27,14 +28,18 @@ def save(dialog,path=None):
 def sendable(dialog):
     """Only what the server accepts. The text of a file goes only with the newest question that names one: earlier
     files are named, so the window is not spent on them twice."""
-    last=max((i for i,m in enumerate(dialog) if m.get('file')),default=-1)
-    return [{'role':m['role'],'content':m['content'] if not m.get('file') or i==last else
-        tr('(Раньше был приложен файл {rel}) {question}',rel=m['file'],question=m.get('question',''))} for i,m in enumerate(dialog)]
+    last=max((i for i,m in enumerate(dialog) if names(m)),default=-1)
+    return [{'role':m['role'],'content':m['content'] if not names(m) or i==last else
+        tr('(Раньше были приложены файлы: {rel}) {question}',rel=', '.join(names(m)),question=m.get('question',''))} for i,m in enumerate(dialog)]
+
+def names(message):
+    """The files of a message; chats saved before several files were possible keep one in 'file'."""
+    return message.get('files') or ([message['file']] if message.get('file') else [])
 
 def shown(message):
     """The line of the chat for a message: a question with a file names the file, not its text."""
     who=tr('Вы › ') if message['role']=='user' else 'AI › '
-    if message.get('file'):return who+'['+message['file']+'] '+message.get('question','')
+    if names(message):return who+'['+', '.join(names(message))+'] '+message.get('question','')
     return who+message['content']
 
 def text_file(f):
@@ -58,12 +63,23 @@ def files(root):
             if len(found)>=MAX_FILES:return found
     return found
 
-def attach(root,rel,question,limit):
-    """The user message for question about the file rel of root, cut to limit characters. Returns (message, cut)."""
+def read(root,rel):
     f=(Path(root)/rel).resolve()
-    if Path(root).resolve() not in f.parents or work.private(f):raise ValueError(tr('Этот файл нельзя передать модели'))
-    body=f.read_text(encoding='utf8',errors='replace')
-    cut=len(body)>limit
-    if cut:body=body[:limit]
-    content=tr('Файл {rel}{part}:\n```\n{body}\n```\n\n{question}',rel=rel,part=tr(' (начало)') if cut else '',body=body,question=question)
-    return dict(role='user',content=content,file=rel,question=question),cut
+    if Path(root).resolve() not in f.parents or work.private(f):raise ValueError(tr('Этот файл нельзя передать модели: {rel}',rel=rel))
+    return f.read_text(encoding='utf8',errors='replace')
+
+def attach(root,rels,question,limit):
+    """The user message for question about the files rels of root, together at most limit characters: small files go
+    whole, the rest of the budget is shared by the larger ones, each cut to its beginning. Returns (message, cut names)."""
+    if isinstance(rels,str):rels=[rels]
+    if len(rels)>MAX_PICK:raise ValueError(tr('Не больше {n} файлов в одном вопросе',n=MAX_PICK))
+    bodies={rel:read(root,rel) for rel in rels}
+    share={}
+    left=limit
+    for i,rel in enumerate(sorted(rels,key=lambda r:len(bodies[r]))):
+        share[rel]=min(len(bodies[rel]),left//(len(rels)-i))
+        left-=share[rel]
+    cut=[rel for rel in rels if share[rel]<len(bodies[rel])]
+    blocks=[tr('Файл {rel}{part}:\n```\n{body}\n```',rel=rel,part=tr(' (начало)') if rel in cut else '',body=bodies[rel][:share[rel]]) for rel in rels]
+    content='\n\n'.join(blocks)+'\n\n'+question
+    return dict(role='user',content=content,files=list(rels),question=question),cut

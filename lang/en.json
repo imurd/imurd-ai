@@ -984,11 +984,14 @@
 "6 вариантов 32K · 12/16/24 потока × default/none.": "6 variants of 32K · 12/16/24 threads × default/none.",
 "Введите вопрос и нажмите Enter. Сервер запускается автоматически. Чат сохраняется между запусками.": "Type a question and press Enter. The server starts by itself. The chat is kept between runs.",
 "Для задания и чата запуск вручную не нужен.": "The task and the chat do not need a manual start.",
-"Без файла · вопрос о файле проекта с вкладки «Задача»": "No file · ask about a file of the project on the Task tab",
-"Файл длинный: модели передано только начало ({n} симв.).": "The file is long: only its beginning ({n} characters) went to the model.",
-"Этот файл нельзя передать модели": "This file cannot be given to the model",
-"Файл {rel}{part}:\n```\n{body}\n```\n\n{question}": "File {rel}{part}:\n```\n{body}\n```\n\n{question}",
 " (начало)": " (beginning)",
-"(Раньше был приложен файл {rel}) {question}": "(The file {rel} was attached earlier) {question}",
-"У этого релиза нет архива для вашей системы. Скачайте его со страницы релиза.": "This release has no archive for your system. Download it from the release page."
+"У этого релиза нет архива для вашей системы. Скачайте его со страницы релиза.": "This release has no archive for your system. Download it from the release page.",
+"Добавить к вопросу файл проекта с вкладки «Задача»": "Add a file of the project on the Task tab to the question",
+"Убрать файлы": "Remove files",
+"Файлы к вопросу: {names}": "Files for the question: {names}",
+"Не поместились целиком, передано начало: {names}.": "Did not fit whole, only the beginning was sent: {names}.",
+"Не больше {n} файлов в одном вопросе": "At most {n} files in one question",
+"Этот файл нельзя передать модели: {rel}": "This file cannot be given to the model: {rel}",
+"Файл {rel}{part}:\n```\n{body}\n```": "File {rel}{part}:\n```\n{body}\n```",
+"(Раньше были приложены файлы: {rel}) {question}": "(Files attached earlier: {rel}) {question}"
 }

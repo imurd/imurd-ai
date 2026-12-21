@@ -68,4 +68,4 @@
 
 ## Лицензия
 
-[MIT](LICENSE). У llama.cpp, OpenCode, Textual и у моделей свои лицензии: лицензию модели проверяйте на её странице на Hugging Face. Проект не связан с авторами llama.cpp, OpenCode или моделей.
+Автор — Anatoli Drumi. [MIT](LICENSE). У llama.cpp, OpenCode, Textual и у моделей свои лицензии: лицензию модели проверяйте на её странице на Hugging Face. Проект не связан с авторами llama.cpp, OpenCode или моделей.

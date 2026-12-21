@@ -22,6 +22,7 @@ class H(BaseHTTPRequestHandler):
 
 class FakeServer:
     active=(Path('e.exe'),Path('model.gguf'),'p')
+    log=None
     def alive(self):return True
     def stop(self):pass
 
@@ -75,24 +76,46 @@ async def main(t):
         assert len(app.dialog)==4 and 'Привет' in ''.join(map(str,w('messages').lines)),w('messages').lines
         names=[v for _,v in w('chatfile')._options[1:]]
         assert names==['big.py','src/calc.py'],names
+        # Choosing files adds them to the question; the list is cleared after it is sent.
         w('chatfile').value='src/calc.py'
+        await p.pause(.2)
+        w('chatfile').value='src/calc.py'
+        await p.pause(.2)
+        assert app.chat_picked==['src/calc.py'] and w('chatpicked').display and w('chatfile').is_blank(),app.chat_picked
         w('prompt').value='Где ошибка?'
         await app.chat()
         last=seen[-1]['messages'][-1]['content']
         assert 'return a-b' in last and 'Где ошибка?' in last and 'src/calc.py' in last,last
         assert len(seen[-1]['messages'])==5 and seen[-1]['messages'][0]['content']=='Привет'
         assert '[src/calc.py] Где ошибка?' in ''.join(map(str,w('messages').lines))
-        # A follow-up without a file keeps the newest file; a newer file replaces the older text by its name.
-        w('chatfile').clear()
+        assert app.chat_picked==[] and not w('chatpicked').display
+        # A follow-up without a file keeps the newest file.
         w('prompt').value='А как исправить?'
         await app.chat()
         assert any('return a-b' in m['content'] for m in seen[-1]['messages'])
-        w('chatfile').value='big.py'
-        w('prompt').value='Что тут?'
+        # Two files: the small one goes whole, the large one is cut to the rest of the budget; the older file is named.
+        for rel in ('big.py','src/calc.py'):
+            w('chatfile').value=rel
+            await p.pause(.2)
+        assert app.chat_picked==['big.py','src/calc.py'],app.chat_picked
+        w('prompt').value='Как они связаны?'
         await app.chat()
         sent=seen[-1]['messages']
-        assert not any('return a-b' in m['content'] for m in sent) and any('src/calc.py' in m['content'] for m in sent)
-        assert '(начало)' in sent[-1]['content'] and len(sent[-1]['content'])<7000 and 'только начало' in app.lastmsg,app.lastmsg
+        last=sent[-1]['content']
+        assert 'Файл big.py (начало)' in last,last[:200]
+        assert 'return a-b' in last and len(last)<7000 and 'big.py' in app.lastmsg and 'calc.py' not in app.lastmsg,app.lastmsg
+        assert sum('return a-b' in m['content'] for m in sent)==1 and any('Раньше были приложены файлы: src/calc.py' in m['content'] for m in sent)
+        assert '[big.py, src/calc.py] Как они связаны?' in ''.join(map(str,w('messages').lines))
+        # «Убрать файлы» empties the list; more than ten files are refused.
+        w('chatfile').value='big.py'
+        await p.pause(.2)
+        await app.dispatch('chatunpick')
+        assert app.chat_picked==[] and not w('chatunpick').display
+        try:chatlog.attach(proj,['big.py']*11,'?',1000);raise AssertionError('11 files')
+        except ValueError:pass
+        # A saved chat of the earlier format with one 'file' is shown and sent as before.
+        old=[{'role':'user','content':'Файл a.py:\n```\nx\n```\n\nq','file':'a.py','question':'q'}]
+        assert chatlog.shown(old[0]).endswith('[a.py] q') and chatlog.sendable(old)[0]['content']==old[0]['content']
         # A path outside the project or a secret is refused.
         for bad in ('../x.py','.env'):
             try:chatlog.attach(proj,bad,'?',1000);raise AssertionError(bad)
