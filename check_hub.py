@@ -83,12 +83,15 @@ async def ui(t):
         return exe
     with patch.object(hardware,'detect',return_value=HW),patch.object(updates,'info',side_effect=fake_info),\
          patch.object(updates,'engine_meta',return_value=('b1',{},'llama-b1-bin-win-cpu-x64.zip',None)),\
-         patch.object(updates,'engine',side_effect=fake_engine),patch.object(updates,'fetch_model',side_effect=fake_fetch):
+         patch.object(updates,'engine',side_effect=fake_engine),patch.object(updates,'fetch_model',side_effect=fake_fetch),\
+         patch.object(updates,'app_release',return_value=('9.9','https://example.invalid/r')):
         app=manager.Manager()
         app.measure_speed=lambda:asyncio.sleep(0)
         async with app.run_test(size=(122,45)) as p:
             w=app.w
             await p.pause(.6)
+            # A newer release of the program is named on the Обновления tab.
+            assert w('appupdate').display and '9.9' in str(w('appupdate').content) and core.VERSION in str(w('appupdate').content),w('appupdate').content
             w('hubquery').value='small'
             await app.dispatch('hubsearch')
             assert len([o for o in w('hubrepo')._options if isinstance(o[1],str)])==3,w('hubrepo')._options

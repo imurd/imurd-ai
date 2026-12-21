@@ -1,4 +1,4 @@
-# Portable build: the app with an embedded Python 3.12 and its dependencies. Unpack and run start.bat,
+# Portable build: the app with an embedded Python 3.12 and its dependencies. Unpack and run imurd.exe,
 # no Python, PATH or venv needed. Requires a host Python 3.12 with pip to fetch the wheels.
 param(
     [string]$Out = "dist",
@@ -38,6 +38,20 @@ git ls-files | Where-Object { $_ -notmatch $skip } | ForEach-Object {
     New-Item -ItemType Directory -Force (Split-Path -Parent $dest) | Out-Null
     Copy-Item -LiteralPath $_ -Destination $dest
 }
+# imurd.exe: the launcher Windows shows with a name and version and that can be signed. csc.exe of .NET Framework 4
+# is part of every Windows 10 and 11. 2.7-beta.3 becomes file version 2.7.0.3, the release 2.7 becomes 2.7.1.0.
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path $csc)) { throw 'csc.exe of .NET Framework 4 not found' }
+if ($version -notmatch '^(\d+)\.(\d+)(?:-beta\.(\d+))?$') { throw "Unexpected version $version" }
+$numeric = if ($Matches[3]) { "$($Matches[1]).$($Matches[2]).0.$($Matches[3])" } else { "$($Matches[1]).$($Matches[2]).1.0" }
+$source = Join-Path $dist 'imurd.cs'
+(Get-Content -Raw -Encoding utf8 'tools\imurd.cs').Replace('"0.0.0.0"', "`"$numeric`"").Replace('"dev"', "`"$version`"") |
+    Set-Content -Encoding utf8 $source
+& $csc -nologo -codepage:65001 -optimize -target:exe -platform:anycpu "-out:$(Join-Path $app 'imurd.exe')" $source
+if ($LASTEXITCODE) { throw 'csc failed' }
+Remove-Item $source
+if ((& (Join-Path $app 'imurd.exe') --version) -ne "imurd AI $version") { throw 'imurd.exe does not report its version' }
+
 $archive = Join-Path $dist "$name.zip"
 if (Test-Path $archive) { Remove-Item -Force $archive }
 # zipfile writes forward slashes; Compress-Archive of PowerShell 5.1 writes backslashes that other tools misread.

@@ -9,7 +9,7 @@ import system
 import share
 
 NAME='imurd AI'
-VERSION='2.7'
+VERSION='2.7-beta.3'
 ROOT=Path(__file__).resolve().parent
 # settings.json is personal and not in the repository. The first start copies the example.
 if not (ROOT/'settings.json').exists():

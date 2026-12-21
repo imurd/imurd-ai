@@ -40,6 +40,10 @@ def isolate():
     share.lmstudio_dirs=lambda:[]
     share.ollama_dir=lambda:Path(os.devnull)
     share._cache=(0.0,{})
+    # The program asks GitHub for a newer release at start; checks must not depend on the network or its limits.
+    import updates
+    def no_network(*a,**k):raise OSError('no network in checks')
+    updates.app_release=no_network
     # WSL appends the Windows PATH: a real opencode.exe or git.exe of the host would stand in for the mocks.
     if os.name!='nt':
         os.environ['PATH']=os.pathsep.join(p for p in os.environ.get('PATH','').split(os.pathsep) if not p.startswith('/mnt/'))

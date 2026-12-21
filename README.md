@@ -29,7 +29,8 @@ The user interface is in Russian.
 ## Quick start
 
 1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases) and unpack it. It contains an embedded Python and all dependencies. Or clone the repository: then `start.bat` creates `.venv` on first launch.
-2. Run `start.bat`. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**. To make sure the archive was not replaced, compare its SHA-256 (`certutil -hashfile imurd-ai-<version>-win64.zip SHA256`) with the `.sha256` file of the release. On first launch it creates `settings.json` from `settings.example.json`.
+2. Run `imurd.exe` (in a clone: `start.bat`). It is a small launcher that starts the embedded Python in its console; `imurd.exe --version` prints the version. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**. To make sure the archive was not replaced, compare its SHA-256 (`certutil -hashfile imurd-ai-<version>-win64.zip SHA256`) with the `.sha256` file of the release. On first launch it creates `settings.json` from `settings.example.json`.
+   Once a day the program asks GitHub for the list of releases (no data about your computer is sent) and names a newer version on the **Обновления** tab. `"check_app_updates": false` in `settings.json` turns it off. A new version goes into a new folder: copy `settings.json` and, if you need them, `models` and `jobs` over.
 3. Open the **Модель** tab → **Подбор под этот компьютер** and press **Скачать и настроить**. This installs llama.cpp, downloads the recommended model and creates a profile.
 4. Ask something in the **Чат** tab, or open the **Задача** tab, choose your project folder, describe the task and run it.
 

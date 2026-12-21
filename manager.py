@@ -17,6 +17,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, Select, Input, RichLog, TabbedContent, TabPane, Footer, Sparkline, Checkbox
 from core import *
 import updates
+import core
 import hardware
 import desktop
 import companions
@@ -35,6 +36,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     #remember {width:17}
     #jobs {max-height:3}
     #updateinfo {color:#81e3da; height:auto; min-height:2}
+    #appupdate {color:#f0c674; height:auto; display:none}
     #title {color:#65e3c1; text-style:bold}
     #note {color:#ffcd80; max-height:3}
     #title,#note,#status,#speed {padding:0 1; height:1; width:100%}
@@ -144,6 +146,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             with TabPane('Обновления',id='updates'):
                 with VerticalScroll():
                     yield Static('Что хотите обновить?',classes='heading')
+                    yield Static(id='appupdate',markup=False)
                     yield Static('Модель не выбрана. Проверьте каталог GGUF на вкладке «Модель».',id='target',markup=False)
                     yield Static('Определяю оборудование…',id='hwinfo',markup=False)
                     yield Select([('Сборка · авто','auto')]+[('Сборка · '+v,k) for k,v in hardware.BACKENDS.items()],value='auto',allow_blank=False,id='backend')
@@ -240,9 +243,21 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.w('backend').set_options([('Сборка · авто · '+hardware.BACKENDS[backend],'auto')]+[('Сборка · '+v,k) for k,v in hardware.BACKENDS.items()])
         self.w('backend').value='auto'
         self.fill_wizard()
+    async def check_release(self):
+        """A newer version of the program: one line on the Обновления tab and a notice. No network, no message."""
+        try:found=await asyncio.to_thread(updates.app_release,VERSION,core.ROOT/'release-check.json')
+        except (OSError,ValueError,KeyError,TypeError):return
+        if not found or not self.is_running:return
+        version,page=found
+        self.release_page=page
+        self.w('appupdate').update(f'Вышла версия {version} (у вас {VERSION}). Скачайте архив со страницы {page}, распакуйте в новую папку '
+            'и перенесите туда settings.json, папки models и jobs, если они нужны.')
+        self.w('appupdate').display=True
+        self.notify(f'Вышла версия {version} · вкладка «Обновления»',timeout=12)
     def on_mount(self):
         self.hw=None
         self.run_worker(self.detect_hardware,group='hardware')
+        if CFG.get('check_app_updates',True):self.run_worker(self.check_release,group='release')
         self.extra=(None,None)
         self.sensor_busy=False
         self.limit=0

@@ -217,3 +217,38 @@ def untar(file,stage):
                 target=stage/path.name
                 if target.exists() or target.is_symlink():target.unlink()
                 path.replace(target)
+
+RELEASES='https://api.github.com/repos/imurd/imurd-ai/releases?per_page=30'
+PAGE='https://github.com/imurd/imurd-ai/releases'
+
+def version_key(text):
+    """2.7-beta.3 → (2, 7, 0, 3); the release 2.7 → (2, 7, 1, 0), above every beta of it. None for other text."""
+    m=re.fullmatch(r'v?(\d+)\.(\d+)(?:-beta\.(\d+))?',text.strip())
+    if not m:return None
+    return (int(m[1]),int(m[2]),0,int(m[3])) if m[3] else (int(m[1]),int(m[2]),1,0)
+
+def newer(current,releases):
+    """(version, page) of the newest published release above current, or None. A beta is offered only to someone
+    who runs a beta or an older release."""
+    mine=version_key(current)
+    if mine is None:return None
+    best=None
+    for r in releases:
+        key=version_key(r.get('tag_name',''))
+        if r.get('draft') or key is None or key<=mine:continue
+        if best is None or key>best[0]:best=(key,r['tag_name'].lstrip('v'),r.get('html_url') or PAGE)
+    return best[1:] if best else None
+
+def app_release(current,state,now=None):
+    """Asks GitHub at most once a day which release is the newest. Only the list of releases is fetched: nothing
+    about this computer is sent. Returns (version, page) or None; the answer of the last day is kept in state."""
+    now=now or time.time()
+    try:saved=json.loads(state.read_text(encoding='utf8'))
+    except (OSError,ValueError):saved={}
+    if now-saved.get('checked',0)<86400 and saved.get('current')==current:
+        return tuple(saved['newer']) if saved.get('newer') else None
+    found=newer(current,info(RELEASES))
+    tmp=state.with_suffix('.tmp')
+    tmp.write_text(json.dumps(dict(checked=now,current=current,newer=found)),encoding='utf8')
+    tmp.replace(state)
+    return found
