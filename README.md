@@ -10,7 +10,7 @@ The interface is in English or Russian: it follows the language of your system, 
 
 ## What you need
 
-- Windows 10 or 11, 64-bit. Linux works from source; macOS has not been tried yet.
+- Windows 10 or 11, 64-bit, or Linux x86-64 with glibc 2.17 or newer (Ubuntu, Debian, Fedora and the like): the archive `imurd-ai-…-linux-x64.tar.gz` brings its own Python, unpack it and run `./start.sh`. macOS works from source but has not been tried yet.
 - At least 8 GB of RAM, 16 GB is better. A GPU is optional but makes it faster.
 - No Python to install: it comes in the archive.
 

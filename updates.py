@@ -232,14 +232,18 @@ def version_key(text):
     if not m:return None
     return (int(m[1]),int(m[2]),0,int(m[3])) if m[3] else (int(m[1]),int(m[2]),1,0)
 
-def archive(release):
-    """The Windows archive of a release as dict(name, url, size, sha), or None. Only a file of this repository's
+def archive(release,system=None):
+    """The archive of a release for this system (win64 or linux-x64) as dict(name, url, size, sha), or None. Only a file of this repository's
     releases with the SHA-256 GitHub reports for it is accepted."""
+    import upgrade
+    system=system or upgrade.kind()
+    if not system:return None
     version=release.get('tag_name','').lstrip('v')
+    name=f'imurd-ai-{version}-{system}'+('.zip' if system=='win64' else '.tar.gz')
     for a in release.get('assets') or []:
         url=a.get('browser_download_url') or ''
         sha=(a.get('digest') or '').removeprefix('sha256:')
-        if (a.get('name')==f'imurd-ai-{version}-win64.zip' and url.startswith('https://github.com/imurd/imurd-ai/releases/download/')
+        if (a.get('name')==name and url.startswith('https://github.com/imurd/imurd-ai/releases/download/')
                 and re.fullmatch('[0-9a-f]{64}',sha) and isinstance(a.get('size'),int) and a['size']>0):
             return dict(name=a['name'],url=url,size=a['size'],sha=sha)
     return None

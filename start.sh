@@ -1,7 +1,11 @@
 #!/bin/sh
-# imurd AI on Linux: creates .venv on the first start, reinstalls packages when requirements.txt changes.
+# imurd AI on Linux. The archive of a release brings its own Python in python/; a copy of the repository creates
+# .venv on the first start and reinstalls packages when requirements.txt changes.
 cd "$(dirname "$0")" || exit 1
 export PYTHONUTF8=1
+if [ -x python/bin/python3 ]; then
+  exec python/bin/python3 manager.py "$@"
+fi
 if [ ! -x .venv/bin/python ]; then
   PY=$(command -v python3 || command -v python)
   if [ -z "$PY" ]; then

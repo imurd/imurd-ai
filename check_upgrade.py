@@ -1,8 +1,11 @@
 import check_support;check_support.isolate()
-import asyncio,json,tempfile,zipfile
+import asyncio,io,json,os,tarfile,tempfile,zipfile
 from pathlib import Path
 from unittest.mock import patch
 import core,updates,upgrade
+# The Windows case on every system; the Linux archive is named explicitly below.
+system=upgrade.kind()
+upgrade.kind=lambda:'win64'
 
 SHA='a'*64
 def release(version,**asset):
@@ -15,6 +18,18 @@ def archive(path,version,extra=()):
     top=f'imurd-ai-{version}-win64/'
     with zipfile.ZipFile(path,'w') as z:
         for name in ('imurd.exe','manager.py','python/python.exe','lang/en.json',*extra):z.writestr(top+name if not name.startswith('/') else name[1:],'x')
+    return path
+
+def linux_archive(path,version,extra=None):
+    top=f'imurd-ai-{version}-linux-x64/'
+    with tarfile.open(path,'w:gz') as t:
+        def add(name,data=b'x',mode=0o644):
+            info=tarfile.TarInfo(name);info.size=len(data);info.mode=mode
+            t.addfile(info,io.BytesIO(data))
+        for name in ('start.sh','manager.py','python/bin/python3.12'):add(top+name,mode=0o755 if name!='manager.py' else 0o644)
+        if os.name!='nt':
+            link=tarfile.TarInfo(top+'python/bin/python3');link.type=tarfile.SYMTYPE;link.linkname='python3.12';t.addfile(link)
+        if extra:add(extra)
     return path
 
 def old_folder(root):
@@ -68,6 +83,18 @@ def files():
         assert state['exe']==(new/'versions'/'b1'/'llama-server.exe').as_posix() and state['model']=='D:/elsewhere/m.gguf'
         # A path that only starts with the same letters is not inside the old folder.
         assert upgrade.repath(str(old)+'-copy/x',old,new)==str(old)+'-copy/x'
+        # The Linux archive: the same rules, modes and links inside the folder kept.
+        new=upgrade.unpack(linux_archive(d/'l.tar.gz','2.8'),old,'2.8')
+        assert new==d/'imurd-ai-2.8-linux-x64' and (new/'manager.py').is_file()
+        if os.name!='nt':assert os.access(new/'start.sh',os.X_OK) and (new/'python'/'bin'/'python3').is_symlink()
+        for extra in ('evil.sh','imurd-ai-3.0-linux-x64/x','imurd-ai-2.9-linux-x64/../../evil'):
+            try:upgrade.unpack(linux_archive(d/'e.tar.gz','2.9',extra),old,'2.9');raise AssertionError(extra)
+            except ValueError:pass
+            assert not upgrade.target(old,'2.9','linux-x64').exists() and not (d/'evil').exists() and not (d/'evil.sh').exists()
+        linux=release('2.8');linux['assets'].append(dict(name='imurd-ai-2.8-linux-x64.tar.gz',size=50,digest='sha256:'+'b'*64,
+            browser_download_url='https://github.com/imurd/imurd-ai/releases/download/v2.8/imurd-ai-2.8-linux-x64.tar.gz'))
+        assert updates.archive(linux,'linux-x64')['sha']=='b'*64 and updates.archive(linux,'win64')['sha']==SHA
+        assert updates.archive(release('2.8'),'linux-x64') is None
     print('files PASS')
 
 async def ui():

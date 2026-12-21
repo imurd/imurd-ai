@@ -972,7 +972,6 @@
 "Архив обновления устроен не так, как ожидалось. Ничего не изменено.": "The update archive is not laid out as expected. Nothing was changed.",
 "В новой папке уже есть {name}. Ничего не перенесено.": "The new folder already has {name}. Nothing was moved.",
 "Не удалось перенести данные ({e}): закройте программы, которые открыли модели или задания, и повторите. Всё осталось на месте.": "Could not move the data ({e}): close the programs that have models or jobs open and try again. Everything stayed where it was.",
-"У этого релиза нет архива для Windows. Скачайте его со страницы релиза.": "This release has no Windows archive. Download it from the release page.",
 "Вышла версия {version} (у вас {version2}). Кнопка ниже скачает её, перенесёт настройки, модели, сборки и задания и запустит. Что нового: {page}": "Version {version} is out (you have {version2}). The button below downloads it, moves the settings, models, builds and jobs over and starts it. What is new: {page}",
 "Обновить до {version}": "Update to {version}",
 "Вышла версия {version} (у вас {version2}): {page}. Это копия репозитория, обновите её командой git pull.": "Version {version} is out (you have {version2}): {page}. This is a copy of the repository: update it with git pull.",
@@ -990,5 +989,6 @@
 "Этот файл нельзя передать модели": "This file cannot be given to the model",
 "Файл {rel}{part}:\n```\n{body}\n```\n\n{question}": "File {rel}{part}:\n```\n{body}\n```\n\n{question}",
 " (начало)": " (beginning)",
-"(Раньше был приложен файл {rel}) {question}": "(The file {rel} was attached earlier) {question}"
+"(Раньше был приложен файл {rel}) {question}": "(The file {rel} was attached earlier) {question}",
+"У этого релиза нет архива для вашей системы. Скачайте его со страницы релиза.": "This release has no archive for your system. Download it from the release page."
 }

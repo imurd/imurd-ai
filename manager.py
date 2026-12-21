@@ -995,7 +995,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         upgrade.start(folder)
         self.notify(tr('Запускаю версию {version}…',version=release[0]),timeout=5)
         await asyncio.sleep(1.5)
-        self.exit()
+        # On Linux the new version takes over this terminal once the interface has closed.
+        self.exit(folder)
     def on_unmount(self):
         self.closing_app=True
         if hasattr(self,'s'):
@@ -1005,4 +1006,5 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
 
 if __name__=='__main__':
     companions.activate()
-    Manager().run()
+    new=Manager().run()
+    if isinstance(new,Path) and upgrade.kind()=='linux-x64':upgrade.restart(new)

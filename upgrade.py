@@ -1,8 +1,8 @@
-"""Update in one step for the Windows archive: download the new release, unpack it next to this folder, carry the
+"""Update in one step for the archives of Windows and Linux: download the new release, unpack it next to this folder, carry the
 person's settings, models, builds and jobs over, start the new version. The old folder stays as it was without the
 moved data: nothing is deleted, and until the move a failure leaves this version untouched."""
 from i18n import tr
-import json,os,re,shutil,subprocess,zipfile
+import json,os,re,shutil,subprocess,sys,tarfile,zipfile
 from pathlib import Path
 import updates
 
@@ -11,27 +11,48 @@ FILES=('settings.json','chat.json','state.json','projects.json','last-project.js
 # Large folders are moved: a rename on the same disk takes no time and no space. companions/mirrors is left: the
 # copies of tools for the isolated checks are made again, with access rights for the new folder.
 FOLDERS=('models','versions','jobs','briefs','companions','harness/pi')
-NAME=re.compile(r'imurd-ai-(\d+\.\d+(?:-beta\.\d+)?)-win64')
+def kind():
+    """The archive of this system: win64, linux-x64 or None where there is none."""
+    if os.name=='nt':return 'win64'
+    if sys.platform.startswith('linux') and os.uname().machine in ('x86_64','AMD64'):return 'linux-x64'
+    return None
 
 def portable(root):
-    """True for the unpacked Windows archive; a clone of the repository is updated with git."""
-    return os.name=='nt' and (root/'imurd.exe').is_file() and (root/'python'/'python.exe').is_file()
+    """True for an unpacked archive of a release; a clone of the repository is updated with git."""
+    if kind()=='win64':return (root/'imurd.exe').is_file() and (root/'python'/'python.exe').is_file()
+    if kind()=='linux-x64':return (root/'start.sh').is_file() and (root/'python'/'bin'/'python3').exists()
+    return False
 
-def target(root,version):
-    return root.parent/f'imurd-ai-{version}-win64'
+def target(root,version,system=None):
+    return root.parent/f'imurd-ai-{version}-{system or kind()}'
+
+def bad(names,top,needed):
+    return (not names or any(not n.startswith(top) or '..' in Path(n).parts or Path(n).is_absolute() or ':' in n or '\\' in n for n in names)
+        or any(top+n not in names for n in needed))
 
 def unpack(archive,root,version):
-    """The archive into a folder next to root. Every name must lie inside its one top folder imurd-ai-<version>-win64."""
-    dest=target(root,version)
+    """The archive into a folder next to root. Every name must lie inside its one top folder imurd-ai-<version>-<system>."""
+    system='win64' if str(archive).endswith('.zip') else 'linux-x64'
+    dest=target(root,version,system)
     if dest.exists():raise ValueError(tr('Папка {dest} уже есть. Переименуйте или удалите её и повторите обновление.',dest=dest))
     part=dest.with_name(dest.name+'.part')
     if part.exists():shutil.rmtree(part)
+    top=dest.name+'/'
+    if system=='linux-x64':
+        with tarfile.open(archive) as t:
+            members=t.getmembers()
+            if bad([m.name+('/' if m.isdir() else '') for m in members],top,('start.sh','manager.py')):
+                raise ValueError(tr('Архив обновления устроен не так, как ожидалось. Ничего не изменено.'))
+            part.mkdir()
+            for m in members:
+                m.name=m.name[len(top):] or '.'
+                if m.islnk():m.linkname=m.linkname[len(top):] if m.linkname.startswith(top) else '..'
+            # The 'data' filter refuses devices, absolute links and links that point outside the folder.
+            t.extractall(part,members=[m for m in members if m.name!='.'],filter='data')
+        part.rename(dest)
+        return dest
     with zipfile.ZipFile(archive) as z:
-        names=z.namelist()
-        top=dest.name+'/'
-        if not names or any(not n.startswith(top) or '..' in Path(n).parts or Path(n).is_absolute() or ':' in n or '\\' in n for n in names):
-            raise ValueError(tr('Архив обновления устроен не так, как ожидалось. Ничего не изменено.'))
-        if top+'imurd.exe' not in names or top+'manager.py' not in names:
+        if bad(z.namelist(),top,('imurd.exe','manager.py')):
             raise ValueError(tr('Архив обновления устроен не так, как ожидалось. Ничего не изменено.'))
         part.mkdir()
         for info in z.infolist():
@@ -98,11 +119,18 @@ def carry(old,new):
 def download(release,folder,report):
     """The archive of release (version, page, asset) into folder, checked against the SHA-256 GitHub publishes."""
     asset=release[2] if len(release)>2 else None
-    if not asset:raise ValueError(tr('У этого релиза нет архива для Windows. Скачайте его со страницы релиза.'))
+    if not asset:raise ValueError(tr('У этого релиза нет архива для вашей системы. Скачайте его со страницы релиза.'))
     path=folder/asset['name']
     updates.download(asset['url'],path,asset['sha'],asset['size'],report)
     return path
 
 def start(new):
-    """The new version in its own window; this one closes after."""
+    """Windows: the new version in its own window; this one closes after. Linux: the terminal is handed over when this
+    one has closed, see restart."""
+    if kind()!='win64':return
     subprocess.Popen([str(new/'imurd.exe')],cwd=new,creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0),close_fds=True)
+
+def restart(new):
+    """Linux: replaces this process by the new version in the same terminal, after the interface has closed."""
+    os.chdir(new)
+    os.execv('/bin/sh',['sh',str(new/'start.sh')])
