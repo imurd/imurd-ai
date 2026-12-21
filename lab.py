@@ -1,3 +1,4 @@
+from i18n import tr
 import csv, sqlite3, json, time, statistics
 from datetime import datetime
 import core as c
@@ -53,7 +54,7 @@ def tokens(count):
     end=encode('\n# Review the above functions and refactor them into one reusable function.\n')
     ids=encode(text)[:count-len(end)]+end
     if len(ids)!=count or not all(isinstance(i,int) for i in ids):
-        raise ValueError('Ошибка токенизации')
+        raise ValueError(tr('Ошибка токенизации'))
     return ids
 
 def measure(ids,out,abort):
@@ -63,9 +64,9 @@ def measure(ids,out,abort):
     def take(chunk):
         nonlocal first
         if abort.is_set():
-            raise InterruptedError('Прервано')
+            raise InterruptedError(tr('Прервано'))
         if chunk.get('truncated'):
-            raise ValueError('Запрос обрезан')
+            raise ValueError(tr('Запрос обрезан'))
         if chunk.get('content') and first is None:
             first=1000*(time.perf_counter()-begin)
         metrics.update(chunk.get('timings') or {})
@@ -73,7 +74,7 @@ def measure(ids,out,abort):
         seed=42,stream=True,ignore_eos=True),900,take)
     elapsed=time.perf_counter()-begin
     if not first or metrics.get('predicted_n')!=out or abs(metrics.get('prompt_n',-1)-len(ids))>1:
-        raise ValueError(f'Неполный замер: {metrics.get("prompt_n")} → {metrics.get("predicted_n")}')
+        raise ValueError(tr('Неполный замер: {metrics} → {metrics2}',metrics=metrics.get("prompt_n"),metrics2=metrics.get("predicted_n")))
     return [metrics['predicted_per_second'],metrics['prompt_per_second'],first,elapsed,metrics['prompt_n']]
 
 def record(sel,series,size,out,ctx,runs,peaks):
@@ -86,6 +87,6 @@ def record(sel,series,size,out,ctx,runs,peaks):
 def winner(data,e,m):
     eligible=[r for r in data if r[1:3]==(str(m),str(e)) and r[12]>=16384 and r[10]>=2048 and c.PROFILES.get(r[3])==json.loads(r[4])]
     if not eligible:
-        raise ValueError('Для выбора нужны замеры ≥16K с входом ≥2048')
+        raise ValueError(tr('Для выбора нужны замеры ≥16K с входом ≥2048'))
     last=max(eligible,key=lambda r:r[9])
     return min((r for r in eligible if r[9:12]==last[9:12]),key=lambda r:r[13])

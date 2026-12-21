@@ -3,6 +3,7 @@
 A model may come in parts (…-00001-of-00003.gguf): it is offered as one entry with all parts. A projector (mmproj)
 of the repository is offered with each model, so that a model which reads pictures gets it. Gated repositories are
 left out. The download path (updates.fetch_model) checks SHA-256 and size of every file from the same metadata."""
+from i18n import tr
 import re
 from pathlib import Path
 from urllib.parse import quote,urlencode
@@ -18,13 +19,13 @@ PROJECTOR=re.compile(r'(^|/)mmproj[^/]*\.gguf$',re.I)
 # The projector offered first: F16 is what llama.cpp makes and every build reads; BF16 and F32 are larger or slower.
 PROJECTORS=('f16','q8_0','bf16','f32')
 # Quantization: how it is described and which one is offered first.
-QUANTS=[('Q4_K_M','обычный выбор'),('Q4_K_S','чуть меньше Q4_K_M'),('Q4_0','обычный выбор, быстрее на процессоре'),
-    ('MXFP4','родной формат модели'),('Q5_K_M','точнее, больше'),('Q5_K_S','точнее, больше'),('Q6_K','почти без потерь, больше'),
-    ('Q8_0','почти без потерь, вдвое больше Q4'),('Q3_K_M','для слабых ПК, ошибается чаще'),('Q3_K_S','для слабых ПК, ошибается чаще'),
-    ('IQ4_XS','меньше Q4_K_M, почти так же точно'),('IQ3_M','для слабых ПК, ошибается чаще'),('IQ3_XXS','для слабых ПК, ошибается чаще'),
-    ('IQ2_M','влезает в слабый ПК, ошибается заметно чаще'),('IQ2_XXS','влезает в слабый ПК, ошибается заметно чаще'),
-    ('Q2_K','влезает в слабый ПК, ошибается заметно чаще'),('Q2_K_XL','влезает в слабый ПК, ошибается заметно чаще'),
-    ('IQ1_M','крайнее сжатие, качество сильно хуже'),('IQ1_S','крайнее сжатие, качество сильно хуже'),('TQ1_0','крайнее сжатие, качество сильно хуже')]
+QUANTS=[('Q4_K_M',tr('обычный выбор')),('Q4_K_S',tr('чуть меньше Q4_K_M')),('Q4_0',tr('обычный выбор, быстрее на процессоре')),
+    ('MXFP4',tr('родной формат модели')),('Q5_K_M',tr('точнее, больше')),('Q5_K_S',tr('точнее, больше')),('Q6_K',tr('почти без потерь, больше')),
+    ('Q8_0',tr('почти без потерь, вдвое больше Q4')),('Q3_K_M',tr('для слабых ПК, ошибается чаще')),('Q3_K_S',tr('для слабых ПК, ошибается чаще')),
+    ('IQ4_XS',tr('меньше Q4_K_M, почти так же точно')),('IQ3_M',tr('для слабых ПК, ошибается чаще')),('IQ3_XXS',tr('для слабых ПК, ошибается чаще')),
+    ('IQ2_M',tr('влезает в слабый ПК, ошибается заметно чаще')),('IQ2_XXS',tr('влезает в слабый ПК, ошибается заметно чаще')),
+    ('Q2_K',tr('влезает в слабый ПК, ошибается заметно чаще')),('Q2_K_XL',tr('влезает в слабый ПК, ошибается заметно чаще')),
+    ('IQ1_M',tr('крайнее сжатие, качество сильно хуже')),('IQ1_S',tr('крайнее сжатие, качество сильно хуже')),('TQ1_0',tr('крайнее сжатие, качество сильно хуже'))]
 
 def quant(name):
     """(quantization, description) from the file name, or ('', '')."""
@@ -55,7 +56,7 @@ def summary(m):
 
 def files(repo,params=None):
     """Downloadable files of repo as catalog entries (repo, file, gib, active_gib, note), smallest first."""
-    if not re.fullmatch(r'[\w.-]+/[\w.-]+',repo) or '..' in repo:raise ValueError('Неизвестный репозиторий')
+    if not re.fullmatch(r'[\w.-]+/[\w.-]+',repo) or '..' in repo:raise ValueError(tr('Неизвестный репозиторий'))
     sizes,projectors={},{}
     for item in updates.info(f'{API}/{quote(repo)}/tree/main?recursive=true'):
         path=item.get('path','')
@@ -79,7 +80,7 @@ def files(repo,params=None):
         # The projector takes memory but is not read for each token of text: speed counts only the weights.
         extra=projectors[proj]/hardware.GIB if proj else 0
         q,d=quant(path)
-        note=' · '.join(filter(None,[q,d,f'частей: {len(files)}' if m else '','+ картинки' if proj else '']))
+        note=' · '.join(filter(None,[q,d,tr('частей: {files}',files=len(files)) if m else '',tr('+ картинки') if proj else '']))
         out.append(dict(repo=repo,file=path,parts=files,mmproj=proj,gib=round(gib+extra,2),active_gib=round(active(path,gib,params),2),note=note))
     return sorted(out,key=lambda e:e['gib'])
 
@@ -118,21 +119,21 @@ def card(row,entry=None,hw=None,backend=None):
     if size:
         yes,no=next((y,n) for limit,y,n in hardware.SUITS if size<limit)
         moe=entry and entry['active_gib']<entry['gib']*0.5
-        lines+=[f'Размер · {size:.1f} млрд параметров'+(' · MoE: на каждый токен читает малую часть весов, быстро и на процессоре' if moe else ''),
-            f'Подходит: {yes}',f'Не стоит: {no}']
+        lines+=[tr('Размер · {size:.1f} млрд параметров',size=size)+(tr(' · MoE: на каждый токен читает малую часть весов, быстро и на процессоре') if moe else ''),
+            tr('Подходит: {yes}',yes=yes),tr('Не стоит: {no}',no=no)]
     if entry:
         need=entry['gib']*1.1+0.75
-        lines.append(f'Нужно ≈{need:.0f} ГиБ памяти (ОЗУ и видеопамять вместе) и ещё 2–3 ГиБ на окно контекста')
+        lines.append(tr('Нужно ≈{need:.0f} ГиБ памяти (ОЗУ и видеопамять вместе) и ещё 2–3 ГиБ на окно контекста',need=need))
         if hw is not None and backend:
             fits,fast,why=hardware.rate(entry,hw,backend)
-            lines.append('На этом ПК: '+('подходит' if fits and fast else 'поместится, но медленно' if fits else 'не поместится')+f' · {why}')
+            lines.append(tr('На этом ПК: ')+(tr('подходит') if fits and fast else tr('поместится, но медленно') if fits else tr('не поместится'))+f' · {why}')
         q,d=quant(entry['file'])
-        if q:lines.append(f'Квант {q} · {d}')
+        if q:lines.append(tr('Квант {q} · {d}',q=q,d=d))
     if entry and entry.get('mmproj'):
-        lines.append('Понимает картинки: вместе с моделью скачается '+entry['mmproj'].rpartition('/')[2]+'. Картинку можно отправить в чате в браузере (кнопка «Открыть в браузере»)')
-    elif row.get('vision'):lines.append('Модель для картинок, но файла mmproj в репозитории нет: будет работать только с текстом')
-    if entry and len(entry.get('parts') or [])>1:lines.append(f'Модель из {len(entry["parts"])} частей: скачаются все, в списке будет одна')
-    if row.get('license'):lines.append('Лицензия · '+row['license'])
-    if row.get('gated'):lines.append('Требует входа на Hugging Face: программа такие модели не скачивает')
-    if row['id'].split('/')[0] not in TRUSTED:lines.append('Автор не из списка проверенных: файл может быть сломан или с ошибками в шаблоне чата')
+        lines.append(tr('Понимает картинки: вместе с моделью скачается ')+entry['mmproj'].rpartition('/')[2]+tr('. Картинку можно отправить в чате в браузере (кнопка «Открыть в браузере»)'))
+    elif row.get('vision'):lines.append(tr('Модель для картинок, но файла mmproj в репозитории нет: будет работать только с текстом'))
+    if entry and len(entry.get('parts') or [])>1:lines.append(tr('Модель из {parts} частей: скачаются все, в списке будет одна',parts=len(entry["parts"])))
+    if row.get('license'):lines.append(tr('Лицензия · ')+row['license'])
+    if row.get('gated'):lines.append(tr('Требует входа на Hugging Face: программа такие модели не скачивает'))
+    if row['id'].split('/')[0] not in TRUSTED:lines.append(tr('Автор не из списка проверенных: файл может быть сломан или с ошибками в шаблоне чата'))
     return lines

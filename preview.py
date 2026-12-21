@@ -1,6 +1,7 @@
 """Preview of a job copy for the person: serves the page or starts the project's dev server, takes screenshots at
 desktop and phone width with a headless browser and collects the page's console messages and the server output.
 The browser runs with an empty profile of its own; the user's browser profile is never touched."""
+from i18n import tr
 import functools,os,re,shutil,socket,subprocess,tempfile,threading,time
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
@@ -53,8 +54,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
 def start_dev(folder,root,script,log,report=lambda m:None):
     """npm run <script> with the job's copy of the packages. Returns (url, process, packages)."""
     if not work.link_modules_possible(root):
-        raise ValueError('Для предпросмотра через npm установите пакеты в исходном проекте (npm install).')
-    report('Предпросмотр · готовлю пакеты')
+        raise ValueError(tr('Для предпросмотра через npm установите пакеты в исходном проекте (npm install).'))
+    report(tr('Предпросмотр · готовлю пакеты'))
     modules=work.attach_modules(folder,root,report)
     port=free_port()
     env=dict(os.environ,PORT=str(port),BROWSER='none',FORCE_COLOR='0',NO_COLOR='1')
@@ -71,7 +72,7 @@ def start_dev(folder,root,script,log,report=lambda m:None):
     work.stop_tree(proc)
     out.close()
     packages.detach(modules)
-    raise ValueError(f'npm run {script} не показал адрес за 90 с. Журнал: {log}')
+    raise ValueError(tr('npm run {script} не показал адрес за 90 с. Журнал: {log}',script=script,log=log))
 
 def shoot(exe,url,png,width,height):
     """Screenshot and the console messages of the page itself."""
@@ -83,16 +84,16 @@ def shoot(exe,url,png,width,height):
             f'--user-data-dir={profile}','--enable-logging=stderr','--v=0','--virtual-time-budget=4000',
             f'--window-size={width},{height}',f'--screenshot={png}',url],capture_output=True,text=True,errors='replace',timeout=90)
     console=[m[1] for m in re.finditer(r'CONSOLE[^\]]*\] (.+?), source: (?!chrome-extension)',r.stderr)]
-    if not png.is_file():raise ValueError('Браузер не сделал снимок: '+r.stderr[-300:])
+    if not png.is_file():raise ValueError(tr('Браузер не сделал снимок: ')+r.stderr[-300:])
     return console
 
 def run(root,report=lambda m:None):
     """Screenshots of the job copy in root/preview. Returns dict(images, console, url, log)."""
     folder=root/'project'
     exe=browser()
-    if not exe:raise ValueError('Нужен браузер на основе Chromium: Edge, Chrome или Chromium.')
+    if not exe:raise ValueError(tr('Нужен браузер на основе Chromium: Edge, Chrome или Chromium.'))
     kind=target(folder)
-    if not kind:raise ValueError('Нечего показать: нет index.html и скриптов dev, start или preview в package.json.')
+    if not kind:raise ValueError(tr('Нечего показать: нет index.html и скриптов dev, start или preview в package.json.'))
     out=root/'preview'
     shutil.rmtree(out,ignore_errors=True)
     out.mkdir()
@@ -100,14 +101,14 @@ def run(root,report=lambda m:None):
     proc=modules=server=None
     try:
         if kind[0]=='static':
-            report('Предпросмотр · раздаю '+str(kind[1].relative_to(folder) or '.'))
+            report(tr('Предпросмотр · раздаю ')+str(kind[1].relative_to(folder) or '.'))
             url,server=serve(kind[1])
         else:
-            report(f'Предпросмотр · npm run {kind[1]}')
+            report(tr('Предпросмотр · npm run {kind}',kind=kind[1]))
             url,proc,modules=start_dev(folder,root,kind[1],log,report)
         images=[];console=[]
         for name,width,height in SIZES:
-            report(f'Предпросмотр · снимок {name} {width}×{height}')
+            report(tr('Предпросмотр · снимок {name} {width}×{height}',name=name,width=width,height=height))
             png=out/f'{name}.png'
             console+=shoot(exe,url,png,width,height)
             images.append(png)

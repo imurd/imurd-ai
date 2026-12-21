@@ -1,3 +1,4 @@
+from i18n import tr
 import json, re, time, socket, subprocess, sqlite3, statistics
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ if not (ROOT/'settings.json').exists():
     (ROOT/'settings.json').write_bytes((ROOT/'settings.example.json').read_bytes())
 try:CFG=json.loads((ROOT/'settings.json').read_text(encoding='utf-8-sig'))
 except ValueError as e:
-    raise SystemExit(f'settings.json повреждён ({e}). Исправьте его или удалите: при запуске он будет создан заново из settings.example.json, свои профили придётся добавить снова.')
+    raise SystemExit(tr('settings.json повреждён ({e}). Исправьте его или удалите: при запуске он будет создан заново из settings.example.json, свои профили придётся добавить снова.',e=e))
 PORT=CFG['port']
 URL=f'http://127.0.0.1:{PORT}'
 LOGS=ROOT/'logs'
@@ -106,7 +107,7 @@ def models():
 def model_label(p):
     label=share.foreign().get(p)
     m=PART.search(p.name)
-    tags=''.join([f'  /  частей: {m[2].lstrip("0")}' if m else '','  /  картинки' if projector(p) else ''])
+    tags=''.join([tr('  /  частей: {m}',m=m[2].lstrip("0")) if m else '',tr('  /  картинки') if projector(p) else ''])
     size=f'{model_size(p)/2**30:.2f} GiB'
     return f'{label}  /  {size}{tags}' if label else f'{p.name}  /  {size}{tags}  /  {p.parent.name[:8]}'
 
@@ -168,13 +169,13 @@ class Server:
     def start(self,selection):
         exe,model,name=selection
         if self.alive():
-            raise ValueError('Сервер уже работает')
+            raise ValueError(tr('Сервер уже работает'))
         if not exe.is_file() or not model.is_file():
-            raise FileNotFoundError('Проверьте пути')
+            raise FileNotFoundError(tr('Проверьте пути'))
         with socket.socket() as s:
             s.settimeout(.35)
             if s.connect_ex(('127.0.0.1',PORT))==0:
-                raise ValueError('Порт занят. Настройки и тесты → Порт, CUDA и экспорт настроек')
+                raise ValueError(tr('Порт занят. Настройки и тесты → Порт, CUDA и экспорт настроек'))
         profile=PROFILES[name]
         device=[]
         if not {'-dev','--device'}&set(profile):
@@ -182,7 +183,7 @@ class Server:
             if chosen:device=['--device',chosen]
         # A projector beside the model lets it read pictures (in the browser chat of llama-server).
         proj=projector(model) if not {'--mmproj','-mm','--no-mmproj'}&set(profile) else None
-        if not complete(model):raise ValueError('Не хватает частей модели '+model.name+': скачайте её заново')
+        if not complete(model):raise ValueError(tr('Не хватает частей модели ')+model.name+tr(': скачайте её заново'))
         args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(PORT),'-np','1',*device,*(['--mmproj',str(proj)] if proj else []),* ([] if '-fa' in profile or '--flash-attn' in profile else ['-fa','auto']),*profile]
         self.log=LOGS/(datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
         with self.log.open('wb') as f:
@@ -208,14 +209,14 @@ def sample(n,abort):
     def collect(data):
         nonlocal first
         if abort.is_set():
-            raise InterruptedError('Прервано')
+            raise InterruptedError(tr('Прервано'))
         if first is None and data.get('content'):
             first=time.monotonic()-start
         timings.update(data.get('timings') or {})
     api('/completion',{'prompt':'Write a long technical guide on Linux memory management.',
         'stream':True,'temperature':0,'seed':42,'cache_prompt':False,'ignore_eos':True,'n_predict':n},180,collect)
     if timings.get('predicted_n')!=n or not timings.get('predicted_per_second'):
-        raise ValueError('Нет полного замера timings')
+        raise ValueError(tr('Нет полного замера timings'))
     return [timings['predicted_per_second'],timings.get('prompt_per_second',0),1000*(first or 0)]
 
 def history(row=None):

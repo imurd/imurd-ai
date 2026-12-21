@@ -1,3 +1,4 @@
+from i18n import tr
 import ast,csv,html,json,operator,os,re,sqlite3,statistics,subprocess,time
 from pathlib import Path
 from datetime import datetime
@@ -7,16 +8,16 @@ import lab
 BASE='Qwen Coding 32K'
 c.template(BASE,'--fit on --fit-target 1024 -c 32768 -t 16 --load-mode none -ctk f16 -ctv f16 -fa auto'.split())
 PRESETS={'Быстрый':(512,128),'Чат':(2048,512),'Код':(4096,1024),'Модуль':(8192,1024),'Рефакторинг':(16384,2048),'Агент':(24576,2048),'Стресс':(28672,2048),'Длинный ответ':(4096,4096)}
-MODES={'run':'Замер','ctx':'Контекст','cache':'KV-кеш','quality':'Задачи Python','soak':'Стабильность','compare':'Две модели','tune':'Подбор 32K','agent':'OpenCode · оценка'}
+MODES={'run':tr('Замер'),'ctx':tr('Контекст'),'cache':tr('KV-кеш'),'quality':tr('Задачи Python'),'soak':tr('Стабильность'),'compare':tr('Две модели'),'tune':tr('Подбор 32K'),'agent':tr('OpenCode · оценка')}
 DETAIL={
-'run':'Синтетический Python · меняйте размеры вручную или выберите шаблон.',
-'ctx':'Вход 512 → 2048 → 4096 → 8192 → 16384 → 24576 → 28672. Выход фиксирован.',
-'cache':'Холодный → повтор → +256 → +1024 → правка в середине. Выход задаётся ниже.',
-'quality':'3 задачи на целочисленные выражения · 256 токенов на ответ · без запуска чужого кода.',
-'soak':'Непрерывные запросы выбранного размера. Число повторов задаёт длительность в запросах.',
-'compare':'Текущая и вторая модель с одинаковым профилем. Будет перезапуск и сброс чата.',
-'tune':'6 вариантов 32K · 12/16/24 потока × default/none. Смена профиля очищает чат.',
-'agent':'Синтетический цикл · код, дополнение +256, три задачи. Итог — баллы и время.'}
+'run':tr('Синтетический Python · меняйте размеры вручную или выберите шаблон.'),
+'ctx':tr('Вход 512 → 2048 → 4096 → 8192 → 16384 → 24576 → 28672. Выход фиксирован.'),
+'cache':tr('Холодный → повтор → +256 → +1024 → правка в середине. Выход задаётся ниже.'),
+'quality':tr('3 задачи на целочисленные выражения · 256 токенов на ответ · без запуска чужого кода.'),
+'soak':tr('Непрерывные запросы выбранного размера. Число повторов задаёт длительность в запросах.'),
+'compare':tr('Текущая и вторая модель с одинаковым профилем. Будет перезапуск и сброс чата.'),
+'tune':tr('6 вариантов 32K · 12/16/24 потока × default/none. Смена профиля очищает чат.'),
+'agent':tr('Синтетический цикл · код, дополнение +256, три задачи. Итог — баллы и время.')}
 TUNING=[]
 for t in [12,16,24]:
     for load in ['default','none']:
@@ -45,7 +46,7 @@ def ask(ids,n,abort,cache=False):
         if abort.is_set():
             raise InterruptedError()
         if d.get('truncated') or d.get('error'):
-            raise ValueError('Обрезка входа или ошибка API')
+            raise ValueError(tr('Обрезка входа или ошибка API'))
         if first is None and d.get('content'):
             first=(time.perf_counter()-begin)*1000
         timings.update(d.get('timings') or {})
@@ -55,17 +56,17 @@ def ask(ids,n,abort,cache=False):
         id_slot=0,ignore_eos=True,seed=42),900,take)
     p=timings.get('prompt_n')
     if p is None or first is None or timings.get('predicted_n')!=n or not timings.get('predicted_per_second'):
-        raise ValueError('Нет полных данных timings')
+        raise ValueError(tr('Нет полных данных timings'))
     if not cache and abs(len(ids)-p)>1:
-        raise ValueError(f'Вход {len(ids)}, обработано {p}. Проверьте кеш.')
+        raise ValueError(tr('Вход {ids}, обработано {p}. Проверьте кеш.',ids=len(ids),p=p))
     reused=timings.get('cache_n')
     origin='API'
     if reused is None:
         reused=max(0,len(ids)-p)
-        origin='оценка'
+        origin=tr('оценка')
     if abs(reused+p-len(ids))>1:
         reused=None
-        origin='нет данных'
+        origin=tr('нет данных')
     return dict(seconds=time.perf_counter()-begin,ttft=first,speed=timings['predicted_per_second'],
         prompt=timings.get('prompt_per_second') or 0,processed=p,reused=reused,
         cache_pct=min(100,100*reused/len(ids)) if reused!=None else None,source=origin)
@@ -146,7 +147,7 @@ def trial(mode,label,size,out,abort,base,extra):
         i=len(ids)//2
         ids[i]=next((v for v in extra if v!=ids[i]),ids[i])
         if ids[i]==base[i]:
-            raise ValueError('Не найден другой токен для правки')
+            raise ValueError(tr('Не найден другой токен для правки'))
     return ask(ids,out,abort,True)
 
 def store(row=None):
@@ -173,7 +174,7 @@ def summarize(meta,runs,peaks):
 def export(root):
     rows=store()
     if not rows:
-        raise ValueError('Нет замеров Лаборатории')
+        raise ValueError(tr('Нет замеров Лаборатории'))
     stem=root/datetime.now().strftime('Lab-%Y%m%d-%H%M%S')
     with stem.with_suffix('.csv').open('w',encoding='utf-8-sig',newline='') as f:
         headers=list(dict.fromkeys(k for r in rows for k in r))
@@ -182,20 +183,20 @@ def export(root):
         for r in rows:
             w.writerow({k:json.dumps(v,ensure_ascii=False) if isinstance(v,list) else "'"+v if isinstance(v,str) and v.startswith(('=','+','-','@')) else v for k,v in r.items()})
     esc=lambda s:html.escape(str(s))
-    page=['<meta charset=utf-8><title>'+c.NAME+' · '+c.VERSION+'</title><style>body{font:16px system-ui;background:#101a28;color:#e2ecf4;margin:4%}h2{color:#69dfca}td,th{padding:7px;text-align:right;border-bottom:1px solid #345}b{display:inline-block;background:#3287c8;height:12px}summary{cursor:pointer;padding:12px}</style><h1>LocalAI · Лаборатория</h1><p>Медианы по запросам. Разброс σ по времени указан в секундах. Графики масштабируются внутри серии.</p>']
+    page=['<meta charset=utf-8><title>'+c.NAME+' · '+c.VERSION+tr('</title><style>body{font:16px system-ui;background:#101a28;color:#e2ecf4;margin:4%}h2{color:#69dfca}td,th{padding:7px;text-align:right;border-bottom:1px solid #345}b{display:inline-block;background:#3287c8;height:12px}summary{cursor:pointer;padding:12px}</style><h1>LocalAI · Лаборатория</h1><p>Медианы по запросам. Разброс σ по времени указан в секундах. Графики масштабируются внутри серии.</p>')]
     for batch in dict.fromkeys(r['batch'] for r in rows):
         group=[r for r in reversed(rows) if r['batch']==batch]
         page.append(f'<h2>{esc(batch)} · {esc(MODES[group[0]["mode"]])}</h2>')
-        for key,title in [('speed','Генерация · ток/с'),('ttft','До текста · мс'),('seconds','Весь запрос · с')]:
+        for key,title in [('speed',tr('Генерация · ток/с')),('ttft',tr('До текста · мс')),('seconds',tr('Весь запрос · с'))]:
             mx=max(r.get(key,0) for r in group)
             if mx:
                 page.append('<h3>'+title+'</h3>')
                 for r in group:
-                    page.append(f'<div>{esc(Path(r["model"]).stem)} · {esc(r["profile"])} · {esc(r["label"])} ({r["input"]}) <b style="width:{40*r.get(key,0)/mx}%"></b> {r.get(key,"—")}</div>')
-        page.append('<table><tr>'+''.join('<th>'+x+'</th>' for x in 'Тест Вход Выход N Медиана Среднее σ Кеш% RAM VRAM Подкачка CPU°C GPU°C Баллы'.split())+'</tr>')
+                    page.append(f'<div>{esc(Path(r["model"]).stem)} · {esc(r["profile"])} · {esc(tr(r["label"]))} ({r["input"]}) <b style="width:{40*r.get(key,0)/mx}%"></b> {r.get(key,"—")}</div>')
+        page.append('<table><tr>'+''.join('<th>'+x+'</th>' for x in tr('Тест Вход Выход N Медиана Среднее σ Кеш% RAM VRAM Подкачка CPU°C GPU°C Баллы').split())+'</tr>')
         for r in group:
             page.append('<tr>'+''.join('<td>'+esc(r.get(k,'—'))+'</td>' for k in 'label input output count seconds seconds_mean seconds_sd cache_pct ram_gib vram_mib page_mib cpu_c gpu_c score'.split())+'</tr>')
-        page.append('</table><details><summary>Параметры и сырые данные</summary><pre>'+esc(json.dumps(group,indent=2,ensure_ascii=False))+'</pre></details>')
+        page.append(tr('</table><details><summary>Параметры и сырые данные</summary><pre>')+esc(json.dumps(group,indent=2,ensure_ascii=False))+'</pre></details>')
     file=stem.with_suffix('.html')
     file.write_text(''.join(page),encoding='utf8')
     return file

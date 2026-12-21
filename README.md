@@ -4,7 +4,7 @@
 
 A program that runs an AI model on your own computer: no cloud, no account, no fees. It picks a model that fits your hardware, downloads it and sets it up. You can chat with the model or give it a coding task: the agent works on a **copy** of your project, and its edits reach your project only after you review and accept them.
 
-The user interface is in Russian. Models run with [llama.cpp](https://github.com/ggml-org/llama.cpp); coding tasks are done by the [OpenCode](https://opencode.ai) agent.
+The interface is in English or Russian: it follows the language of your system, `F2` switches it. Models run with [llama.cpp](https://github.com/ggml-org/llama.cpp); coding tasks are done by the [OpenCode](https://opencode.ai) agent.
 
 > **This is a beta.** Review the edits before you apply them. Checks run code the agent wrote; on Windows and Linux they run isolated, without network and without access to your files.
 
@@ -18,26 +18,30 @@ The user interface is in Russian. Models run with [llama.cpp](https://github.com
 
 1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases) and unpack it into any folder.
 2. Run `imurd.exe`. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**.
-3. Open **Модель** → **Подбор под этот компьютер** → **Скачать и настроить**. The program installs llama.cpp, downloads a model that fits and sets it up. To pick another one, open **Другие модели…** and search Hugging Face.
-4. Ask something on the **Чат** tab. Or open **Задача**, choose your project folder, describe the task in your own words and run it.
+3. Open **Model** → **Setup for this computer** → **Download and set up**. The program installs llama.cpp, downloads a model that fits and sets it up. To pick another one, open **Other models…** and search Hugging Face.
+4. Ask something on the **Chat** tab. Or open **Task**, choose your project folder, describe the task in your own words and run it.
 
-When a new version comes out, the program says so on the **Обновления** tab.
+When a new version comes out, the program says so on the **Updates** tab.
 
 ## What it looks like
 
 Setup for this computer: the program found the GPU and memory and offers a model that fits.
 
-![Setup for this computer](docs/img/model.png)
+![Setup for this computer](docs/img/model-en.png)
 
-**Другие модели…**: a Hugging Face search with a card for each file — the memory it needs, whether it fits this PC, the license.
+**Other models…**: a Hugging Face search with a card for each file — the memory it needs, whether it fits this PC, the license.
 
 ![Other models](docs/img/other-models.png)
 
 Launch parameters without a command line: the context window, threads, GPU layers, MoE experts, the cache. Each field has a hint and the llama-server key, and the program builds the argument line itself.
 
-![Launch parameters](docs/img/settings.png)
+![Launch parameters](docs/img/settings-en.png)
 
 ![Server arguments](docs/img/settings-args.png)
+
+A task: the project folder, the task in your own words and how to check the edits.
+
+![Task](docs/img/task-en.png)
 
 The outcome of a task: the agent fixed a bug in a copy of the project, the tests passed isolated, and the edits wait for your decision.
 

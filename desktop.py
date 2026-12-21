@@ -1,6 +1,7 @@
 """Desktop integration: notifications, folder dialog, desktop shortcut, VS Code. On Windows text reaches PowerShell
 through environment variables only, never through the script itself. On Linux: notify-send, zenity or kdialog,
 .desktop files."""
+from i18n import tr
 import os,shutil,subprocess,sys
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def pick_folder(title,start=''):
     if sys.platform=='darwin':return pick_folder_mac(title)
     if os.name!='nt':return pick_folder_linux(title,start)
     r=powershell(FOLDER,dict(IMURD_TITLE=title,IMURD_START=str(start or '')))
-    if r.returncode:raise ValueError('Диалог недоступен. Вставьте путь вручную.')
+    if r.returncode:raise ValueError(tr('Диалог недоступен. Вставьте путь вручную.'))
     return r.stdout.decode('utf8',errors='replace').strip()
 
 SHORTCUT=r"""$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:IMURD_LINK)
@@ -68,7 +69,7 @@ def pick_folder_linux(title,start):
     base=str(Path(start))+'/' if start and Path(start).is_dir() else str(Path.home())+'/'
     if shutil.which('zenity'):args=['zenity','--file-selection','--directory','--title',title,'--filename',base]
     elif shutil.which('kdialog'):args=['kdialog','--getexistingdirectory',base,'--title',title]
-    else:raise ValueError('Нет zenity или kdialog для диалога выбора папки. Вставьте путь вручную.')
+    else:raise ValueError(tr('Нет zenity или kdialog для диалога выбора папки. Вставьте путь вручную.'))
     r=subprocess.run(args,capture_output=True,text=True,errors='replace')
     # Both return 1 when the dialog is cancelled.
     return r.stdout.strip() if r.returncode==0 else ''
@@ -80,11 +81,11 @@ def desktop():
         try:path=subprocess.run(['xdg-user-dir','DESKTOP'],capture_output=True,text=True,timeout=10).stdout.strip()
         except (OSError,subprocess.SubprocessError):path=''
         path=Path(path) if path else Path.home()/'Desktop'
-        if not path.is_dir():raise ValueError('Не найден рабочий стол')
+        if not path.is_dir():raise ValueError(tr('Не найден рабочий стол'))
         return path
     r=powershell("[Console]::OutputEncoding=[Text.Encoding]::UTF8;[Console]::Write([Environment]::GetFolderPath('Desktop'))",timeout=20)
     path=r.stdout.decode('utf8',errors='replace').strip()
-    if r.returncode or not path:raise ValueError('Не найден рабочий стол')
+    if r.returncode or not path:raise ValueError(tr('Не найден рабочий стол'))
     return Path(path)
 
 def shortcut(name,target,description,icon=None):
@@ -94,7 +95,7 @@ def shortcut(name,target,description,icon=None):
     link=desktop()/(name+'.lnk')
     r=powershell(SHORTCUT,dict(IMURD_LINK=str(link),IMURD_TARGET=str(target),IMURD_DIR=str(Path(target).parent),
         IMURD_TITLE=description,IMURD_ICON=str(icon or os.environ.get('SystemRoot',r'C:\Windows')+r'\System32\shell32.dll,13')),timeout=30)
-    if r.returncode or not link.exists():raise ValueError('Не удалось создать ярлык: '+r.stderr.decode('utf8',errors='replace')[-300:])
+    if r.returncode or not link.exists():raise ValueError(tr('Не удалось создать ярлык: ')+r.stderr.decode('utf8',errors='replace')[-300:])
     return link
 
 def mac_shortcut(name,target):

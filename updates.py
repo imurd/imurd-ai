@@ -1,3 +1,4 @@
+from i18n import tr
 import time
 import hashlib,json,os,re,shutil,subprocess,tarfile,tempfile,zipfile
 from pathlib import Path
@@ -18,19 +19,19 @@ def info(url):
 def download(url,path,digest,size,report):
     """Downloads into path and checks SHA-256. A partial path of an interrupted attempt is continued, not restarted."""
     if not re.fullmatch('[0-9a-f]{64}',digest or ''):
-        raise ValueError('Нет SHA-256, установка отменена')
+        raise ValueError(tr('Нет SHA-256, установка отменена'))
     done=path.stat().st_size if path.exists() else 0
     if done>size:
         path.unlink()
         done=0
     if shutil.disk_usage(path.parent).free < size-done+512*2**20:
-        raise ValueError('Недостаточно места')
+        raise ValueError(tr('Недостаточно места'))
     h=hashlib.sha256()
     if done:
         with path.open('rb') as f:
             while buf:=f.read(8*2**20):
                 h.update(buf)
-                report(f'Докачка · проверяю уже скачанные {f.tell()/2**20:.0f}/{done/2**20:.0f} MiB')
+                report(tr('Докачка · проверяю уже скачанные {f:.0f}/{done:.0f} MiB',f=f.tell()/2**20,done=done/2**20))
     report(f'{100*done/size:.0f}% · {path.name} · {size/2**20:.1f} MiB')
     start=time.monotonic()
     with (fetch(url,done) if done else fetch(url)) as r:
@@ -43,66 +44,66 @@ def download(url,path,digest,size,report):
                 f.write(chunk)
                 h.update(chunk)
                 if f.tell()>size:
-                    raise ValueError('Сервер прислал лишние байты')
+                    raise ValueError(tr('Сервер прислал лишние байты'))
                 speed=(f.tell()-done)/max(.01,time.monotonic()-start)
-                report(f'{100*f.tell()/size:.1f}% · {f.tell()/2**20:.1f}/{size/2**20:.1f} MiB · {speed/2**20:.1f} MiB/s · осталось ≈{(size-f.tell())/max(speed,1):.0f} с')
-    report('Проверка SHA-256 · '+path.name)
+                report(tr('{v:.1f}% · {f:.1f}/{size:.1f} MiB · {speed:.1f} MiB/s · осталось ≈{size2:.0f} с',v=100*f.tell()/size,f=f.tell()/2**20,size=size/2**20,speed=speed/2**20,size2=(size-f.tell())/max(speed,1)))
+    report(tr('Проверка SHA-256 · ')+path.name)
     if h.hexdigest()!=digest or path.stat().st_size!=size:
         path.unlink(missing_ok=True)
-        raise ValueError('Ошибка проверки SHA-256 или размера. Файл удалён, следующая попытка скачает его заново.')
+        raise ValueError(tr('Ошибка проверки SHA-256 или размера. Файл удалён, следующая попытка скачает его заново.'))
 
 def repo(path):
     name=next((p.name for p in path.parents if p.name.startswith('models--')),None)
     if name is None:
-        raise ValueError('Модель не из кеша Hugging Face: она обновляется в своей программе (LM Studio или Ollama)')
+        raise ValueError(tr('Модель не из кеша Hugging Face: она обновляется в своей программе (LM Studio или Ollama)'))
     repo=name[8:].replace('--','/')
     if not re.fullmatch(r'[\w.-]+/[\w.-]+',repo) or '..' in repo:
-        raise ValueError('Неизвестный репозиторий')
+        raise ValueError(tr('Неизвестный репозиторий'))
     return repo
 
 def snapshot(path):
     for p in path.parents:
         if p.parent.name=='snapshots':
             return p
-    raise ValueError('Требуется путь к snapshot Hugging Face')
+    raise ValueError(tr('Требуется путь к snapshot Hugging Face'))
 
 def model_meta(path):
     name=repo(path)
     snap=snapshot(path)
     rel=path.relative_to(snap).as_posix()
     if re.search(r'-\d{5}-of-\d{5}\.gguf$',rel,re.I):
-        raise ValueError('Обновление многотомных GGUF отдельно отключено')
+        raise ValueError(tr('Обновление многотомных GGUF отдельно отключено'))
     return (name,snap,rel,*remote(name,rel))
 
 def verify_file(path,digest,size,report):
     if path.stat().st_size!=size:
-        raise ValueError('Размер локального файла отличается от ожидаемого')
+        raise ValueError(tr('Размер локального файла отличается от ожидаемого'))
     h=hashlib.sha256()
     with path.open('rb') as f:
         while buf:=f.read(8*2**20):
             h.update(buf)
             report(f'{f.tell()*100/size:.1f}% · SHA-256 · {path.name}')
     if h.hexdigest()!=digest:
-        raise ValueError('SHA-256 не совпадает. Исходный файл не изменён.')
+        raise ValueError(tr('SHA-256 не совпадает. Исходный файл не изменён.'))
 
 def remote(name,rel):
     """Revision, SHA-256 and size of one file in a Hugging Face repository."""
     data=info('https://huggingface.co/api/models/'+name+'?blobs=true')
     rev=data['sha']
     if not re.fullmatch('[a-f0-9]{40}',rev):
-        raise ValueError('Некорректная ревизия')
+        raise ValueError(tr('Некорректная ревизия'))
     item=next((x for x in data['siblings'] if x['rfilename']==rel),None)
     if not item:
-        raise ValueError('В репозитории нет файла '+rel)
+        raise ValueError(tr('В репозитории нет файла ')+rel)
     digest=item.get('lfs',{}).get('sha256','')
     if not re.fullmatch('[0-9a-f]{64}',digest) or not item.get('size'):
-        raise ValueError('Нет размера или LFS SHA-256')
+        raise ValueError(tr('Нет размера или LFS SHA-256'))
     return rev,digest,item['size']
 
 def fetch_model(root,name,rel,report):
     """Download a catalog model into root/models--*/snapshots/<rev>/ and verify it."""
     if not re.fullmatch(r'[\w.-]+/[\w.-]+',name) or '..' in name or not re.fullmatch(r'[\w.-]+(/[\w.-]+)*\.gguf',rel) or '..' in rel:
-        raise ValueError('Неизвестная модель')
+        raise ValueError(tr('Неизвестная модель'))
     rev,digest,size=remote(name,rel)
     dest=root/('models--'+name.replace('/','--'))/'snapshots'/rev/rel
     if dest.exists():
@@ -119,7 +120,7 @@ def place(root,name,rel,rev,digest,size,dest,report):
     with file.open('rb') as f:
         if f.read(4)!=b'GGUF':
             file.unlink()
-            raise ValueError('Нет сигнатуры GGUF')
+            raise ValueError(tr('Нет сигнатуры GGUF'))
     file.rename(dest)
     return dest
 
@@ -166,7 +167,7 @@ def engine_meta(backend=None):
                 continue
             if runtime is None or runtime in assets:
                 return tag,assets,binary,runtime
-    raise ValueError(f'В последних релизах нет сборки {backend} x64')
+    raise ValueError(tr('В последних релизах нет сборки {backend} x64',backend=backend))
 
 def engine(root,report,offer=None):
     tag,assets,binary,runtime=offer or engine_meta()
@@ -182,11 +183,11 @@ def engine(root,report,offer=None):
             if key is None:
                 continue
             if key not in assets:
-                raise ValueError('Нет CUDA runtime для этой сборки')
+                raise ValueError(tr('Нет CUDA runtime для этой сборки'))
             a=assets[key]
             file=Path(tmp)/key
             download(a['browser_download_url'],file,(a.get('digest') or '').removeprefix('sha256:'),a['size'],report)
-            report('Распаковка · '+key)
+            report(tr('Распаковка · ')+key)
             if key.endswith('.zip'):
                 with zipfile.ZipFile(file) as z:
                     for i in z.infolist():
@@ -196,12 +197,12 @@ def engine(root,report,offer=None):
                                 shutil.copyfileobj(src,out)
             else:
                 untar(file,stage)
-        report('Проверка --list-devices · '+tag)
+        report(tr('Проверка --list-devices · ')+tag)
         check=subprocess.run([str(stage/system.SERVER),'--list-devices'],cwd=stage,
             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
         device=hardware.DEVICE.get(backend)
         if check.returncode or (device and device.encode() not in check.stdout):
-            raise ValueError('Новая сборка не запустилась'+(f' или не обнаружила {device}' if device else ''))
+            raise ValueError(tr('Новая сборка не запустилась')+(tr(' или не обнаружила {device}',device=device) if device else ''))
         (stage/'.localai-build.json').write_text(json.dumps(dict(tag=f'{tag}-{backend}',sha=hashlib.sha256((stage/system.SERVER).read_bytes()).hexdigest())),encoding='utf8')
         stage.rename(dest)
     return dest/system.SERVER

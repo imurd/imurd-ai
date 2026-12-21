@@ -1,4 +1,5 @@
 """Non-destructive checks only. No model download or version replacement."""
+from i18n import tr
 import subprocess,shutil,sys
 from pathlib import Path
 import core,updates,lab,companions
@@ -9,11 +10,11 @@ def log(s):
         out.write(str(s)+'\n')
 def check(label,fn):
     try: log(f'{label} · {fn()}')
-    except Exception as e: log(f'{label} · ошибка · {type(e).__name__} · {e}')
+    except Exception as e: log(tr('{label} · ошибка · {kind} · {e}',label=label,kind=type(e).__name__,e=e))
 def device():
     exe=str(next(iter(core.servers()),'llama-server.exe'))
     c=subprocess.run([exe,'--list-devices'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,cwd=Path(exe).parent,timeout=25)
-    return f'код {c.returncode} · '+c.stdout.decode(errors='replace')[-1200:]
+    return tr('код {returncode} · ',returncode=c.returncode)+c.stdout.decode(errors='replace')[-1200:]
 def versions():
     seen=set()
     for path in core.models():
@@ -28,14 +29,14 @@ if __name__=='__main__':
     log('Python '+sys.version.split()[0])
     companions.activate()
     for tool in ['git','docker','opencode','nvidia-smi']:
-        log(tool+(' · найден' if shutil.which(tool) else ' · нет в PATH'))
+        log(tool+(tr(' · найден') if shutil.which(tool) else tr(' · нет в PATH')))
     check('CUDA',device)
     check('GPU % / MiB / MiB / °C / W',core.gpu)
     check('GGUF',lambda:len(core.models()))
     if core.ready():
-        check('Контекст',lab.context)
-        check('Модели API',lambda:len(core.api('/v1/models')['data']))
-    else:log('API не запущен или не готов')
+        check(tr('Контекст'),lab.context)
+        check(tr('Модели API'),lambda:len(core.api('/v1/models')['data']))
+    else:log(tr('API не запущен или не готов'))
     check('GitHub CUDA 12',lambda:updates.engine_meta()[0])
     versions()
-    log('Завершено')
+    log(tr('Завершено'))

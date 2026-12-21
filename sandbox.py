@@ -3,6 +3,7 @@ AppContainer (the sandbox of Store apps, no administrator rights needed), on Lin
 namespaces with the home folder hidden. The copy of the project, the job's temporary folder and the tools the check
 needs stay reachable; elsewhere the code gets "access denied". macOS: not isolated yet.
 A folder gets access for the time of the job (grant/release); release also cleans up after a crash (prune)."""
+from i18n import tr
 import json,os,shutil,subprocess,sys,time
 from pathlib import Path
 
@@ -45,9 +46,9 @@ def sid():
     hr=ue.CreateAppContainerProfile(NAME,'imurd AI checks','Project checks of imurd AI without network and personal files',None,0,ctypes.byref(p))
     if hr:
         hr=ue.DeriveAppContainerSidFromAppContainerName(NAME,ctypes.byref(p))
-        if hr:raise Unavailable(f'AppContainer недоступен (код {hr&0xffffffff:#x})')
+        if hr:raise Unavailable(tr('AppContainer недоступен (код {hr:#x})',hr=hr&0xffffffff))
     text=W.LPWSTR()
-    if not adv.ConvertSidToStringSidW(p,ctypes.byref(text)):raise Unavailable('Не удалось получить SID контейнера')
+    if not adv.ConvertSidToStringSidW(p,ctypes.byref(text)):raise Unavailable(tr('Не удалось получить SID контейнера'))
     _sid=text.value
     return _sid
 
@@ -255,7 +256,7 @@ def _start_windows(command,cwd,log,env):
     class PI(ctypes.Structure):_fields_=[('process',W.HANDLE),('thread',W.HANDLE),('pid',W.DWORD),('tid',W.DWORD)]
     p=ctypes.c_void_p()
     _,_,_,ue,_=_win()
-    if ue.DeriveAppContainerSidFromAppContainerName(NAME,ctypes.byref(p)):raise Unavailable('Нет контейнера '+NAME)
+    if ue.DeriveAppContainerSidFromAppContainerName(NAME,ctypes.byref(p)):raise Unavailable(tr('Нет контейнера ')+NAME)
     size=ctypes.c_size_t()
     k.InitializeProcThreadAttributeList(None,1,0,ctypes.byref(size))
     attrs=ctypes.create_string_buffer(size.value)
@@ -269,14 +270,14 @@ def _start_windows(command,cwd,log,env):
     # Suspended until it is in the job: a child it starts at once must not escape.
     flags=0x00080000|0x08000000|0x00000400|0x00000004
     if not k.CreateProcessW(None,ctypes.create_unicode_buffer(line),None,None,False,flags,block,str(cwd),ctypes.byref(six),ctypes.byref(info)):
-        raise Unavailable(f'CreateProcess в контейнере: ошибка {ctypes.get_last_error()}')
+        raise Unavailable(tr('CreateProcess в контейнере: ошибка {ctypes}',ctypes=ctypes.get_last_error()))
     job=k.CreateJobObjectW(None,None)
     limits=children.Extended()
     limits.BasicLimitInformation.LimitFlags=children.KILL_ON_JOB_CLOSE
     k.SetInformationJobObject(job,children.EXTENDED_LIMIT_INFORMATION,ctypes.byref(limits),ctypes.sizeof(limits))
     if not k.AssignProcessToJobObject(job,info.process):
         k.TerminateProcess(info.process,1) if hasattr(k,'TerminateProcess') else None
-        raise Unavailable('Процесс проверки не помещается в объект задания')
+        raise Unavailable(tr('Процесс проверки не помещается в объект задания'))
     k.ResumeThread(info.thread);k.CloseHandle(info.thread)
     return _Process(info.process,job,info.pid)
 

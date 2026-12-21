@@ -1,3 +1,4 @@
+import check_support
 import asyncio,json,sys,tempfile,os
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))

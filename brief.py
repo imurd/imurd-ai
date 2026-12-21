@@ -1,5 +1,6 @@
 """Task wizard: AGENTS.md from a project digest, clarifying questions, a structured task.
 The model is called directly through the chat API, without the agent loop."""
+from i18n import tr
 import hashlib,json,os,re
 from pathlib import Path
 import core,work
@@ -7,18 +8,18 @@ import core,work
 BRIEFS=core.ROOT/'briefs'
 # (name, text with <placeholders>, mode). A filled template gives the agent goal, limits and a check.
 TEMPLATES=[
- ('Найти и исправить ошибку','Найди и исправь ошибку: <что происходит> при <как воспроизвести>.\nОжидается: <что должно быть>.\n'
-  'Не меняй остальное поведение. Добавь тест, который ловит эту ошибку, рядом с существующими тестами.','dev'),
- ('Добавить функцию','Добавь в <файл или модуль> функцию <имя>(<аргументы>), которая <что делает>.\n'
-  'Крайние случаи: <пустой ввод, неверные данные — что вернуть или какую ошибку бросить>.\nДобавь тесты в стиле существующих.','dev'),
- ('Покрыть тестами','Напиши тесты для <модуль или функция> в стиле существующих тестов проекта.\n'
-  'Покрой обычные случаи и крайние: <какие>. Код проекта не меняй.','dev'),
- ('Упростить код','Упрости <функция или файл> без изменения поведения: <что мешает — длина, повторы, вложенность>.\n'
-  'Существующие тесты должны проходить без изменений.','dev'),
- ('Объяснить код','Объясни, как устроен <модуль или сценарий>: основные функции, кто кого вызывает, где хранятся данные, '
-  'какие есть слабые места. Код не меняй.','read'),
- ('Обновить README','Обнови README: назначение, как установить, запустить и проверить проект. '
-  'Пиши только то, что видно в коде, ничего не придумывай.','dev'),
+ (tr('Найти и исправить ошибку'),tr('Найди и исправь ошибку: <что происходит> при <как воспроизвести>.\nОжидается: <что должно быть>.\n'
+  'Не меняй остальное поведение. Добавь тест, который ловит эту ошибку, рядом с существующими тестами.'),'dev'),
+ (tr('Добавить функцию'),tr('Добавь в <файл или модуль> функцию <имя>(<аргументы>), которая <что делает>.\n'
+  'Крайние случаи: <пустой ввод, неверные данные — что вернуть или какую ошибку бросить>.\nДобавь тесты в стиле существующих.'),'dev'),
+ (tr('Покрыть тестами'),tr('Напиши тесты для <модуль или функция> в стиле существующих тестов проекта.\n'
+  'Покрой обычные случаи и крайние: <какие>. Код проекта не меняй.'),'dev'),
+ (tr('Упростить код'),tr('Упрости <функция или файл> без изменения поведения: <что мешает — длина, повторы, вложенность>.\n'
+  'Существующие тесты должны проходить без изменений.'),'dev'),
+ (tr('Объяснить код'),tr('Объясни, как устроен <модуль или сценарий>: основные функции, кто кого вызывает, где хранятся данные, '
+  'какие есть слабые места. Код не меняй.'),'read'),
+ (tr('Обновить README'),tr('Обнови README: назначение, как установить, запустить и проверить проект. '
+  'Пиши только то, что видно в коде, ничего не придумывай.'),'dev'),
 ]
 KEY_FILES=('readme.md','readme.txt','readme','requirements.txt','pyproject.toml','setup.cfg','setup.py','package.json',
     'cargo.toml','go.mod','pom.xml','build.gradle','makefile','dockerfile','docker-compose.yml','tsconfig.json')
@@ -50,7 +51,7 @@ def digest(src,limit=14000):
             files.append(f)
             if len(files)>400:break
     rel=lambda f:f.relative_to(src).as_posix()
-    parts=['Файлы проекта:\n'+'\n'.join(rel(f) for f in files[:200])+('\n…' if len(files)>200 else '')]
+    parts=[tr('Файлы проекта:\n')+'\n'.join(rel(f) for f in files[:200])+('\n…' if len(files)>200 else '')]
     budget=limit-len(parts[0])
     key=[f for f in files if f.name.lower() in KEY_FILES]
     code=[f for f in files if f.suffix.lower() in CODE and f not in key]
@@ -77,12 +78,12 @@ def strip_fence(text):
 
 def describe(src):
     """AGENTS.md: what a coding agent must know about this project, in at most ~60 lines."""
-    prompt=('Ниже обзор проекта. Напиши файл AGENTS.md для ИИ-агента, который будет менять этот код. '
+    prompt=(tr('Ниже обзор проекта. Напиши файл AGENTS.md для ИИ-агента, который будет менять этот код. '
         'Только факты, которые видны в обзоре; если чего-то не видно, не придумывай. Разделы: '
         '## Назначение (1–2 строки), ## Стек и зависимости, ## Структура (ключевые файлы и за что отвечают), '
         '## Соглашения (стиль, именование, как устроены существующие функции и тесты), ## Проверка (точная команда запуска тестов, если они есть), '
         '## Нельзя (что не трогать: каждый путь или маску пиши в обратных кавычках, например `migrations/` или `*.lock`; '
-        'это станет запретом на правку). Не больше 60 строк. Ответь только содержимым файла.\n\n'+digest(src))
+        'это станет запретом на правку). Не больше 60 строк. Ответь только содержимым файла.\n\n')+digest(src))
     return with_checks(strip_fence(ask([{'role':'user','content':prompt}],1500)),src)
 
 def with_checks(agents,src):
@@ -97,20 +98,20 @@ def with_checks(agents,src):
             skip=bool(re.match(r'#+\s*(Проверк|Checks?\b)',line,re.I))
             if skip:continue
         if not skip:out.append(line)
-    block=['## Проверка',*(f'- `{c}`' for c in found)] if found else ['## Проверка','Проверок в проекте не найдено. Впишите сюда команды в обратных кавычках, по одной в строке.']
+    block=[tr('## Проверка'),*(f'- `{c}`' for c in found)] if found else [tr('## Проверка'),tr('Проверок в проекте не найдено. Впишите сюда команды в обратных кавычках, по одной в строке.')]
     # Before 'Нельзя' when it exists, else at the end.
-    at=next((i for i,l in enumerate(out) if re.match(r'#+\s*Нельзя',l)),len(out))
+    at=next((i for i,l in enumerate(out) if re.match(r'#+\s*(Нельзя|Do not)',l)),len(out))
     return '\n'.join(out[:at]+block+['']+out[at:]).strip()+'\n'
 
 def plan(task,agents,src,limit=6):
     """The task as 1 to limit steps for a small model: each step a finished change that can be checked by itself.
     A task that is small already stays one step."""
     context=agents or digest(src,8000)
-    prompt=('Ниже описание проекта и задача для ИИ-агента с небольшим окном контекста. Раздели задачу на последовательные шаги '
-        f'(от 1 до {limit}). Каждый шаг — законченное изменение кода, после которого проект работает и проверки проходят; '
+    prompt=(tr('Ниже описание проекта и задача для ИИ-агента с небольшим окном контекста. Раздели задачу на последовательные шаги '
+        '(от 1 до {limit}). Каждый шаг — законченное изменение кода, после которого проект работает и проверки проходят; '
         'шаг называет файлы и функции, которые меняет. Если задача небольшая, оставь один шаг. Не добавляй шагов, которых нет в задаче: '
         'без рефакторинга, документации и «проверь», если об этом не просили. '
-        'Ответь только JSON-массивом строк.\n\n# Проект\n'+context+'\n\n# Задача\n'+task)
+        'Ответь только JSON-массивом строк.\n\n# Проект\n',limit=limit)+context+tr('\n\n# Задача\n')+task)
     text=ask([{'role':'user','content':prompt}],1200,0.1)
     m=re.search(r'\[.*\]',text,re.S)
     try:steps=json.loads(m[0]) if m else []
@@ -120,12 +121,12 @@ def plan(task,agents,src,limit=6):
 
 def parse_questions(text):
     m=re.search(r'\[.*\]',text,re.S)
-    if not m:raise ValueError('Модель не вернула список вопросов')
+    if not m:raise ValueError(tr('Модель не вернула список вопросов'))
     try:items=json.loads(m[0])
     except ValueError:
         # Models put regular expressions like \d into strings: escape lone backslashes and retry.
         try:items=json.loads(re.sub(r'\\(?![\\/"bfnrtu])',r'\\\\',m[0]))
-        except ValueError as e:raise ValueError('Не удалось разобрать вопросы модели') from e
+        except ValueError as e:raise ValueError(tr('Не удалось разобрать вопросы модели')) from e
     out=[]
     for x in items:
         if isinstance(x,dict) and str(x.get('q','')).strip():
@@ -135,55 +136,55 @@ def parse_questions(text):
 def questions(task,agents,src):
     """Up to five questions that change the implementation, each with a proposed answer."""
     context=agents or digest(src,8000)
-    prompt=('Ты помогаешь поставить задачу ИИ-агенту для кода. Ниже описание проекта и задача от пользователя. '
+    prompt=(tr('Ты помогаешь поставить задачу ИИ-агенту для кода. Ниже описание проекта и задача от пользователя. '
         'Задай от 0 до 5 уточняющих вопросов, ответы на которые меняют реализацию: имена функций и файлов, формат данных, '
         'поведение в крайних случаях, что считать готовым. Не спрашивай то, что видно из проекта. К каждому вопросу предложи разумный ответ, '
-        'согласованный с кодом проекта и выбирающий вариант, который полнее выполняет задачу, а не сужает её. Ответь только JSON-массивом вида [{"q":"вопрос","default":"ответ"}].\n\n'
-        f'# Проект\n{context}\n\n# Задача\n{task}')
+        'согласованный с кодом проекта и выбирающий вариант, который полнее выполняет задачу, а не сужает её. Ответь только JSON-массивом вида [{{"q":"вопрос","default":"ответ"}}].\n\n'
+        '# Проект\n{context}\n\n# Задача\n{task}',context=context,task=task))
     return parse_questions(ask([{'role':'user','content':prompt}],1200))
 
 def compose(task,answers,agents,src):
     """Structured task the agent cannot misread: goal, files, constraints, done criteria, check."""
     # An unanswered question stays open: the model's own guess locked in a narrower task in the A/B bench.
-    qa='\n'.join(f'- {q} — '+(a.strip() or 'на усмотрение агента: выбери вариант, который полнее выполняет исходную задачу') for q,a in answers) or '- (уточнений нет)'
+    qa='\n'.join(f'- {q} — '+(a.strip() or tr('на усмотрение агента: выбери вариант, который полнее выполняет исходную задачу')) for q,a in answers) or tr('- (уточнений нет)')
     context=agents or digest(src,8000)
-    prompt=('Составь задание для ИИ-агента, который правит код этого проекта. Используй исходную формулировку, ответы на уточнения и описание проекта. '
+    prompt=(tr('Составь задание для ИИ-агента, который правит код этого проекта. Используй исходную формулировку, ответы на уточнения и описание проекта. '
         'Разделы: ## Цель, ## Что сделать (нумерованные шаги, с точными именами функций, файлов и форматов), ## Ограничения, '
         '## Готово, когда (проверяемые критерии), ## Проверка (команда тестов, если она есть в проекте). '
         'Исходная задача главнее уточнений: если ответ сужает её цель или противоречит ей, следуй задаче. '
         'Каждый шаг начинается с глагола действия: добавь, измени, исправь, удали, напиши. Не делай шагами «убедись» и «проверь». '
         'В разделе «Готово, когда» перечисли проверяемое поведение кода: что вернуть и какую ошибку бросить на каком входе. '
         'Не добавляй требований, которых нет в задаче и ответах. Пиши кратко, по-русски. Ответь только текстом задания.\n\n'
-        f'# Проект\n{context}\n\n# Исходная задача\n{task}\n\n# Уточнения\n{qa}')
+        '# Проект\n{context}\n\n# Исходная задача\n{task}\n\n# Уточнения\n{qa}',context=context,task=task,qa=qa))
     return imperative(strip_fence(ask([{'role':'user','content':prompt}],1500)))
 
 def imperative(text):
     """'Убедись, что X' as a step made the agent look and change nothing: turn it into an action."""
-    return re.sub(r'(?m)^(\s*(?:\d+[.)]|[-*])?\s*)(?:Убедись|Убедитесь|Проверь|Проверьте),?\s+что\s+',r'\1Сделай так: ',text)
+    return re.sub(r'(?m)^(\s*(?:\d+[.)]|[-*])?\s*)(?:(?:Убедись|Убедитесь|Проверь|Проверьте),?\s+что|(?:Make sure|Ensure|Verify|Check)\s+that)\s+',tr(r'\1Сделай так: '),text)
 
 from textual.widgets import Static,Button,Input,TextArea,Collapsible
 from textual.containers import Horizontal,Vertical
 import asyncio
 
 def view():
-    with Collapsible(title='Подготовить задание с моделью · AGENTS.md и уточнения',id='briefbox'):
-        yield Static('1. «Описать проект» создаёт AGENTS.md по коду проекта. 2. «Уточнить задание» задаёт до 5 вопросов к тексту задания. '
+    with Collapsible(title=tr('Подготовить задание с моделью · AGENTS.md и уточнения'),id='briefbox'):
+        yield Static(tr('1. «Описать проект» создаёт AGENTS.md по коду проекта. 2. «Уточнить задание» задаёт до 5 вопросов к тексту задания. '
             '3. «Собрать задание» заменяет текст в редакторе на подробное задание. Исходный проект не меняется: AGENTS.md кладётся только в копию.\n'
             'Замер на 5 задачах со скрытыми тестами (Qwen3.8-35B): без мастера решено 11 из 15, с собранным заданием 3 из 15. '
-            'Для небольших задач надёжнее короткое задание своими словами.',classes='dim')
+            'Для небольших задач надёжнее короткое задание своими словами.'),classes='dim')
         with Horizontal():
-            yield Button('Описать проект',id='describe')
-            yield Button('Уточнить задание',id='clarify')
-            yield Button('Собрать задание',id='compose',variant='success')
+            yield Button(tr('Описать проект'),id='describe')
+            yield Button(tr('Уточнить задание'),id='clarify')
+            yield Button(tr('Собрать задание'),id='compose',variant='success')
         with Vertical(id='qa'):
-            yield Static('Ответьте своими словами. Пустое поле — на усмотрение агента. Подсказка модели видна серым в поле.',classes='dim')
+            yield Static(tr('Ответьте своими словами. Пустое поле — на усмотрение агента. Подсказка модели видна серым в поле.'),classes='dim')
             for i in range(5):
                 yield Static(id=f'q{i}',markup=False)
                 yield Input(id=f'a{i}')
-            yield Button('Взять подсказки модели',id='acceptqa')
-        yield Static('AGENTS.md для этого проекта · можно править',classes='heading')
+            yield Button(tr('Взять подсказки модели'),id='acceptqa')
+        yield Static(tr('AGENTS.md для этого проекта · можно править'),classes='heading')
         yield TextArea('',id='brief',soft_wrap=True)
-        yield Button('Сохранить AGENTS.md',id='savebrief')
+        yield Button(tr('Сохранить AGENTS.md'),id='savebrief')
 
 class Brief:
     def brief_source(self):
@@ -203,7 +204,7 @@ class Brief:
             if has:
                 self.w(f'q{i}').update(f'{i+1}. {items[i][0]}')
                 self.w(f'a{i}').value=''
-                self.w(f'a{i}').placeholder='Подсказка модели: '+items[i][1] if items[i][1] else 'Ваш ответ'
+                self.w(f'a{i}').placeholder=tr('Подсказка модели: ')+items[i][1] if items[i][1] else tr('Ваш ответ')
         self.w('qa').display=bool(items)
     async def brief_action(self,key):
         w=self.w
@@ -211,33 +212,33 @@ class Brief:
         if key=='acceptqa':
             for i,(_,hint) in enumerate(self.qa_items):
                 if not w(f'a{i}').value.strip():w(f'a{i}').value=hint
-            self.note('Подсказки подставлены в пустые поля · поправьте, если нужно')
+            self.note(tr('Подсказки подставлены в пустые поля · поправьте, если нужно'))
             return
         if key=='savebrief':
             save_brief(src,w('brief').text)
-            self.note('AGENTS.md сохранён для '+str(src) if w('brief').text.strip() else 'AGENTS.md для проекта удалён')
+            self.note(tr('AGENTS.md сохранён для ')+str(src) if w('brief').text.strip() else tr('AGENTS.md для проекта удалён'))
             return
         if key=='describe':
-            self.note('Модель читает проект…')
+            self.note(tr('Модель читает проект…'))
             text=await asyncio.to_thread(describe,src)
             w('brief').load_text(text)
             save_brief(src,text)
-            self.note(f'AGENTS.md готов · {len(text.splitlines())} строк · проверьте и при необходимости поправьте')
+            self.note(tr('AGENTS.md готов · {text} строк · проверьте и при необходимости поправьте',text=len(text.splitlines())))
             return
         task=w('jobtext').text.strip()
         if key=='clarify':
-            if not task:raise ValueError('Сначала опишите задание в редакторе')
+            if not task:raise ValueError(tr('Сначала опишите задание в редакторе'))
             self.brief_task=task
-            self.note('Модель формулирует вопросы…')
+            self.note(tr('Модель формулирует вопросы…'))
             items=await asyncio.to_thread(questions,task,w('brief').text,src)
             self.show_questions(items)
-            self.note(f'Вопросов {len(items)} · поправьте ответы и нажмите «Собрать задание»' if items else 'Уточнений не нужно · можно собирать задание')
+            self.note(tr('Вопросов {items} · поправьте ответы и нажмите «Собрать задание»',items=len(items)) if items else tr('Уточнений не нужно · можно собирать задание'))
             return
         base=getattr(self,'brief_task','') if self.qa_items else task
-        if not base:raise ValueError('Сначала опишите задание в редакторе')
+        if not base:raise ValueError(tr('Сначала опишите задание в редакторе'))
         answers=[(q,w(f'a{i}').value) for i,(q,_) in enumerate(self.qa_items)]
-        self.note('Модель собирает задание…')
+        self.note(tr('Модель собирает задание…'))
         text=await asyncio.to_thread(compose,base,answers,w('brief').text,src)
         w('jobtext').load_text(text)
         self.show_questions([])
-        self.note('Задание собрано в редакторе · проверьте его и запускайте')
+        self.note(tr('Задание собрано в редакторе · проверьте его и запускайте'))

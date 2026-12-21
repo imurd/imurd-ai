@@ -1,12 +1,13 @@
 """Hardware detection and llama.cpp build choice. Read-only: the registry on Windows, /sys and lspci on Linux,
 nvidia-smi and psutil."""
+from i18n import tr
 import re,subprocess,platform
 from pathlib import Path
 import psutil
 import system
 
 VENDORS={'10de':'NVIDIA','1002':'AMD','8086':'Intel'}
-BACKENDS={'metal':'Apple Silicon · Metal','cpu':'Только процессор'} if system.MAC else {**{k:'NVIDIA · CUDA '+k[5:7] for k,_ in system.CUDA},'vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':'Только процессор'}
+BACKENDS={'metal':'Apple Silicon · Metal','cpu':tr('Только процессор')} if system.MAC else {**{k:'NVIDIA · CUDA '+k[5:7] for k,_ in system.CUDA},'vulkan':'Vulkan · AMD, Intel, NVIDIA','cpu':tr('Только процессор')}
 # The device name --list-devices prints for a working build of each backend.
 # Metal's device name differs between llama.cpp versions, so a Metal build is only checked to start.
 DEVICE={**{k:'CUDA0' for k,_ in system.CUDA},'vulkan':'Vulkan0','metal':None,'cpu':None}
@@ -153,25 +154,25 @@ def devices_for(exe):
 GIB=2**30
 # Single-file GGUF from ggml-org (official llama.cpp conversions). active_gib: weights read per token, lower for MoE.
 CATALOG=[
-    dict(repo='ggml-org/Qwen3.5-0.8B-GGUF',file='Qwen3.5-0.8B-Q8_0.gguf',gib=0.78,active_gib=0.78,note='очень слабый ПК · короткие ответы'),
-    dict(repo='ggml-org/gemma-4-E2B-it-GGUF',file='gemma-4-E2B-it-Q4_0.gguf',gib=2.65,active_gib=2.65,note='8 ГБ ОЗУ без видеокарты'),
-    dict(repo='ggml-org/Qwen3.5-4B-GGUF',file='Qwen3.5-4B-Q4_K_M.gguf',gib=2.82,active_gib=2.82,note='8 ГБ ОЗУ · чат и код'),
-    dict(repo='ggml-org/gemma-4-E4B-it-GGUF',file='gemma-4-E4B-it-Q4_0.gguf',gib=4.28,active_gib=4.28,note='12–16 ГБ ОЗУ'),
-    dict(repo='ggml-org/gemma-4-12B-it-GGUF',file='gemma-4-12B-it-Q4_0.gguf',gib=6.72,active_gib=6.72,note='видеокарта 8 ГБ'),
-    dict(repo='ggml-org/gpt-oss-20b-GGUF',file='gpt-oss-20b-MXFP4.gguf',gib=11.28,active_gib=2.0,note='MoE · 16 ГБ ОЗУ, быстро и на процессоре'),
-    dict(repo='ggml-org/gemma-4-26B-A4B-it-GGUF',file='gemma-4-26B-A4B-it-Q4_0.gguf',gib=13.61,active_gib=2.3,note='MoE · 24 ГБ ОЗУ'),
-    dict(repo='ggml-org/Qwen3.6-35B-A3B-GGUF',file='Qwen3.6-35B-A3B-Q4_K_M.gguf',gib=19.13,active_gib=1.8,note='MoE · 32 ГБ ОЗУ + видеокарта'),
-    dict(repo='ggml-org/Qwen3.8-27B-GGUF',file='Qwen3.8-27B-Q4_K_M.gguf',gib=18.07,active_gib=18.07,note='видеокарта от 24 ГБ'),
+    dict(repo='ggml-org/Qwen3.5-0.8B-GGUF',file='Qwen3.5-0.8B-Q8_0.gguf',gib=0.78,active_gib=0.78,note=tr('очень слабый ПК · короткие ответы')),
+    dict(repo='ggml-org/gemma-4-E2B-it-GGUF',file='gemma-4-E2B-it-Q4_0.gguf',gib=2.65,active_gib=2.65,note=tr('8 ГБ ОЗУ без видеокарты')),
+    dict(repo='ggml-org/Qwen3.5-4B-GGUF',file='Qwen3.5-4B-Q4_K_M.gguf',gib=2.82,active_gib=2.82,note=tr('8 ГБ ОЗУ · чат и код')),
+    dict(repo='ggml-org/gemma-4-E4B-it-GGUF',file='gemma-4-E4B-it-Q4_0.gguf',gib=4.28,active_gib=4.28,note=tr('12–16 ГБ ОЗУ')),
+    dict(repo='ggml-org/gemma-4-12B-it-GGUF',file='gemma-4-12B-it-Q4_0.gguf',gib=6.72,active_gib=6.72,note=tr('видеокарта 8 ГБ')),
+    dict(repo='ggml-org/gpt-oss-20b-GGUF',file='gpt-oss-20b-MXFP4.gguf',gib=11.28,active_gib=2.0,note=tr('MoE · 16 ГБ ОЗУ, быстро и на процессоре')),
+    dict(repo='ggml-org/gemma-4-26B-A4B-it-GGUF',file='gemma-4-26B-A4B-it-Q4_0.gguf',gib=13.61,active_gib=2.3,note=tr('MoE · 24 ГБ ОЗУ')),
+    dict(repo='ggml-org/Qwen3.6-35B-A3B-GGUF',file='Qwen3.6-35B-A3B-Q4_K_M.gguf',gib=19.13,active_gib=1.8,note=tr('MoE · 32 ГБ ОЗУ + видеокарта')),
+    dict(repo='ggml-org/Qwen3.8-27B-GGUF',file='Qwen3.8-27B-Q4_K_M.gguf',gib=18.07,active_gib=18.07,note=tr('видеокарта от 24 ГБ')),
 ]
 RESERVE_GIB=2.5
 
 # What to give a model of this size: (billions of parameters below, suitable, not suitable). A guide by size: own
 # measurements exist only for Qwen3.8-35B (21 of 30 small tasks) and, much fewer, for Qwen3.5-4B.
 SUITS=[
-    (3,'проверить, что всё запускается, короткие вопросы в чате','задания с кодом: для них модель слишком слаба'),
-    (9,'чат, объяснить код, правка в одном файле','новые приложения, правки в нескольких файлах; факты проверяйте, может выдумывать'),
-    (20,'чат, правки в одном-двух файлах, тесты по описанию','большие переделки'),
-    (10**6,'небольшие правки, тесты, простые страницы и программы','большие переделки, серверы и безопасность без проверки человеком')]
+    (3,tr('проверить, что всё запускается, короткие вопросы в чате'),tr('задания с кодом: для них модель слишком слаба')),
+    (9,tr('чат, объяснить код, правка в одном файле'),tr('новые приложения, правки в нескольких файлах; факты проверяйте, может выдумывать')),
+    (20,tr('чат, правки в одном-двух файлах, тесты по описанию'),tr('большие переделки')),
+    (10**6,tr('небольшие правки, тесты, простые страницы и программы'),tr('большие переделки, серверы и безопасность без проверки человеком'))]
 
 def suits(name):
     """(suitable, not suitable) by the size in the model's file name, or None when the name does not tell it."""
@@ -190,12 +191,12 @@ def rate(entry,hw,backend):
     """(fits, fast, explanation). Speed is limited by the memory the active weights are read from."""
     ram,vram=budget(hw,backend)
     need=entry['gib']*1.1+0.75
-    if need>ram+vram*0.9:return False,False,f'нужно ≈{need:.0f} ГиБ памяти'
+    if need>ram+vram*0.9:return False,False,tr('нужно ≈{need:.0f} ГиБ памяти',need=need)
     on_gpu=vram and entry['gib']*1.1<=vram*0.9
-    if on_gpu:return True,True,'целиком в видеопамяти'
+    if on_gpu:return True,True,tr('целиком в видеопамяти')
     # Weights spill to RAM: dense models become slow, MoE stays usable because few weights are read per token.
     fast=entry['active_gib']<=(3.0 if vram else 2.9)
-    return True,fast,('часть в ОЗУ' if vram else 'в ОЗУ')+('' if fast else ' · медленно')
+    return True,fast,(tr('часть в ОЗУ') if vram else tr('в ОЗУ'))+('' if fast else tr(' · медленно'))
 
 def recommend(hw,backend):
     rated=[(e,*rate(e,hw,backend)) for e in CATALOG]
@@ -219,9 +220,9 @@ def profile(hw,backend,model_gib):
         args+=['--fit','on','--fit-target','1024']
     if spare<6 or hw['ram_gib']<=16:
         args+=['-fa','on','-ctk','q8_0','-ctv','q8_0']
-    return f'Этот ПК · {ctx//1024}K',args
+    return tr('Этот ПК · {ctx}K',ctx=ctx//1024),args
 
 def describe(hw):
-    gpus=', '.join(f'{g["name"]} · {g["vram_mib"]/1024:.0f} ГиБ'+(' (встроенная)' if g['integrated'] else '') for g in hw['gpus']) or 'видеокарта не найдена'
-    cuda=f' · драйвер CUDA {hw["cuda"][0]}.{hw["cuda"][1]}' if hw['cuda'] else ''
-    return f'{gpus}{cuda} · ОЗУ {hw["ram_gib"]:.0f} ГиБ · ядер {hw["cores"]}/{hw["threads"]}'
+    gpus=', '.join(tr('{name} · {vram_mib:.0f} ГиБ',name=g["name"],vram_mib=g["vram_mib"]/1024)+(tr(' (встроенная)') if g['integrated'] else '') for g in hw['gpus']) or tr('видеокарта не найдена')
+    cuda=tr(' · драйвер CUDA {v}.{v2}',v=hw["cuda"][0],v2=hw["cuda"][1]) if hw['cuda'] else ''
+    return tr('{gpus}{cuda} · ОЗУ {ram_gib:.0f} ГиБ · ядер {cores}/{threads}',gpus=gpus,cuda=cuda,ram_gib=hw["ram_gib"],cores=hw["cores"],threads=hw["threads"])

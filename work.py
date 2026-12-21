@@ -1,4 +1,6 @@
 """Project copies and command execution. The source changes only through apply_patch after confirmation."""
+import i18n
+from i18n import tr
 import fnmatch,json,os,re,shutil,subprocess,sys,threading,time,uuid
 from pathlib import Path
 from datetime import datetime
@@ -9,7 +11,7 @@ import system,packages,sandbox
 BASE=Path(__file__).resolve().parent
 RUNS=BASE/'jobs'
 PREF=BASE/'projects.json'
-MODES={'read':'Анализ','assist':'Интерактивно','dev':'Разработка','docker':'Авто · тесты Docker'}
+MODES={'read':tr('Анализ'),'assist':tr('Интерактивно'),'dev':tr('Разработка'),'docker':tr('Авто · тесты Docker')}
 SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cache','.pytest_cache','.ruff_cache','.opencode','.claude','.agents','.pi','.ssh','.aws','.vscode','.idea','.tox'}
 # Build output and tool folders. Only skipped at the project root: app/models or src/build are usually source code.
 ROOT_SKIP={'logs','jobs','versions','dist','build','target'}
@@ -20,7 +22,7 @@ EXCLUDE={'opencode.json','opencode.jsonc','state.json','projects.json','credenti
 SECRET_SUFFIX={'.p12','.jks','.keystore','.kdbx','.ppk','.asc','.gpg'}
 # Config files named after secrets: secrets.yaml, service-account.json, db-credentials.toml.
 SECRET_NAME=re.compile(r'(secret|credential|service[-_]?account|private[-_]?key).*\.(json|ya?ml|toml|ini|txt|xml)$',re.I)
-NOCHANGE='Агент не изменил файлы'
+NOCHANGE=tr('Агент не изменил файлы')
 # OpenCode reads config, skills and instructions from these paths of the project folder: written by the agent they
 # would change its rights or behaviour. They never leave the copy, the agent may not write them, and AGENTS.md keeps
 # the list of protected files.
@@ -30,9 +32,9 @@ NOPATCH=[':!'+p.rstrip('/') for p in [*CONFIG,'LOCALAI_JOB.md']]
 def copy_sources(src,dst):
     src=src.resolve()
     if not src.is_dir() or src.parent==src or src==Path.home() or src==BASE or src in BASE.parents or src==RUNS:
-        raise ValueError('Выберите отдельный каталог проекта')
+        raise ValueError(tr('Выберите отдельный каталог проекта'))
     if src in dst.resolve().parents:
-        raise ValueError('Папка запуска находится внутри источника')
+        raise ValueError(tr('Папка запуска находится внутри источника'))
     dst.mkdir(parents=True)
     total=count=0
     for folder,dirs,files in os.walk(src):
@@ -45,7 +47,7 @@ def copy_sources(src,dst):
             count+=1
             total+=f.stat().st_size
             if count>20000 or total>512*1024*1024:
-                raise ValueError('Копия превышает 512 MiB или 20000 файлов. Выберите подкаталог.')
+                raise ValueError(tr('Копия превышает 512 MiB или 20000 файлов. Выберите подкаталог.'))
             dest=dst/f.relative_to(src)
             dest.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(f,dest)
@@ -236,14 +238,14 @@ def prune(applied_days=7,any_days=30):
 
 def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False,harness='opencode'):
     if not shutil.which('git'):
-        raise ValueError('Не найден Git. Его можно установить кнопкой на вкладке «Задача».')
+        raise ValueError(tr('Не найден Git. Его можно установить кнопкой на вкладке «Задача».'))
     if not shutil.which('opencode'):
-        raise ValueError('Не найден OpenCode. Его можно установить кнопкой на вкладке «Задача».')
+        raise ValueError(tr('Не найден OpenCode. Его можно установить кнопкой на вкладке «Задача».'))
     root=RUNS/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     folder=root/'project'
-    report('Копирование исходников…')
+    report(tr('Копирование исходников…'))
     count=copy_sources(source,folder)
-    report(f'{count} файлов · подготовка Git')
+    report(tr('{count} файлов · подготовка Git',count=count))
     # A generated AGENTS.md is part of the baseline: the agent reads it, the patch never carries it.
     if agents.strip() and not (folder/'AGENTS.md').exists():
         (folder/'AGENTS.md').write_text(agents,encoding='utf8')
@@ -264,11 +266,11 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
     git(folder,'checkout','-qb','localai/task')
     if previous:
         # Edits of the previous run become one commit on top of the baseline: the new patch carries both runs.
-        report('Переношу правки прошлого запуска…')
+        report(tr('Переношу правки прошлого запуска…'))
         changes(previous/'project')
         (root/'previous.patch').write_bytes((previous/'changes.patch').read_bytes())
         try:git(folder,'apply','--index','--whitespace=nowarn',str(root/'previous.patch'))
-        except ValueError as e:raise ValueError('Правки прошлого запуска не накладываются: исходник изменился. Запустите без продолжения.\n'+str(e)) from e
+        except ValueError as e:raise ValueError(tr('Правки прошлого запуска не накладываются: исходник изменился. Запустите без продолжения.\n')+str(e)) from e
         git(folder,'-c','user.name=imurd AI','-c','user.email=local@localhost','commit','--no-gpg-sign','-qm','Previous run '+previous.name)
         (root/'continued.txt').write_text(previous.name,encoding='utf8')
     (root/'source.txt').write_text(str(source),encoding='utf8')
@@ -290,19 +292,19 @@ def check_apply(root):
     """Source folder of a finished run and its patch. Refuses copies of runs and empty patches."""
     source=Path((root/'source.txt').read_text(encoding='utf8').strip())
     if not source.is_absolute() or not source.is_dir():
-        raise ValueError('Исходная папка не найдена: '+str(source))
+        raise ValueError(tr('Исходная папка не найдена: ')+str(source))
     if source.resolve().is_relative_to(RUNS.resolve()):
-        raise ValueError('Копии запусков не изменяются.')
+        raise ValueError(tr('Копии запусков не изменяются.'))
     changes(root/'project')
     patch=root/'changes.patch'
     if not patch.read_bytes().strip():
-        raise ValueError('В копии нет изменений для переноса.')
+        raise ValueError(tr('В копии нет изменений для переноса.'))
     # Checked here, not only after the run: interactive runs and failed jobs reach the apply button too.
     names=git(root/'project','diff','--cached','--name-only','baseline','--','.',*NOPATCH).decode('utf8',errors='replace').splitlines()
     broken=matching(names,guarded(root/'project'))
     if broken:
-        raise ValueError('Правки затрагивают защищённые файлы (раздел «Нельзя» AGENTS.md или сам AGENTS.md): '+', '.join(broken[:8])+
-            '. Перенос запрещён. Если эти изменения нужны, внесите их вручную.')
+        raise ValueError(tr('Правки затрагивают защищённые файлы (раздел «Нельзя» AGENTS.md или сам AGENTS.md): ')+', '.join(broken[:8])+
+            tr('. Перенос запрещён. Если эти изменения нужны, внесите их вручную.'))
     return source.resolve(),patch
 
 def patch_source(source,patch,refusal,check_only,reverse=False):
@@ -319,7 +321,7 @@ def apply_patch(root,check_only=False):
     source,patch=check_apply(root)
     # changes.patch follows later edits of the copy; undo needs exactly what went into the source.
     if not check_only:(root/'applied.patch').write_bytes(patch.read_bytes())
-    patch_source(source,patch,'Правки не переносятся: исходник изменился после копирования или файлы уже существуют.',check_only)
+    patch_source(source,patch,tr('Правки не переносятся: исходник изменился после копирования или файлы уже существуют.'),check_only)
     if not check_only:
         (root/'applied.txt').write_text(datetime.now().isoformat(timespec='seconds')+'\n'+str(source),encoding='utf8')
     return source,(root/'changes.txt').read_text(encoding='utf8',errors='replace')
@@ -332,17 +334,17 @@ def applied_patch(root):
 def undo_patch(root,check_only=False):
     """Takes an applied patch back out of the source. Works without the copy, which prune() removes after a week."""
     mark=root/'applied.txt'
-    if not mark.exists():raise ValueError('Правки этого задания не перенесены: отменять нечего.')
+    if not mark.exists():raise ValueError(tr('Правки этого задания не перенесены: отменять нечего.'))
     source=Path((root/'source.txt').read_text(encoding='utf8').strip())
-    if not source.is_absolute() or not source.is_dir():raise ValueError('Исходная папка не найдена: '+str(source))
+    if not source.is_absolute() or not source.is_dir():raise ValueError(tr('Исходная папка не найдена: ')+str(source))
     patch=applied_patch(root)
-    if not patch.exists():raise ValueError('Не найден патч переноса: отмена невозможна.')
-    patch_source(source.resolve(),patch,'Отменить нельзя: эти файлы изменились после переноса, вручную или следующим заданием. '
-        'Ничего не изменено. Если позже переносили другое задание, сначала отмените его.',check_only,reverse=True)
+    if not patch.exists():raise ValueError(tr('Не найден патч переноса: отмена невозможна.'))
+    patch_source(source.resolve(),patch,tr('Отменить нельзя: эти файлы изменились после переноса, вручную или следующим заданием. '
+        'Ничего не изменено. Если позже переносили другое задание, сначала отмените его.'),check_only,reverse=True)
     if not check_only:mark.unlink()
     return source.resolve()
 
-HARNESSES={'opencode':'OpenCode','pi':'pi (экспериментально)'}
+HARNESSES={'opencode':'OpenCode','pi':tr('pi (экспериментально)')}
 # The smallest window a job can run in. OpenCode's own prompt and tools take about 9K tokens: in a 16K window it
 # compacts the history at once, and a small model returns an empty summary that ends the run (seen on a 4B model).
 MIN_CTX={'opencode':24576,'pi':12288}
@@ -365,7 +367,7 @@ def pi_config(root,model,url,ctx):
 
 def pi_command(root,mode,allowed):
     if not PI.is_file():
-        raise ValueError('pi не установлен: npm install --prefix harness/pi @earendil-works/pi-coding-agent@1.8.0')
+        raise ValueError(tr('pi не установлен: npm install --prefix harness/pi @earendil-works/pi-coding-agent@1.8.0'))
     goal=('Analyze the project and answer. Do not modify files.' if mode=='read' else
         'Complete the task by creating or editing files in this folder, not just describing the changes.')
     model=json.loads((root/'pi-agent'/'models.json').read_text(encoding='utf8'))['providers']['localllm']['models'][0]['id']
@@ -379,7 +381,7 @@ def pi_command(root,mode,allowed):
 def command(interactive=False,mode='dev'):
     binary=shutil.which('opencode')
     if not binary:
-        raise ValueError('Не найден opencode')
+        raise ValueError(tr('Не найден opencode'))
     goal=('Analyze the project and answer. Do not modify files.' if mode=='read' else
         'Complete the task by creating or editing files in this folder, not just describing the changes.')
     # OpenCode 2 otherwise talks to its background service, which works in its own folder with the global
@@ -417,14 +419,14 @@ def environment(folder):
 
 # A small model can repeat one refused command for half an hour. Normal runs repeat an action up to 3 times in a row.
 LOOP=8
-LOOP_NOTE='Агент остановлен: повторял одно и то же действие.'
-LOOP_ADVICE=' Не повторяй запрещённую команду: ответ не изменится, проверки запустит программа.'
+LOOP_NOTE=tr('Агент остановлен: повторял одно и то же действие.')
+LOOP_ADVICE=tr(' Не повторяй запрещённую команду: ответ не изменится, проверки запустит программа.')
 
 # An answer cut at the token limit (pi) or a history that could not be compacted (OpenCode): the files written so far are
 # kept, and the next attempt continues from them in an empty window.
 CUT=re.compile(r'reached (?:its|the) output token limit')
-CONTINUE=('\n\nПрошлая попытка прервана: не хватило места на ответ. Сделанное сохранено. Посмотри, какие файлы уже есть, '
-    'и сделай только недостающее. Создавай по одному файлу за ответ, без длинных рассуждений.')
+CONTINUE=(tr('\n\nПрошлая попытка прервана: не хватило места на ответ. Сделанное сохранено. Посмотри, какие файлы уже есть, '
+    'и сделай только недостающее. Создавай по одному файлу за ответ, без длинных рассуждений.'))
 
 class Repeats:
     """Finds the same tool call LOOP times in a row in the growing log of OpenCode. Edits do not count: the log names
@@ -466,7 +468,7 @@ def probe(root):
         folder.mkdir(parents=True,exist_ok=True)
         try:
             code,text=execute_isolated([python,'-c',"print('imurd-ok')"],folder,root/'sandbox-probe.log',threading.Event(),lambda m:None,60)
-            _probed[python]=('imurd-ok' in text,text.strip()[-300:] or f'код {code}')
+            _probed[python]=('imurd-ok' in text,text.strip()[-300:] or tr('код {code}',code=code))
         except (OSError,InterruptedError,sandbox.Unavailable) as e:_probed[python]=(False,str(e)[-300:])
         finally:shutil.rmtree(folder,ignore_errors=True)
     return _probed[python]
@@ -478,7 +480,7 @@ def execute_isolated(args,folder,log,abort,report,timeout):
     while proc.poll() is None:
         if abort.wait(.25) or time.monotonic()-start>timeout:
             proc.kill()
-            raise InterruptedError('Остановлено или превышен тайм-аут')
+            raise InterruptedError(tr('Остановлено или превышен тайм-аут'))
     try:text=log.read_bytes()[-4500:].decode(errors='replace')
     except OSError:text=''
     return proc.returncode,text
@@ -495,10 +497,10 @@ def execute(args,folder,log,abort,report,timeout=1800,extra=None,repeats=False,i
         while proc.poll() is None:
             if abort.wait(.25) or time.monotonic()-start>timeout:
                 stop_tree(proc)
-                raise InterruptedError('Остановлено или превышен тайм-аут')
+                raise InterruptedError(tr('Остановлено или превышен тайм-аут'))
             if log.stat().st_size!=last:
                 last=log.stat().st_size
-                report(f'{log.stem} · журнал {last} байт')
+                report(tr('{stem} · журнал {last} байт',stem=log.stem,last=last))
                 if watch and watch.found():
                     stop_tree(proc)
                     out.seek(0,2)
@@ -516,10 +518,10 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
     elif mode=='docker':
         test='docker'
     if test=='docker' and not shutil.which('docker'):
-        raise ValueError('Не найден Docker')
+        raise ValueError(tr('Не найден Docker'))
     if test=='docker' and dependencies(folder):
-        raise ValueError('Проверка в Docker работает только для Python-проектов без внешних зависимостей: у контейнера нет сети, '
-            'зависимости из '+dependencies(folder)+' не установить. Выберите «На компьютере · unittest/pytest».')
+        raise ValueError(tr('Проверка в Docker работает только для Python-проектов без внешних зависимостей: у контейнера нет сети, '
+            'зависимости из ')+dependencies(folder)+tr(' не установить. Выберите «На компьютере · unittest/pytest».'))
     root=folder.parent
     (root/f'{idx}-task.md').write_text(task,encoding='utf8')
     before=snapshot(folder)
@@ -527,13 +529,13 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
     checks=project_checks(folder,baseline_agents(folder)) if test=='project' else []
     checks=[c for c in checks if c in only] or checks
     if any(c.startswith(NODE) for c in checks) and not link_modules_possible(root):
-        raise ValueError('Для проверок '+', '.join(c for c in checks if c.startswith(NODE))+' в исходном проекте нужны установленные пакеты: '
-            'выполните там npm install (или pnpm/yarn) и запустите задание снова.')
+        raise ValueError(tr('Для проверок ')+', '.join(c for c in checks if c.startswith(NODE))+tr(' в исходном проекте нужны установленные пакеты: '
+            'выполните там npm install (или pnpm/yarn) и запустите задание снова.'))
     allowed=test_commands(mode,test,checks)
     if checks:
-        task+='\n\nПосле правок программа выполнит проверки: '+'; '.join(checks)+'.'
+        task+=tr('\n\nПосле правок программа выполнит проверки: ')+'; '.join(checks)+'.'
     if allowed:
-        task+='\n\nТесты можно запускать самостоятельно: '+', '.join(c.rstrip('*') for c in allowed[:3])+'. Другие команды запрещены.'
+        task+=tr('\n\nТесты можно запускать самостоятельно: ')+', '.join(c.rstrip('*') for c in allowed[:3])+tr('. Другие команды запрещены.')
     # Facts collected by prepare() follow the task, which stays word for word at the top.
     if (root/'facts.md').is_file():
         task+='\n\n---\n'+(root/'facts.md').read_text(encoding='utf8')
@@ -543,16 +545,16 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
     if test in LOCAL_TESTS:stats['isolated']=safe
     for attempt in range(1,4):
         if abort.is_set():
-            raise InterruptedError('Остановлено')
+            raise InterruptedError(tr('Остановлено'))
         stats['attempts']=attempt
         job=folder/'LOCALAI_JOB.md'
         if job.is_symlink():
-            raise ValueError('Неожиданная ссылка на задание')
+            raise ValueError(tr('Неожиданная ссылка на задание'))
         job.write_text(message,encoding='utf8')
-        report(f'Задача {idx} · попытка {attempt}/3 · '+agent)
+        report(tr('Задача {idx} · попытка {attempt}/3 · ',idx=idx,attempt=attempt)+agent)
         if harness_of(root)=='pi':
             # The guard of pi gets the same rules as opencode.json: protected paths and the allowed commands.
-            rules=dict(IMURD_LOCKED=json.dumps([*locked,'LOCALAI_JOB.md','.git/']),IMURD_ALLOWED=json.dumps(allowed),
+            rules=dict(IMURD_LANG=i18n.LANG,IMURD_LOCKED=json.dumps([*locked,'LOCALAI_JOB.md','.git/']),IMURD_ALLOWED=json.dumps(allowed),
                 IMURD_LOOP=str(LOOP),IMURD_LOOP_NOTE=LOOP_NOTE)
             code,answer=execute(pi_command(root,mode,allowed),folder,root/f'{idx}-{attempt}-agent.log',abort,report,extra=rules)
         else:
@@ -561,15 +563,15 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
         looped=LOOP_NOTE in answer
         cut=bool(code and CUT.search(answer))
         if code and not looped and not cut:
-            raise ValueError(f'{agent} завершился с кодом {code} · '+answer[-400:])
+            raise ValueError(tr('{agent} завершился с кодом {code} · ',agent=agent,code=code)+answer[-400:])
         written=config_written(folder)
         if written:
-            raise ValueError('Агент создал файлы настроек OpenCode: '+', '.join(written)+'. Задание остановлено, перенос этих файлов невозможен.')
+            raise ValueError(tr('Агент создал файлы настроек OpenCode: ')+', '.join(written)+tr('. Задание остановлено, перенос этих файлов невозможен.'))
         broken=touched_protected(folder,locked)
         if broken:
-            raise ValueError('Агент изменил файлы из раздела «Нельзя» AGENTS.md: '+', '.join(broken[:8]))
+            raise ValueError(tr('Агент изменил файлы из раздела «Нельзя» AGENTS.md: ')+', '.join(broken[:8]))
         if looped and mode=='read':
-            raise ValueError(LOOP_NOTE+' Ответа нет.')
+            raise ValueError(LOOP_NOTE+tr(' Ответа нет.'))
         if cut and attempt<3:
             message=task+CONTINUE
             continue
@@ -577,16 +579,16 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
         unchanged=snapshot(folder)==before
         # A small model may finish the edits and end its turn without a word: then the checks judge the edits.
         if cut and (mode=='read' or unchanged):
-            raise ValueError('Модели не хватает места на ответ. Разбейте задание на части или выберите профиль с большим окном.')
+            raise ValueError(tr('Модели не хватает места на ответ. Разбейте задание на части или выберите профиль с большим окном.'))
         if silent and (mode=='read' or unchanged):
-            raise ValueError(f'{agent} завершился без ответа. Проверьте журнал задания.')
+            raise ValueError(tr('{agent} завершился без ответа. Проверьте журнал задания.',agent=agent))
         if mode!='read' and unchanged:
-            return NOCHANGE+(' · '+LOOP_NOTE if looped else ' · проверьте ответ агента')
+            return NOCHANGE+(' · '+LOOP_NOTE if looped else tr(' · проверьте ответ агента'))
         if test=='no':
-            return (LOOP_NOTE+' Правки есть' if looped else 'Ответ обрезан, правки есть' if cut else f'{agent} внёс правки, но не дал ответа' if silent else 'Ответ получен')+' · тесты выключены'
+            return (LOOP_NOTE+tr(' Правки есть') if looped else tr('Ответ обрезан, правки есть') if cut else tr('{agent} внёс правки, но не дал ответа',agent=agent) if silent else tr('Ответ получен'))+tr(' · тесты выключены')
         if test=='project' and not checks and not previewable(root):
-            return 'Проверок в проекте не найдено · правки не проверены. Их можно задать разделом «Проверка» в AGENTS.md'
-        report(f'Задача {idx} · проверка {test}')
+            return tr('Проверок в проекте не найдено · правки не проверены. Их можно задать разделом «Проверка» в AGENTS.md')
+        report(tr('Задача {idx} · проверка {test}',idx=idx,test=test))
         if test=='project':
             code,output=run_checks(checks,folder,root,f'{idx}-{attempt}',abort,report) if checks else (0,'')
             if checks and run_checks.alone:stats['isolated']=False
@@ -594,9 +596,9 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
                 code,output=page_errors(root,report)
             if not code:
                 stats['tests']=True
-                return 'Проверки прошли · '+'; '.join(checks or ['страница без ошибок консоли'])
+                return tr('Проверки прошли · ')+'; '.join(checks or [tr('страница без ошибок консоли')])
             stats['tests']=False
-            message=task+'\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.'+(LOOP_ADVICE if looped else '')+'\n'+output
+            message=task+tr('\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.')+(LOOP_ADVICE if looped else '')+'\n'+output
             continue
         if test=='docker':
             name='localai-'+uuid.uuid4().hex[:10]
@@ -613,25 +615,25 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
                 subprocess.run(['docker','stop',name],capture_output=True,timeout=20)
             raise
         if code in (125,126,127) and test=='docker':
-            raise ValueError('Ошибка Docker · '+output[-400:])
+            raise ValueError(tr('Ошибка Docker · ')+output[-400:])
         # Exit code 5: neither unittest nor pytest found tests. Retrying cannot fix that.
         if code==5 or 'Ran 0 tests' in output or 'no tests ran' in output:
-            return 'Тестов в проекте нет · правки не проверены'
+            return tr('Тестов в проекте нет · правки не проверены')
         if not code:
             stats['tests']=True
-            return 'Тесты прошли · '+tests_summary(output)
+            return tr('Тесты прошли · ')+tests_summary(output)
         stats['tests']=False
-        message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.'+(LOOP_ADVICE if looped else '')+'\n'+output
-    raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')
+        message=task+tr('\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.')+(LOOP_ADVICE if looped else '')+'\n'+output
+    raise ValueError(tr('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.'))
 
 def tests_summary(output):
     """A short line for a test run that passed: the count from unittest or pytest, else the last line of the output."""
     ran=re.findall(r'^Ran (\d+) tests? in',output,re.M)
-    if ran:return f'выполнено {ran[-1]}'
+    if ran:return tr('выполнено {ran}',ran=ran[-1])
     passed=re.findall(r'(\d+) passed',output)
-    if passed:return f'прошло {passed[-1]}'
+    if passed:return tr('прошло {passed}',passed=passed[-1])
     lines=[l.strip() for l in output.splitlines() if l.strip()]
-    return lines[-1][:120] if lines else 'без вывода'
+    return lines[-1][:120] if lines else tr('без вывода')
 
 # Console messages that mean the page is broken. Chrome's log has no level, so the text decides.
 PAGE_ERROR=re.compile(r'Uncaught|\bError\b|Failed to load|is not defined|Cannot read|404|SyntaxError',re.I)
@@ -649,10 +651,10 @@ def page_errors(root,report):
     import preview
     if not previewable(root):return 0,''
     try:result=preview.run(root,report)
-    except ValueError as e:return 1,'Страница не открылась: '+str(e)
+    except ValueError as e:return 1,tr('Страница не открылась: ')+str(e)
     errors=[m for m in result['console'] if PAGE_ERROR.search(m)]
     if not errors:return 0,''
-    return 1,'Ошибки в консоли браузера на странице '+result['url']+':\n'+'\n'.join(errors[:20])
+    return 1,tr('Ошибки в консоли браузера на странице ')+result['url']+':\n'+'\n'.join(errors[:20])
 
 def baseline_agents(folder):
     try:return git(folder,'show','baseline:AGENTS.md').decode('utf8',errors='replace')
@@ -681,7 +683,7 @@ def run_checks(checks,folder,root,name,abort,report):
     alone=run_checks.alone=[]
     try:
         for i,check in enumerate(checks,1):
-            report(f'проверка {i}/{len(checks)} · {check}')
+            report(tr('проверка {i}/{checks} · {check}',i=i,checks=len(checks),check=check))
             args=check_args(check,root,folder)
             safe=isolated(root) and sandbox.suits(args)
             if not safe:alone.append(check)
@@ -705,9 +707,9 @@ def run_steps(folder,task,steps,mode,test,abort,report,stats=None):
     stats.update(steps=len(steps),attempts=0)
     checks=project_checks(folder,baseline_agents(folder)) if test=='project' else []
     for i,step in enumerate(steps,1):
-        report(f'Шаг {i}/{len(steps)} · {step[:80]}')
-        message=(f'Общая задача:\n{task}\n\nПлан:\n{plan}\n\nСейчас выполни только шаг {i} из {len(steps)}: {step}\n'
-            'Предыдущие шаги уже выполнены, их изменения есть в коде. Следующие шаги не делай.')
+        report(tr('Шаг {i}/{steps} · {step}',i=i,steps=len(steps),step=step[:80]))
+        message=(tr('Общая задача:\n{task}\n\nПлан:\n{plan}\n\nСейчас выполни только шаг {i} из {steps}: {step}\n'
+            'Предыдущие шаги уже выполнены, их изменения есть в коде. Следующие шаги не делай.',task=task,plan=plan,i=i,steps=len(steps),step=step))
         one={}
         try:result=run_job(folder,message,i,mode,test,abort,report,one,[c for c in checks if f'`{c}`' in step])
         except ValueError as e:
@@ -715,14 +717,14 @@ def run_steps(folder,task,steps,mode,test,abort,report,stats=None):
             if 'isolated' in one:stats['isolated']=one['isolated']
             if 'tests' in one:stats['tests']=False
             stats['done_steps']=i-1
-            raise ValueError(f'Шаг {i} из {len(steps)} не выполнен: {e}') from e
+            raise ValueError(tr('Шаг {i} из {steps} не выполнен: {e}',i=i,steps=len(steps),e=e)) from e
         stats['attempts']+=one.get('attempts',0)
         if 'tests' in one:stats['tests']=stats.get('tests',True) and one['tests']
         results.append(f'{i}. {result}')
     stats['done_steps']=len(steps)
     if all(r.split('. ',1)[1].startswith(NOCHANGE) for r in results):
-        return NOCHANGE+' ни на одном шаге · проверьте ответ агента'
-    return f'Выполнено шагов: {len(steps)}\n'+'\n'.join(results)
+        return NOCHANGE+tr(' ни на одном шаге · проверьте ответ агента')
+    return tr('Выполнено шагов: {steps}\n',steps=len(steps))+'\n'.join(results)
 
 def dependencies(folder):
     """File that lists third-party packages of the project, or ''."""

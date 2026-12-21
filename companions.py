@@ -1,5 +1,6 @@
 """Git and OpenCode for people who have neither: official archives of fixed versions, checked by SHA-256, unpacked into
 the program's own folder. Nothing is installed into the system, and a copy the user already has in PATH is preferred."""
+from i18n import tr
 import os,platform,shutil,subprocess,tarfile,tempfile,zipfile
 from pathlib import Path
 import core,system,updates
@@ -63,7 +64,7 @@ def offer():
     ready=[n for n in gone if pin(n)]
     hand=[]
     if 'git' in gone and 'git' not in ready:
-        hand.append('Git: '+('выполните в терминале xcode-select --install' if system.MAC else 'установите пакет git, например sudo apt install git'))
+        hand.append('Git: '+(tr('выполните в терминале xcode-select --install') if system.MAC else tr('установите пакет git, например sudo apt install git')))
     if 'opencode' in gone and 'opencode' not in ready:hand.append('OpenCode 2.x: https://opencode.ai')
     return ready,round(sum(pin(n)[2] for n in ready)/2**20),hand
 
@@ -76,7 +77,7 @@ def install(report):
         # Kept after a broken connection: the next attempt continues it.
         archive=home()/f'{name}-{digest[:12]}.part'
         updates.download(url,archive,digest,size,report)
-        report('Распаковка · '+NAMES[name])
+        report(tr('Распаковка · ')+NAMES[name])
         with tempfile.TemporaryDirectory(dir=home(),ignore_cleanup_errors=True) as tmp:
             stage=Path(tmp)/'stage'
             if url.endswith('.zip'):
@@ -84,10 +85,10 @@ def install(report):
             else:
                 with tarfile.open(archive) as t:t.extractall(stage,filter='data')
             if not system.WINDOWS:(stage/exe).chmod(0o755)
-            report('Проверка запуска · '+NAMES[name])
+            report(tr('Проверка запуска · ')+NAMES[name])
             try:check=subprocess.run([str(stage/exe),'--version'],capture_output=True,timeout=120)
-            except (OSError,subprocess.SubprocessError) as e:raise ValueError(f'{NAMES[name]} не запускается на этом компьютере: {e}') from e
-            if check.returncode:raise ValueError(f'{NAMES[name]} не запускается на этом компьютере · '+check.stderr.decode(errors='replace')[-300:])
+            except (OSError,subprocess.SubprocessError) as e:raise ValueError(tr('{names} не запускается на этом компьютере: {e}',names=NAMES[name],e=e)) from e
+            if check.returncode:raise ValueError(tr('{names} не запускается на этом компьютере · ',names=NAMES[name])+check.stderr.decode(errors='replace')[-300:])
             if folder(name).exists():shutil.rmtree(folder(name))
             stage.rename(folder(name))
         # Also what an earlier pinned version left behind.
@@ -95,5 +96,5 @@ def install(report):
             if old.suffix=='.part':old.unlink(missing_ok=True)
             elif old!=folder(name):shutil.rmtree(old,ignore_errors=True)
     activate()
-    if hand:raise ValueError('Осталось установить вручную. '+'. '.join(hand))
+    if hand:raise ValueError(tr('Осталось установить вручную. ')+'. '.join(hand))
     return ready

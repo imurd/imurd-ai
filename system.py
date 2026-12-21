@@ -1,5 +1,6 @@
 """What differs between Windows and Linux: names of executables, the layout of a virtual environment, opening a file
 or folder with the desktop's program, and the llama.cpp release assets of this platform."""
+from i18n import tr
 import os,shutil,subprocess,sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def open_path(path):
         return
     opener=shutil.which('xdg-open') or shutil.which('gio')
     if not opener:
-        raise ValueError('Не найден xdg-open: откройте вручную '+str(path))
+        raise ValueError(tr('Не найден xdg-open: откройте вручную ')+str(path))
     args=[opener,str(path)] if opener.endswith('xdg-open') else [opener,'open',str(path)]
     subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
 
@@ -53,7 +54,7 @@ def terminal(args,cwd,env):
     for name,prefix in [('x-terminal-emulator',['-e']),('gnome-terminal',['--wait','--']),('konsole',['-e']),('xfce4-terminal',['-x']),('xterm',['-e'])]:
         found=shutil.which(name)
         if found:return dict(args=[found,*prefix,*args],cwd=cwd,env=env)
-    raise ValueError('Не найден эмулятор терминала (gnome-terminal, konsole, xterm). Запустите OpenCode в папке копии вручную.')
+    raise ValueError(tr('Не найден эмулятор терминала (gnome-terminal, konsole, xterm). Запустите OpenCode в папке копии вручную.'))
 
 def shell(command):
     """argv or command line that runs one shell command of a project check."""

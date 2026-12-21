@@ -2,6 +2,9 @@
 directly, so on Windows they are started through the base interpreter."""
 import os,sys,subprocess
 
+# The checks compare Russian texts; the interface language of the computer must not matter.
+os.environ.setdefault('IMURD_LANG','ru')
+
 SCRIPTS=set()
 _Popen=subprocess.Popen
 # In a venv python.exe is a launcher with the real interpreter as a child: terminating it would leave the

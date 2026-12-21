@@ -1,6 +1,7 @@
 """A job's own copy of the source's node_modules. Checks and the preview run code the agent wrote: through a link it
 could change the packages of the real project. The copy is made once per job, waits next to the job's folder, where the
 agent does not see it, and is inside the folder only while the program runs npm."""
+from i18n import tr
 import os,shutil,time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -39,7 +40,7 @@ def scan(source,target):
                     if not os.path.exists(real):continue
                     if os.path.isfile(real):files.append((real,name)) if os.name=='nt' or not inside else links.append((name,os.path.join(target.parent,os.path.relpath(real,project))))
                     elif inside:links.append((name,os.path.join(target.parent,os.path.relpath(real,project))))
-                    else:raise ValueError('Пакет '+name+' лежит вне проекта: '+real+'. Программа не подключает такие папки: код агента мог бы их изменить.')
+                    else:raise ValueError(tr('Пакет ')+name+tr(' лежит вне проекта: ')+real+tr('. Программа не подключает такие папки: код агента мог бы их изменить.'))
                 elif e.is_dir(follow_symlinks=False):stack.append(name)
                 else:
                     files.append((e.path,name))
@@ -47,11 +48,11 @@ def scan(source,target):
     return folders,files,links,size
 
 def copy(source,store,target,report,abort=None):
-    report('Копирую пакеты проекта для проверок…')
+    report(tr('Копирую пакеты проекта для проверок…'))
     folders,files,links,size=scan(source,target)
     free=shutil.disk_usage(store.parent).free
     if free<size+SPARE:
-        raise ValueError(f'Для копии пакетов нужно {size/2**30:.1f} ГиБ и запас 1 ГиБ, на диске свободно {free/2**30:.1f} ГиБ.')
+        raise ValueError(tr('Для копии пакетов нужно {size:.1f} ГиБ и запас 1 ГиБ, на диске свободно {free:.1f} ГиБ.',size=size/2**30,free=free/2**30))
     # An unfinished copy has another name: a later attempt never takes it for a whole one.
     part=store.with_name(store.name+'.part')
     remove(part)
@@ -62,8 +63,8 @@ def copy(source,store,target,report,abort=None):
     try:
         with ThreadPoolExecutor(8) as pool:
             for n,_ in enumerate(pool.map(one,files),1):
-                if n%2000==0:report(f'Копирую пакеты проекта · {n} из {len(files)} файлов')
-        if abort is not None and abort.is_set():raise InterruptedError('Остановлено')
+                if n%2000==0:report(tr('Копирую пакеты проекта · {n} из {files} файлов',n=n,files=len(files)))
+        if abort is not None and abort.is_set():raise InterruptedError(tr('Остановлено'))
         # Windows makes a link only to a folder that exists, so the copy goes to its place first.
         move(part,target)
         for name,to in links:
@@ -105,5 +106,5 @@ def move(a,b):
     for left in range(20,-1,-1):
         try:return os.rename(a,b)
         except PermissionError:
-            if not left:raise ValueError('Папка пакетов занята другой программой: '+str(a))
+            if not left:raise ValueError(tr('Папка пакетов занята другой программой: ')+str(a))
             time.sleep(.25)

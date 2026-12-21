@@ -1,5 +1,6 @@
 """Browser chat without the terminal interface: starts llama-server with the saved model and profile and opens
 its built-in web chat. Closing this window stops the model. Started by chat.bat and the desktop shortcut."""
+from i18n import tr
 import json,sys,time,webbrowser
 from pathlib import Path
 import core,storage
@@ -11,28 +12,28 @@ def selection():
     model=Path(prefs['model']) if prefs.get('model') else next(iter(core.models()),None)
     profile=prefs.get('profile') if prefs.get('profile') in core.PROFILES else 'Auto 8K'
     if not exe or not exe.is_file() or not model or not model.is_file():
-        raise SystemExit('Модель или сборка llama.cpp не настроены. Запустите start.bat (в Linux ./start.sh) и нажмите «Скачать и настроить» на вкладке «Модель».')
+        raise SystemExit(tr('Модель или сборка llama.cpp не настроены. Запустите start.bat (в Linux ./start.sh) и нажмите «Скачать и настроить» на вкладке «Модель».'))
     return exe,model,profile
 
 def main(argv):
     browser='--no-browser' not in argv
     if core.ready():
-        print('Сервер уже работает ·',core.URL)
+        print(tr('Сервер уже работает ·'),core.URL)
         if browser:webbrowser.open(core.URL)
         return
     if core.owner():
-        raise SystemExit(f'Порт {core.PORT} занят другой программой. Закройте её или смените порт в settings.json.')
+        raise SystemExit(tr('Порт {port} занят другой программой. Закройте её или смените порт в settings.json.',port=core.PORT))
     exe,model,profile=selection()
-    print(f'{core.NAME} · загружаю {model.name} · {profile}')
+    print(tr('{name} · загружаю {name2} · {profile}',name=core.NAME,name2=model.name,profile=profile))
     server=core.Server()
     server.start((exe,model,profile))
     try:
         while not core.ready():
             if not server.alive():
-                raise SystemExit('Сервер не запустился. Журнал: '+str(server.log))
+                raise SystemExit(tr('Сервер не запустился. Журнал: ')+str(server.log))
             time.sleep(1)
-        print('Чат открыт в браузере ·',core.URL)
-        print('Закройте это окно или нажмите Ctrl+C, чтобы выключить модель.')
+        print(tr('Чат открыт в браузере ·'),core.URL)
+        print(tr('Закройте это окно или нажмите Ctrl+C, чтобы выключить модель.'))
         if browser:webbrowser.open(core.URL)
         if '--once' in argv:return
         while server.alive():

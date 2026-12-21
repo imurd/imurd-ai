@@ -1,3 +1,4 @@
+from i18n import tr
 import storage
 """Install one checked update. No recursive cleanup of user directories."""
 import asyncio, contextlib, hashlib, json, os, re, shutil, tempfile
@@ -17,9 +18,9 @@ def tag_for(exe):
 def swap_build(exe,staged,tag):
     if not system.WINDOWS:
         # Linux builds carry symlinked libraries; they are always installed as a new folder in versions/.
-        raise ValueError('В Linux сборка обновляется установкой в versions/: выберите «Установить сборку».')
+        raise ValueError(tr('В Linux сборка обновляется установкой в versions/: выберите «Установить сборку».'))
     if exe.name.lower()!='llama-server.exe' or exe.is_symlink():
-        raise ValueError('Требуется обычный llama-server.exe')
+        raise ValueError(tr('Требуется обычный llama-server.exe'))
     base=exe.parent
     files=[p for p in staged.parent.iterdir() if p.suffix.lower() in ('.dll','.exe') and p.is_file()]
     mark=staged.parent/'.localai-build.json'
@@ -31,7 +32,7 @@ def swap_build(exe,staged,tag):
         for src in files:
             dst=base/src.name
             if dst.is_symlink() or (dst.exists() and not dst.is_file()):
-                raise ValueError('Нельзя заменить '+str(dst))
+                raise ValueError(tr('Нельзя заменить ')+str(dst))
             existed=dst.exists()
             if existed:dst.replace(backup/src.name)
             placed.append((dst,existed))
@@ -54,7 +55,7 @@ async def install_build(app,report):
     """Install a build into versions/<tag>-<backend>. Used for a first build or a different backend."""
     tag,assets,binary,runtime=app.engine_offer
     backend=updates.backend_of(binary)
-    if app.interactive is not None:raise ValueError('Сначала закройте окно OpenCode.')
+    if app.interactive is not None:raise ValueError(tr('Сначала закройте окно OpenCode.'))
     versions=core.ROOT/'versions'
     dest=versions/f'{tag}-{backend}'
     created=not dest.exists()
@@ -66,13 +67,13 @@ async def install_build(app,report):
     running=app.s.alive()
     previous=app.s.active
     if model is not None and model.is_file():
-        if not running and core.owner():raise ValueError('Порт занят. Проверьте владельца в настройках.')
-        app.update_event('Проверяю запуск новой сборки с выбранной моделью…')
+        if not running and core.owner():raise ValueError(tr('Порт занят. Проверьте владельца в настройках.'))
+        app.update_event(tr('Проверяю запуск новой сборки с выбранной моделью…'))
         if running:app.s.stop()
         try:
             app.launch((new,model,profile))
             await app.wait_ready()
-            if app.abort.is_set():raise InterruptedError('Отменено')
+            if app.abort.is_set():raise InterruptedError(tr('Отменено'))
         except BaseException:
             app.s.stop()
             if created:shutil.rmtree(dest,ignore_errors=True)
@@ -83,20 +84,20 @@ async def install_build(app,report):
     prefs=dict(app.prefs(),exe=str(new))
     core.save(core.STATE,prefs)
     app.scan(prefs)
-    app.update_event(f'Установлена сборка {tag} · {backend} · {new.parent}'+(' · сервер готов' if running else ''))
+    app.update_event(tr('Установлена сборка {tag} · {backend} · {parent}',tag=tag,backend=backend,parent=new.parent)+(tr(' · сервер готов') if running else ''))
 
 async def apply(app,kind,report):
     if kind=='engine' and getattr(app,'engine_mode','replace')=='install':
         return await install_build(app,report)
     exe,old,profile=previous=app.selection()
-    if not old.is_file() or not exe.is_file():raise ValueError('Выберите рабочую модель и сборку.')
+    if not old.is_file() or not exe.is_file():raise ValueError(tr('Выберите рабочую модель и сборку.'))
     running=app.s.alive()
-    if app.interactive is not None:raise ValueError('Сначала закройте окно OpenCode.')
+    if app.interactive is not None:raise ValueError(tr('Сначала закройте окно OpenCode.'))
     if running and (app.s.active!=previous or core.PROFILES[profile]!=app.running_args):
-        raise ValueError('Сначала примените выбор на вкладке «Модель».')
-    if not running and core.owner():raise ValueError('Порт занят. Проверьте владельца в настройках.')
+        raise ValueError(tr('Сначала примените выбор на вкладке «Модель».'))
+    if not running and core.owner():raise ValueError(tr('Порт занят. Проверьте владельца в настройках.'))
     def cancelled():
-        if app.abort.is_set():raise InterruptedError('Отменено')
+        if app.abort.is_set():raise InterruptedError(tr('Отменено'))
     with contextlib.ExitStack() as stack:
         new=old
         swap=contextlib.nullcontext()
@@ -109,16 +110,16 @@ async def apply(app,kind,report):
         else:
             name,snap,rel,rev,digest,size=app.model_offer
             if old!=snap/rel or updates.repo(old)!=name:
-                raise ValueError('Модель изменилась. Повторите проверку.')
+                raise ValueError(tr('Модель изменилась. Повторите проверку.'))
             if snap.name==rev:
                 await asyncio.to_thread(updates.verify_file,old,digest,size,report)
-                app.update_event('SHA-256 совпадает. Файл не изменён. Перезапуск не нужен.')
+                app.update_event(tr('SHA-256 совпадает. Файл не изменён. Перезапуск не нужен.'))
                 return
             before=stamp(old)
             dest=core.ROOT/'models'/('models--'+name.replace('/','--'))/'snapshots'/rev/rel
             # Compare link by link: resolve() also expands 8.3 short names, which are not links.
             if any(p.is_symlink() or p.is_junction() for p in (dest,*dest.parents) if p.exists() or p.is_symlink()):
-                raise ValueError('В каталоге назначения обнаружена ссылка.')
+                raise ValueError(tr('В каталоге назначения обнаружена ссылка.'))
             created=not dest.exists()
             new=await asyncio.to_thread(updates.model,core.ROOT/'models',old,report,app.model_offer)
         pinned=storage.default()
@@ -127,8 +128,8 @@ async def apply(app,kind,report):
         committed=False
         try:
             cancelled()
-            if app.selection()!=previous:raise ValueError('Выбор изменился. Повторите проверку.')
-            app.update_event('Проверяю запуск и ответ API…')
+            if app.selection()!=previous:raise ValueError(tr('Выбор изменился. Повторите проверку.'))
+            app.update_event(tr('Проверяю запуск и ответ API…'))
             if running:app.s.stop()
             stopped=True
             with swap:
@@ -137,13 +138,13 @@ async def apply(app,kind,report):
                     await app.wait_ready()
                     data=await asyncio.to_thread(core.api,'/v1/models',None,10)
                     if not app.s.alive() or not any(m.get('id') in {str(new),new.as_posix(),new.name,new.stem} for m in data.get('data',[])):
-                        raise ValueError('Сервер не подтвердил загрузку.')
+                        raise ValueError(tr('Сервер не подтвердил загрузку.'))
                     cancelled()
                     if not running:app.s.stop()
                     prefs=dict(exe=str(exe),model=str(new),profile=profile)
                     if new!=old:
                         if stamp(old)!=before or old.samefile(new):
-                            raise ValueError('Исходный файл изменился.')
+                            raise ValueError(tr('Исходный файл изменился.'))
                         saved={k:dict(v,model=str(new)) if v.get('model')==str(old) else v for k,v in app.projectdb.items()}
                         if saved!=app.projectdb:core.save(work.PREF,saved)
                         core.save(core.STATE,prefs)
@@ -156,7 +157,7 @@ async def apply(app,kind,report):
                     app.s.stop()
                     raise
         except BaseException as error:
-            if committed:raise RuntimeError('Версия установлена. Проверьте резервную папку в '+str(exe.parent)) from error
+            if committed:raise RuntimeError(tr('Версия установлена. Проверьте резервную папку в ')+str(exe.parent)) from error
             if stopped and new!=old:
                 if pinned.get('model')==str(old):core.save(core.ROOT/'default.json',pinned)
                 core.save(core.STATE,dict(exe=str(exe),model=str(old),profile=profile))
@@ -169,4 +170,4 @@ async def apply(app,kind,report):
         app.just_updated=True
         app.scan(prefs)
         app.set_timer(.5,lambda:setattr(app,'just_updated',False))
-        app.update_event(('Модель заменена · '+rev[:9] if new!=old else 'Сборка заменена · '+tag)+(' · сервер готов' if running else ' · проверка прошла, сервер остановлен'))
+        app.update_event((tr('Модель заменена · ')+rev[:9] if new!=old else tr('Сборка заменена · ')+tag)+(tr(' · сервер готов') if running else tr(' · проверка прошла, сервер остановлен')))

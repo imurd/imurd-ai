@@ -34,7 +34,8 @@ static class Imurd
         }
         if (!File.Exists(python) || !File.Exists(script))
         {
-            return Fail("Не найдены python\\python.exe или manager.py рядом с imurd.exe. Распакуйте архив целиком и запускайте imurd.exe из его папки.");
+            return Fail(Russian ? "Не найдены python\\python.exe или manager.py рядом с imurd.exe. Распакуйте архив целиком и запускайте imurd.exe из его папки."
+                : "python\\python.exe or manager.py is missing next to imurd.exe. Unpack the whole archive and run imurd.exe from its folder.");
         }
         var start = new ProcessStartInfo(python)
         {
@@ -49,14 +50,20 @@ static class Imurd
             using (var process = Process.Start(start))
             {
                 process.WaitForExit();
-                if (process.ExitCode != 0) return Fail("Программа завершилась с ошибкой (код " + process.ExitCode + "). Текст ошибки выше.");
+                if (process.ExitCode != 0) return Fail(Russian ? "Программа завершилась с ошибкой (код " + process.ExitCode + "). Текст ошибки выше."
+                    : "The program ended with an error (code " + process.ExitCode + "). The error text is above.");
                 return 0;
             }
         }
         catch (Exception e)
         {
-            return Fail("Не удалось запустить Python: " + e.Message);
+            return Fail((Russian ? "Не удалось запустить Python: " : "Could not start Python: ") + e.Message);
         }
+    }
+
+    static bool Russian
+    {
+        get { return System.Globalization.CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "ru" || System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru"; }
     }
 
     static string Quote(string s)
@@ -69,7 +76,7 @@ static class Imurd
     {
         Console.WriteLine();
         Console.WriteLine(message);
-        Console.WriteLine("Нажмите Enter, чтобы закрыть окно.");
+        Console.WriteLine(Russian ? "Нажмите Enter, чтобы закрыть окно." : "Press Enter to close the window.");
         try { Console.ReadLine(); } catch (IOException) { }
         return 1;
     }

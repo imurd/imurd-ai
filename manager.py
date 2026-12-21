@@ -1,3 +1,4 @@
+from i18n import tr
 import profiles
 import projects
 import storage
@@ -17,6 +18,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, Select, Input, RichLog, TabbedContent, TabPane, Footer, Sparkline, Checkbox
 from core import *
 import updates
+import i18n
 import core
 import hardware
 import desktop
@@ -101,108 +103,108 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     #qa {height:auto}
     #qa Input {margin-bottom:1}
     """
-    BINDINGS=[('ctrl+q','quit','Выйти и остановить сервер'),('f5','apply_settings','Параметры'),('f6','rescan','Перечитать'),('f8','cancel','Отмена')]
+    BINDINGS=[('ctrl+q','quit',tr('Выйти и остановить сервер')),('f5','apply_settings',tr('Параметры')),('f6','rescan',tr('Перечитать')),('f8','cancel',tr('Отмена')),('f2','language','English' if i18n.LANG=='ru' else 'Русский')]
     def compose(self):
         with Horizontal(id='brand'):
             yield Static(f'{NAME.upper()}  {VERSION}',id='title')
-            yield Static('Сервер не запущен',id='status',markup=False)
+            yield Static(tr('Сервер не запущен'),id='status',markup=False)
         yield Static('',id='activity',markup=False)
         yield Static('',id='note',markup=False)
         with TabbedContent():
-            with TabPane('Задача',id='agent'):
+            with TabPane(tr('Задача'),id='agent'):
                 yield from task_view()
-            with TabPane('Чат',id='chat'):
-                yield Static('Введите вопрос и нажмите Enter. Сервер запускается автоматически. Перезапуск очищает чат.',classes='dim')
+            with TabPane(tr('Чат'),id='chat'):
+                yield Static(tr('Введите вопрос и нажмите Enter. Сервер запускается автоматически. Перезапуск очищает чат.'),classes='dim')
                 yield RichLog(id='messages',wrap=True)
-                yield Input(placeholder='Ваш вопрос',id='prompt')
+                yield Input(placeholder=tr('Ваш вопрос'),id='prompt')
                 with Horizontal():
-                    yield Button('Отправить',id='send',variant='success')
-                    yield Button('Очистить чат',id='clear')
-                    yield Checkbox('Без размышлений · быстрее',id='nothink')
-            with TabPane('Модель',id='main'):
+                    yield Button(tr('Отправить'),id='send',variant='success')
+                    yield Button(tr('Очистить чат'),id='clear')
+                    yield Checkbox(tr('Без размышлений · быстрее'),id='nothink')
+            with TabPane(tr('Модель'),id='main'):
                 with VerticalScroll():
                     yield from firstrun.view()
-                    yield Static('Выбор для следующего запуска',classes='heading')
+                    yield Static(tr('Выбор для следующего запуска'),classes='heading')
                     yield Static(id='selected',markup=False)
-                    yield Select([],id='model',prompt='Выберите файл GGUF')
-                    yield Select([],id='profile',prompt='Выберите профиль')
-                    yield bar(('start','Запустить сервер'),('restart','Перезапустить'),('stop','Остановить'),('web','Открыть в браузере'))
-                    yield Static('Перезапуск очистит чат. Для задания и чата запуск вручную не нужен.',classes='dim')
-                    yield Button('Ярлыки на рабочий стол · программа и чат в браузере',id='shortcuts')
+                    yield Select([],id='model',prompt=tr('Выберите файл GGUF'))
+                    yield Select([],id='profile',prompt=tr('Выберите профиль'))
+                    yield bar(('start',tr('Запустить сервер')),('restart',tr('Перезапустить')),('stop',tr('Остановить')),('web',tr('Открыть в браузере')))
+                    yield Static(tr('Перезапуск очистит чат. Для задания и чата запуск вручную не нужен.'),classes='dim')
+                    yield Button(tr('Ярлыки на рабочий стол · программа и чат в браузере'),id='shortcuts')
                     yield from storage.view()
-                    with Collapsible(title='Сборка llama.cpp и проверка генерации',id='buildbox'):
-                        yield Select([],id='exe',prompt='Путь к llama-server.exe')
-                        yield Button('Пробный запрос на 32 токена',id='quick')
-                    yield Static('Нагрузка за последнюю минуту',classes='heading')
+                    with Collapsible(title=tr('Сборка llama.cpp и проверка генерации'),id='buildbox'):
+                        yield Select([],id='exe',prompt=tr('Путь к llama-server.exe'))
+                        yield Button(tr('Пробный запрос на 32 токена'),id='quick')
+                    yield Static(tr('Нагрузка за последнюю минуту'),classes='heading')
                     with Horizontal():
                         for i,caption in enumerate(('CPU','GPU','RAM','VRAM')):
                             with Vertical(classes='graph'):
                                 yield Static(caption,id='caption'+str(i))
                                 yield Sparkline([0]*60,id='g'+str(i),summary_function=max)
                     yield Static(id='extra')
-                    with Collapsible(title='Память модели и журнал сервера'):
+                    with Collapsible(title=tr('Память модели и журнал сервера')):
                         yield Static(id='memory')
                         yield RichLog(id='log',wrap=True,max_lines=300)
-            with TabPane('Обновления',id='updates'):
+            with TabPane(tr('Обновления'),id='updates'):
                 with VerticalScroll():
-                    yield Static('Что хотите обновить?',classes='heading')
+                    yield Static(tr('Что хотите обновить?'),classes='heading')
                     yield Static(id='appupdate',markup=False)
-                    yield Static('Модель не выбрана. Проверьте каталог GGUF на вкладке «Модель».',id='target',markup=False)
-                    yield Static('Определяю оборудование…',id='hwinfo',markup=False)
-                    yield Select([('Сборка · авто','auto')]+[('Сборка · '+v,k) for k,v in hardware.BACKENDS.items()],value='auto',allow_blank=False,id='backend')
-                    yield Static('Проверка занимает несколько секунд. Скачивание — отдельный шаг.',classes='dim')
-                    yield bar(('checkmodel','Проверить модель'),('checkengine','Проверить llama.cpp'))
+                    yield Static(tr('Модель не выбрана. Проверьте каталог GGUF на вкладке «Модель».'),id='target',markup=False)
+                    yield Static(tr('Определяю оборудование…'),id='hwinfo',markup=False)
+                    yield Select([(tr('Сборка · авто'),'auto')]+[(tr('Сборка · ')+v,k) for k,v in hardware.BACKENDS.items()],value='auto',allow_blank=False,id='backend')
+                    yield Static(tr('Проверка занимает несколько секунд. Скачивание — отдельный шаг.'),classes='dim')
+                    yield bar(('checkmodel',tr('Проверить модель')),('checkengine',tr('Проверить llama.cpp')))
                     yield Static(id='updateinfo',markup=False)
                     yield ProgressBar(total=100,show_eta=False,id='progress')
-                    yield bar(('engine','Заменить сборку'),('update','Скачать GGUF'),('abortupdate','Отменить · F8'))
-                    yield Static('Замена перезапускает сервер и очищает чат. После успешной проверки прежний файл удаляется. Внешние конфигурации с путём к старому GGUF потребуется обновить.',classes='dim')
-                    with Collapsible(title='Открыть страницы в браузере'):
-                        yield bar(('release','Релизы GitHub'),('repo','Репозиторий модели'))
-            with TabPane('Настройки и тесты',id='more'):
+                    yield bar(('engine',tr('Заменить сборку')),('update',tr('Скачать GGUF')),('abortupdate',tr('Отменить · F8')))
+                    yield Static(tr('Замена перезапускает сервер и очищает чат. После успешной проверки прежний файл удаляется. Внешние конфигурации с путём к старому GGUF потребуется обновить.'),classes='dim')
+                    with Collapsible(title=tr('Открыть страницы в браузере')):
+                        yield bar(('release',tr('Релизы GitHub')),('repo',tr('Репозиторий модели')))
+            with TabPane(tr('Настройки и тесты'),id='more'):
                 yield Select(SECTIONS,id='section',allow_blank=False)
                 with ContentSwitcher(initial='profiles',id='morepages'):
                     with Vertical(id='profiles'):
                         yield from profiles.view()
                     with Vertical(id='tools'):
                         with VerticalScroll():
-                            yield Static('Диагностика сервера',classes='heading')
+                            yield Static(tr('Диагностика сервера'),classes='heading')
                             yield Static(id='owner',markup=False)
-                            yield bar(('detect','Обновить PID'),('devices','Устройства CUDA'),('folder','Папка программы'),('full','Полный лог'))
-                            yield Checkbox('Подтверждаю остановку указанного внешнего llama-server.exe',id='confirm')
-                            yield Button('Остановить внешний сервер',id='external')
-                            yield Checkbox('Показывать служебные строки',id='noise')
-                            yield Static('Для экспорта сначала запустите сервер на вкладке «Модель».',classes='dim')
-                            yield Button('Экспорт настроек OpenCode и .bat',id='toolsout')
+                            yield bar(('detect',tr('Обновить PID')),('devices',tr('Устройства CUDA')),('folder',tr('Папка программы')),('full',tr('Полный лог')))
+                            yield Checkbox(tr('Подтверждаю остановку указанного внешнего llama-server.exe'),id='confirm')
+                            yield Button(tr('Остановить внешний сервер'),id='external')
+                            yield Checkbox(tr('Показывать служебные строки'),id='noise')
+                            yield Static(tr('Для экспорта сначала запустите сервер на вкладке «Модель».'),classes='dim')
+                            yield Button(tr('Экспорт настроек OpenCode и .bat'),id='toolsout')
                             yield Static(id='detail',markup=False)
                     with Vertical(id='laboratory'):
                         with Horizontal(id='labs'):
                             yield Select([(v,k) for k,v in exp.MODES.items()],allow_blank=False,id='mode')
-                            yield Select([(k,k) for k in exp.PRESETS],value='Код',id='preset',prompt='Свои значения')
-                            yield Select([],prompt='Вторая модель',id='othermodel')
+                            yield Select([(tr(k),k) for k in exp.PRESETS],value='Код',id='preset',prompt=tr('Свои значения'))
+                            yield Select([],prompt=tr('Вторая модель'),id='othermodel')
                         yield Static(exp.DETAIL['run'],id='hint')
-                        yield Static('Лимиты задаются в токенах. Для отмены нажмите F8.')
+                        yield Static(tr('Лимиты задаются в токенах. Для отмены нажмите F8.'))
                         with Horizontal(id='sizes'):
-                            for key,init,caption in [('inlen','4096','Вход'),('outlen','1024','Выход'),('reps','3','Повторы')]:
+                            for key,init,caption in [('inlen','4096',tr('Вход')),('outlen','1024',tr('Выход')),('reps','3',tr('Повторы'))]:
                                 widget=Input(value=init,type='integer',id=key)
                                 widget.border_title=caption
                                 yield widget
-                        yield bar(('experiment','Начать замер'),('labstop','Стоп F8'),('fav','Выбрать профиль'),('report','Отчёт HTML + CSV'))
-                        yield Static('Строки — результаты текущей и прежних серий. Нажмите заголовок для сортировки.',id='outcome',markup=False)
+                        yield bar(('experiment',tr('Начать замер')),('labstop',tr('Стоп F8')),('fav',tr('Выбрать профиль')),('report',tr('Отчёт HTML + CSV')))
+                        yield Static(tr('Строки — результаты текущей и прежних серий. Нажмите заголовок для сортировки.'),id='outcome',markup=False)
                         yield DataTable(id='matrix',zebra_stripes=True,cursor_type='row',fixed_columns=2)
                     with Vertical(id='code'):
-                        yield Static('Сравнение профилей на Python-коде. Три повтора, затем возврат к исходному профилю. Чат очистится.')
+                        yield Static(tr('Сравнение профилей на Python-коде. Три повтора, затем возврат к исходному профилю. Чат очистится.'))
                         with Horizontal(id='options'):
-                            yield Select([(p,p) for p in lab.plans],allow_blank=False,id='plan')
-                            yield Select([('Вход '+str(n),str(n)) for n in (512,2048,4096)],value='2048',allow_blank=False,id='size')
-                            yield Select([('Выход '+str(n),str(n)) for n in (256,512)],allow_blank=False,id='out')
-                        yield bar(('series','Запуск серии'),('halt','Прервать'),('recommend','Выбрать ≥16K'),('csv','Экспорт CSV'))
+                            yield Select([(tr(p),p) for p in lab.plans],allow_blank=False,id='plan')
+                            yield Select([(tr('Вход ')+str(n),str(n)) for n in (512,2048,4096)],value='2048',allow_blank=False,id='size')
+                            yield Select([(tr('Выход ')+str(n),str(n)) for n in (256,512)],allow_blank=False,id='out')
+                        yield bar(('series',tr('Запуск серии')),('halt',tr('Прервать')),('recommend',tr('Выбрать ≥16K')),('csv',tr('Экспорт CSV')))
                         yield Static('',id='errors',markup=False)
                         yield DataTable(id='grid',zebra_stripes=True,cursor_type='row',fixed_columns=2)
                     with Vertical(id='tests'):
-                        yield Static('Прогрев 16 → 3 × 256 токенов. Подбор сравнит шесть профилей 4K. Чат очистится.\n'+', '.join(TUNE))
-                        yield bar(('bench','Текущий профиль'),('tune','Подбор 4K'),('cancel','Прервать'),('best','Выбрать лучший'))
+                        yield Static(tr('Прогрев 16 → 3 × 256 токенов. Подбор сравнит шесть профилей 4K. Чат очистится.\n')+', '.join(map(tr,TUNE)))
+                        yield bar(('bench',tr('Текущий профиль')),('tune',tr('Подбор 4K')),('cancel',tr('Прервать')),('best',tr('Выбрать лучший')))
                         yield RichLog(id='history',wrap=True)
-        yield Static('Скорость появится после генерации',id='speed')
+        yield Static(tr('Скорость появится после генерации'),id='speed')
         yield Footer()
 
     def w(self,id):
@@ -214,7 +216,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     def val(self,k):
         v=self.w(k).value
         if not isinstance(v,str):
-            raise ValueError('Выберите сборку, модель и профиль')
+            raise ValueError(tr('Выберите сборку, модель и профиль'))
         return v
     def selection(self):
         return Path(self.val('exe')),Path(self.val('model')),self.val('profile')
@@ -224,23 +226,29 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.w('othermodel').set_options([(p.name+' · '+p.parent.name[:8],str(p)) for p in paths])
         for k,items in [('exe',servers()),('model',models()),('profile',list(PROFILES))]:
             box=self.w(k)
-            box.set_options([('Модель  ·  '+model_label(p) if k=='model'
-                else ('Сборка  ·  ' if k=='exe' else 'Профиль  ·  ')+str(p),str(p)) for p in items])
+            box.set_options([(tr('Модель  ·  ')+model_label(p) if k=='model'
+                else (tr('Сборка  ·  ') if k=='exe' else tr('Профиль  ·  '))+tr(str(p)),str(p)) for p in items])
             if items:
                 box.value=prefs.get(k) if prefs.get(k) in map(str,items) else str(items[0])
     def prefs(self):
         return {k:self.w(k).value for k in ('exe','model','profile') if isinstance(self.w(k).value,str)}
+    def action_language(self):
+        """The other language from the next start on: the texts are chosen while the program loads."""
+        wanted='en' if CFG.get('language',i18n.LANG)=='ru' else 'ru'
+        CFG['language']=wanted
+        core.save_settings()
+        self.notify('Restart the program to see it in English.' if wanted=='en' else 'Перезапустите программу, и она будет на русском.',timeout=12)
     def action_rescan(self):
         self.scan(self.prefs())
         self.w('update').display=False
-        self.note('Перечитаны сборки и модели')
+        self.note(tr('Перечитаны сборки и модели'))
     async def detect_hardware(self):
         hw=await asyncio.to_thread(hardware.detect)
         if not self.is_running:return
         self.hw=hw
         backend,gpu=hardware.choose(hw)
-        self.w('hwinfo').update(hardware.describe(hw)+'\nРекомендуемая сборка · '+hardware.BACKENDS[backend]+(' · '+gpu['name'] if gpu else ''))
-        self.w('backend').set_options([('Сборка · авто · '+hardware.BACKENDS[backend],'auto')]+[('Сборка · '+v,k) for k,v in hardware.BACKENDS.items()])
+        self.w('hwinfo').update(hardware.describe(hw)+tr('\nРекомендуемая сборка · ')+hardware.BACKENDS[backend]+(' · '+gpu['name'] if gpu else ''))
+        self.w('backend').set_options([(tr('Сборка · авто · ')+hardware.BACKENDS[backend],'auto')]+[(tr('Сборка · ')+v,k) for k,v in hardware.BACKENDS.items()])
         self.w('backend').value='auto'
         self.fill_wizard()
     async def check_release(self):
@@ -250,10 +258,10 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if not found or not self.is_running:return
         version,page=found
         self.release_page=page
-        self.w('appupdate').update(f'Вышла версия {version} (у вас {VERSION}). Скачайте архив со страницы {page}, распакуйте в новую папку '
-            'и перенесите туда settings.json, папки models и jobs, если они нужны.')
+        self.w('appupdate').update(tr('Вышла версия {version} (у вас {version2}). Скачайте архив со страницы {page}, распакуйте в новую папку '
+            'и перенесите туда settings.json, папки models и jobs, если они нужны.',version=version,version2=VERSION,page=page))
         self.w('appupdate').display=True
-        self.notify(f'Вышла версия {version} · вкладка «Обновления»',timeout=12)
+        self.notify(tr('Вышла версия {version} · вкладка «Обновления»',version=version),timeout=12)
     def on_mount(self):
         self.hw=None
         self.run_worker(self.detect_hardware,group='hardware')
@@ -261,14 +269,14 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.extra=(None,None)
         self.sensor_busy=False
         self.limit=0
-        self.w('matrix').add_columns('Время','Тест','Вход','Выход','Сек','Ток/с','Старт мс','Новые','Кеш %','Источник','Из 3','Баллы','Сред. с','σ с','RAM','VRAM','Page MiB','CPU°C','GPU°C','Вт','Профиль','Модель','Окно','N')
+        self.w('matrix').add_columns(tr('Время'),tr('Тест'),tr('Вход'),tr('Выход'),tr('Сек'),tr('Ток/с'),tr('Старт мс'),tr('Новые'),tr('Кеш %'),tr('Источник'),tr('Из 3'),tr('Баллы'),tr('Сред. с'),tr('σ с'),'RAM','VRAM','Page MiB','CPU°C','GPU°C',tr('Вт'),tr('Профиль'),tr('Модель'),tr('Окно'),'N')
         self.lab_refresh()
         self.more_tick()
         self.set_interval(6,self.more_tick)
         self.peaks=None
         self.sortkey=None
         self.rev=False
-        self.w('grid').add_columns('Дата','Профиль','Контекст','Вход','Выход','Всего с','Ток/с','Вход/с','Старт мс','RAM GiB','VRAM MiB','°C','Вт','Модель','Сборка')
+        self.w('grid').add_columns(tr('Дата'),tr('Профиль'),tr('Контекст'),tr('Вход'),tr('Выход'),tr('Всего с'),tr('Ток/с'),tr('Вход/с'),tr('Старт мс'),'RAM GiB','VRAM MiB','°C',tr('Вт'),tr('Модель'),tr('Сборка'))
         self.refresh_grid()
         self.s=Server()
         self.busy=False
@@ -314,7 +322,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             projects.remember_last(event.value)
             self.w('src').value=event.value
             self.scan(self.projectdb[event.value])
-            self.note('Загружены настройки проекта')
+            self.note(tr('Загружены настройки проекта'))
         if event.select.id=='access' and isinstance(event.value,str):
             self.w('checks').disabled=event.value!='dev'
             self.w('localok').disabled=event.value!='dev'
@@ -334,17 +342,17 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.w('inlen').value=str(a)
             self.w('outlen').value=str(b)
         if event.select.id=='model' and isinstance(event.value,str):
-            self.w('target').update('Модель · '+Path(event.value).name+' · '+Path(event.value).parent.name[:8])
+            self.w('target').update(tr('Модель · ')+Path(event.value).name+' · '+Path(event.value).parent.name[:8])
     def detect(self):
         p=owner()
         self.foreign=None
         self.w('confirm').value=False
         if p:
-            self.w('owner').update(f'Порт {PORT} · PID {p.pid} · '+p.exe())
+            self.w('owner').update(tr('Порт {port} · PID {pid} · ',port=PORT,pid=p.pid)+p.exe())
             if p.name().lower()=='llama-server.exe' and not self.s.alive() and Path(p.exe()).resolve() in [x.resolve() for x in servers()]:
                 self.foreign=p
         else:
-            self.w('owner').update(f'Порт {PORT} · слушатель не обнаружен')
+            self.w('owner').update(tr('Порт {port} · слушатель не обнаружен',port=PORT))
     def tick(self):
         if not self.is_running:return
         self.run_worker(self.monitor,group='stats',exclusive=True)
@@ -358,9 +366,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         cpu=psutil.cpu_percent()
         used=(ram.total-ram.available)/2**30
         labels=[f'CPU  {cpu:.0f}%',f'GPU  {g or 0:.0f}%  ·  {temp or 0:.0f}°C' if g!=None else 'GPU —',
-                f'RAM  {ram.percent}% · {ram.available/2**30:.1f} GiB своб.',f'VRAM  {u:.0f} MiB · {total-u:.0f} своб.' if total and u!=None else 'VRAM —']
+                tr('RAM  {percent}% · {available:.1f} GiB своб.',percent=ram.percent,available=ram.available/2**30),tr('VRAM  {u:.0f} MiB · {total:.0f} своб.',u=u,total=total-u) if total and u!=None else 'VRAM —']
         if power!=None:
-            labels[1]+=f' · {power:.0f} Вт'
+            labels[1]+=tr(' · {power:.0f} Вт',power=power)
         if self.peaks is not None:
             for i,x in enumerate((used,u,temp,power,*self.extra)[:len(self.peaks)]):
                 if x is not None:
@@ -371,7 +379,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.w('g'+str(i)).data=self.graph[i]
     async def monitor(self):
         s=self.s
-        state='Остановлен'
+        state=tr('Остановлен')
         if s.alive():
             ok=await asyncio.to_thread(ready)
             if ok and not self.limit:
@@ -380,11 +388,11 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 except Exception:
                     pass
             if s.active:
-                state=('Готов' if ok else 'Загрузка / API недоступен')+f' · {s.active[1].name} · {s.active[2]} · окно {self.limit or 0}'
+                state=(tr('Готов') if ok else tr('Загрузка / API недоступен'))+tr(' · {name} · {v} · окно {v2}',name=s.active[1].name,v=s.active[2],v2=self.limit or 0)
         elif s.proc:
-            state=f'Завершён · код {s.proc.returncode}'
+            state=tr('Завершён · код {returncode}',returncode=s.proc.returncode)
         if not self.is_running:return
-        self.w('status').update(state if state!='Остановлен' else 'Сервер остановлен · автозапуск по запросу')
+        self.w('status').update(state if state!=tr('Остановлен') else tr('Сервер остановлен · автозапуск по запросу'))
         if s.log:
             with s.log.open('rb') as f:
                 f.seek(max(0,s.log.stat().st_size-48000))
@@ -394,17 +402,17 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             if lines:
                 self.w('log').clear()
                 self.w('log').write('\n'.join(lines[-100:]))
-            if getattr(self,'parsed',None)!=s.log and 'Готов' in state:
+            if getattr(self,'parsed',None)!=s.log and tr('Готов') in state:
                 with s.log.open('rb') as f:
                     stats=inspect(f.read(32*2**20).decode(errors='replace'))
-                self.w('memory').update('GPU слои {} · частично вне GPU {} · MiB: веса GPU {} / CPU mapped {} · KV {} · расчёты {}\nДля детализации используйте Diagnostic 4K'.format(*stats))
+                self.w('memory').update(tr('GPU слои {} · частично вне GPU {} · MiB: веса GPU {} / CPU mapped {} · KV {} · расчёты {}\nДля детализации используйте Diagnostic 4K').format(*stats))
                 self.parsed=s.log
             for line in reversed(lines):
                 if ' eval time' in line and 'prompt eval' not in line:
                     match=re.search(r'([\d.]+) tokens per second',line)
                     if match and not self.busy and line!=getattr(self,'lastline',''):
                         self.lastline=line
-                        if 'Промпт' not in str(self.w('speed').content): self.w('speed').update('Последняя генерация · '+match[1]+' ток/с')
+                        if tr('Промпт') not in str(self.w('speed').content): self.w('speed').update(tr('Последняя генерация · ')+match[1]+tr(' ток/с'))
                     break
     def refresh_grid(self):
         grid=self.w('grid')
@@ -434,7 +442,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     break
                 try:
                     prefix=f'{i+1}/{len(names)} · {name}'
-                    self.note(prefix+' · загрузка')
+                    self.note(prefix+tr(' · загрузка'))
                     self.peaks=[None]*4
                     if lab.plans[plan]:
                         self.s.stop()
@@ -442,8 +450,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     await self.wait_ready()
                     ctx=await asyncio.to_thread(lab.context)
                     if ctx<size+out+2:
-                        raise ValueError(f'Контекст {ctx} недостаточен для {size}+{out}')
-                    self.note(prefix+' · подготовка кода')
+                        raise ValueError(tr('Контекст {ctx} недостаточен для {size}+{out}',ctx=ctx,size=size,out=out))
+                    self.note(prefix+tr(' · подготовка кода'))
                     ids=await asyncio.to_thread(lab.tokens,size)
                     await asyncio.to_thread(sample,16,self.abort)
                     runs=[]
@@ -468,12 +476,12 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 self.s.stop()
                 self.launch(base)
         if self.abort.is_set():
-            self.note('Прервано · сохранено '+str(len(valid)))
+            self.note(tr('Прервано · сохранено ')+str(len(valid)))
         elif valid:
             best=min(valid,key=lambda r:r[13])
-            self.note(f'Готово {len(valid)}/{len(names)} · быстрее в этой серии {best[3]} · {best[13]:.2f} с')
+            self.note(tr('Готово {valid}/{names} · быстрее в этой серии {best} · {best2:.2f} с',valid=len(valid),names=len(names),best=best[3],best2=best[13]))
         else:
-            self.note('Нет полных замеров · проверьте сообщения и журнал')
+            self.note(tr('Нет полных замеров · проверьте сообщения и журнал'))
     def more_tick(self):
         if not self.is_running:return
         if not self.sensor_busy:
@@ -484,7 +492,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.extra=await asyncio.to_thread(exp.win_sensors)
             if not self.is_running:return
             page,cpu=self.extra
-            self.w('extra').update(f'Файл подкачки {page if page!=None else "—"} MiB   ·   CPU Package {cpu if cpu!=None else "—"} °C')
+            self.w('extra').update(tr('Файл подкачки {v} MiB   ·   CPU Package {v2} °C',v=page if page!=None else "—",v2=cpu if cpu!=None else "—"))
         finally:
             self.sensor_busy=False
     def lab_refresh(self):
@@ -499,61 +507,61 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     def selected_lab(self):
         g=self.w('matrix')
         if not g.row_count:
-            raise ValueError('Нет результатов')
+            raise ValueError(tr('Нет результатов'))
         return self.lab_rows[int(g.coordinate_to_cell_key(g.cursor_coordinate).row_key.value)]
     def choose_lab(self,r):
         if PROFILES.get(r['profile'])!=r['args'] or not all(Path(r[k]).is_file() for k in ('model','exe')):
-            raise ValueError('Файлы или параметры изменились')
+            raise ValueError(tr('Файлы или параметры изменились'))
         self.scan({k:r[k] for k in ('model','exe','profile')})
         save(STATE,self.prefs())
-        self.note('Сохранён '+r['profile']+' · для применения нажмите Перезапустить')
+        self.note(tr('Сохранён ')+r['profile']+tr(' · для применения нажмите Перезапустить'))
     async def experiment(self):
         mode=self.val('mode')
         a,b,n=[int(self.w(x).value) for x in ('inlen','outlen','reps')]
         if not (32<=a<=131072 and 1<=b<=65536 and 1<=n<=200):
-            raise ValueError('Вход 32–131072 · выход 1–65536 · повторы 1–200')
+            raise ValueError(tr('Вход 32–131072 · выход 1–65536 · повторы 1–200'))
         if not self.s.alive():
             self.launch(self.selection())
             save(STATE,self.prefs())
         await self.wait_ready()
         original=self.s.active
         if list(original)!=list(self.selection()) or PROFILES[original[2]]!=self.running_args:
-            raise ValueError('Выбор отличается от запущенной модели. Нажмите Перезапустить на вкладке «Модель».')
+            raise ValueError(tr('Выбор отличается от запущенной модели. Нажмите Перезапустить на вкладке «Модель».'))
         targets=[original]
         if mode=='compare':
             other=Path(self.val('othermodel'))
             if other==original[1]:
-                raise ValueError('Укажите другую вторую модель')
+                raise ValueError(tr('Укажите другую вторую модель'))
             targets.append((original[0],other,original[2]))
         if mode=='tune':
             targets=[(*original[:2],key) for key in exp.TUNING]
         batch=datetime.now().isoformat(timespec='microseconds')
         completed=[]
         errors=[]
-        self.w('outcome').update('Подготовка…')
+        self.w('outcome').update(tr('Подготовка…'))
         try:
             for ix,target in enumerate(targets):
                 if self.abort.is_set():
                     break
                 try:
                     if len(targets)>1:
-                        self.note(f'{ix+1}/{len(targets)} · загрузка · {target[2]}')
+                        self.note(tr('{ix}/{targets} · загрузка · {target}',ix=ix+1,targets=len(targets),target=target[2]))
                         self.s.stop()
                         self.launch(target)
                         await self.wait_ready()
                     limit=await asyncio.to_thread(lab.context)
                     jobs=exp.cases(mode,a,b,limit)
                     if not jobs or any(x+y+2>limit for _,x,y in jobs):
-                        raise ValueError(f'Вход и ответ не помещаются в {limit}. Уменьшите размеры или выберите 32K.')
+                        raise ValueError(tr('Вход и ответ не помещаются в {limit}. Уменьшите размеры или выберите 32K.',limit=limit))
                     if mode=='ctx' and len(jobs)<7:
-                        self.w('outcome').update(f'Поместилось {len(jobs)} из 7 длин входа')
+                        self.w('outcome').update(tr('Поместилось {jobs} из 7 длин входа',jobs=len(jobs)))
                     if mode!='quality':
                         await asyncio.to_thread(sample,16,self.abort)
                     for j,(label,x,y) in enumerate(jobs):
                         if self.abort.is_set():
                             raise InterruptedError()
                         self.peaks=[None]*6
-                        self.note('Подготовка входа · '+label)
+                        self.note(tr('Подготовка входа · ')+label)
                         base=await asyncio.to_thread(lab.tokens,a if mode in ('cache','agent') else x) if x else []
                         extra=await asyncio.to_thread(lab.tokens,1024) if mode in ('cache','agent') else []
                         runs=[]
@@ -562,10 +570,10 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                         for i in range(n):
                             if self.abort.is_set():
                                 raise InterruptedError()
-                            self.note(f'{ix+1}/{len(targets)} · {j+1}/{len(jobs)} · {label} · повтор {i+1}/{n} · {target[2]}')
+                            self.note(tr('{ix}/{targets} · {j}/{jobs} · {label} · повтор {i}/{n} · {target}',ix=ix+1,targets=len(targets),j=j+1,jobs=len(jobs),label=tr(label),i=i+1,n=n,target=target[2]))
                             runs.append(await asyncio.to_thread(exp.trial,mode,label,x,y,self.abort,base,extra))
                             if mode=='soak':
-                                completed.append(exp.summarize(dict(meta,label=f'Цикл {i+1}'),runs[-1:],self.peaks))
+                                completed.append(exp.summarize(dict(meta,label=tr('Цикл {i}',i=i+1)),runs[-1:],self.peaks))
                                 self.lab_refresh()
                                 self.peaks=[None]*6
                         if mode!='soak':
@@ -574,7 +582,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                         self.lab_refresh()
                         if 'speed' in last:
                             self.show_speed([last['speed'],last['prompt'],last['ttft']])
-                        self.w('outcome').update(f'{label} · {last["seconds"]:.2f} с · среднее {last["seconds_mean"]:.2f} · σ {last["seconds_sd"]:.2f} · {len(completed)} строк')
+                        self.w('outcome').update(tr('{label} · {seconds:.2f} с · среднее {seconds_mean:.2f} · σ {seconds_sd:.2f} · {completed} строк',label=tr(label),seconds=last["seconds"],seconds_mean=last["seconds_mean"],seconds_sd=last["seconds_sd"],completed=len(completed)))
                 except InterruptedError:
                     break
                 except Exception as e:
@@ -587,21 +595,21 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 self.s.stop()
                 self.launch(original)
         if self.abort.is_set():
-            self.note('Прервано · сохранено строк '+str(len(completed)))
+            self.note(tr('Прервано · сохранено строк ')+str(len(completed)))
         elif errors:
-            self.note(f'Ошибок {len(errors)} · '+errors[-1])
+            self.note(tr('Ошибок {errors} · ',errors=len(errors))+errors[-1])
         elif mode in ('compare','tune') and completed:
             best=min(completed,key=lambda x:x['seconds'])
-            self.note(f'Быстрее · {Path(best["model"]).stem} · {best["profile"]} · {best["seconds"]} с')
+            self.note(tr('Быстрее · {stem} · {profile} · {seconds} с',stem=Path(best["model"]).stem,profile=best["profile"],seconds=best["seconds"]))
             if mode=='tune' and len(completed)==len(targets):
                 self.choose_lab(best)
         else:
-            self.note('Серия завершена · HTML и CSV доступны по кнопке «Отчёт»')
+            self.note(tr('Серия завершена · HTML и CSV доступны по кнопке «Отчёт»'))
     def records(self):
         box=self.w('history')
         box.clear()
         for stamp,m,e,p,a,v,pr,t,s in reversed(history()):
-            box.write(f'{stamp} · {Path(m).stem} · {Path(e).parent.name} · {p} · {v:.2f} ток/с · вход {pr:.1f} · первый текст {t:.0f} мс')
+            box.write(tr('{stamp} · {stem} · {name} · {p} · {v:.2f} ток/с · вход {pr:.1f} · первый текст {t:.0f} мс',stamp=stamp,stem=Path(m).stem,name=Path(e).parent.name,p=p,v=v,pr=pr,t=t))
     def launch(self,sel):
         self.limit=0
         self.s.start(sel)
@@ -609,24 +617,24 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.dialog=[]
         self.w('messages').clear()
         self.w('log').clear()
-        self.w('speed').update('Ожидание генерации')
-        self.w('memory').update('Чтение журнала…')
+        self.w('speed').update(tr('Ожидание генерации'))
+        self.w('memory').update(tr('Чтение журнала…'))
         self.w('cmd').update(self.s.command)
         self.tick()
     async def wait_ready(self):
         for _ in range(180):
             if self.abort.is_set():
-                raise InterruptedError('Прервано')
+                raise InterruptedError(tr('Прервано'))
             if not self.s.alive():
-                raise RuntimeError('Ошибка запуска, см. журнал')
+                raise RuntimeError(tr('Ошибка запуска, см. журнал'))
             if await asyncio.to_thread(ready):
                 return
             await asyncio.sleep(1)
-        raise TimeoutError('Тайм-аут загрузки')
+        raise TimeoutError(tr('Тайм-аут загрузки'))
     def action_cancel(self):
         self.abort.set()
         if self.busy:
-            self.note('Остановка после текущего фрагмента или ответа сервера…')
+            self.note(tr('Остановка после текущего фрагмента или ответа сервера…'))
     async def benchmark(self,tune):
         initial=self.s.active
         scores={}
@@ -638,7 +646,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     if tune and not getattr(self,"closing_app",False):
                         self.s.stop()
                         self.launch((*initial[:2],name))
-                    self.note(name+' · прогрев')
+                    self.note(name+tr(' · прогрев'))
                     await self.wait_ready()
                     await asyncio.to_thread(sample,16,self.abort)
                     runs=[]
@@ -661,16 +669,16 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             if tune and not getattr(self,"closing_app",False):
                 self.s.stop()
                 self.launch(initial)
-        self.note('Прервано' if self.abort.is_set() else 'Лучший в серии: '+max(scores,key=scores.get) if scores else 'Нет успешных замеров')
+        self.note(tr('Прервано') if self.abort.is_set() else tr('Лучший в серии: ')+max(scores,key=scores.get) if scores else tr('Нет успешных замеров'))
     def show_speed(self,x):
-        self.w('speed').update(f'Генерация {x[0]:.2f} ток/с · Промпт {x[1]:.2f} ток/с · Первый текст {x[2]:.0f} мс')
+        self.w('speed').update(tr('Генерация {x:.2f} ток/с · Промпт {x2:.2f} ток/с · Первый текст {x3:.0f} мс',x=x[0],x2=x[1],x3=x[2]))
     async def chat(self):
         text=self.w('prompt').value.strip()
         if not text:
             return
         self.w('prompt').value=''
         box=self.w('messages')
-        box.write('Вы › '+text)
+        box.write(tr('Вы › ')+text)
         convo=self.dialog[-8:]+[{'role':'user','content':text}]
         output=[]
         thinking=[]
@@ -678,8 +686,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         def display():
             box.clear()
             for line in convo:
-                box.write(('Вы › ' if line['role']=='user' else 'AI › ')+line['content'])
-            box.write('AI › '+(''.join(output) or f'размышляет · {len("".join(thinking))} симв.'))
+                box.write((tr('Вы › ') if line['role']=='user' else 'AI › ')+line['content'])
+            box.write('AI › '+(''.join(output) or tr('размышляет · {v} симв.',v=len("".join(thinking)))))
         def receive(data):
             if self.abort.is_set(): raise InterruptedError()
             for choice in data.get('choices',[]):
@@ -699,12 +707,12 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         await asyncio.to_thread(api,'/v1/chat/completions',request,600,receive)
         if output:
             self.dialog=convo+[{'role':'assistant','content':''.join(output)}]
-            if finish[0]=='length':self.note('Ответ обрезан по лимиту токенов. Попросите продолжить.')
+            if finish[0]=='length':self.note(tr('Ответ обрезан по лимиту токенов. Попросите продолжить.'))
         elif thinking:
             display()
-            self.note(f'Модель потратила лимит {request["max_tokens"]} токенов на размышления. Включите «Без размышлений» или упростите вопрос.')
+            self.note(tr('Модель потратила лимит {max_tokens} токенов на размышления. Включите «Без размышлений» или упростите вопрос.',max_tokens=request["max_tokens"]))
         else:
-            self.note('Нет текста ответа. Проверьте журнал сервера.')
+            self.note(tr('Нет текста ответа. Проверьте журнал сервера.'))
     def on_input_submitted(self,event):
         if event.input.id=='prompt':
             self.run_worker(self.dispatch('send'))
@@ -726,16 +734,16 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.stop_job()
             return
         if key in jobs.SERVER_KEYS and self.jobs_active():
-            self.notify('Идут задания: эта команда перезапустит или остановит модель. Дождитесь их окончания или остановите их.')
+            self.notify(tr('Идут задания: эта команда перезапустит или остановит модель. Дождитесь их окончания или остановите их.'))
             return
         if key in ('cancel','halt','labstop','abortupdate'):
             if self.busy:
                 self.action_cancel()
             else:
-                self.note('Сейчас нет активной операции')
+                self.note(tr('Сейчас нет активной операции'))
             return
         if self.busy and key!='stop':
-            self.notify('Дождитесь завершения или нажмите F8')
+            self.notify(tr('Дождитесь завершения или нажмите F8'))
             return
         if self.busy:
             self.action_cancel()
@@ -746,25 +754,25 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.w('note').display=False
         self.abort.clear()
         # Keys without a button of their own (a choice in a list starts them) name the action here.
-        self.activity={'hubfiles':'Файлы модели'}.get(key) or str(self.w(key).label)
+        self.activity={'hubfiles':tr('Файлы модели')}.get(key) or str(self.w(key).label)
         self.problem_message=self.lastmsg
         self.started=time.monotonic()
-        self.note('Запуск…')
+        self.note(tr('Запуск…'))
         self.pulse()
         self.hints()
         label=self.activity
-        status='Готово'
+        status=tr('Готово')
         try:
             await asyncio.sleep(.05)
             await self.handle(key)
             if self.abort.is_set():
-                status='Остановка'
-            elif self.lastmsg.startswith(('Ошибок','Нет успешных','Нет полных','Нет изменений')):
-                status='Проверить'
-            if self.lastmsg=='Запуск…':
-                self.note(label+' · выполнено')
+                status=tr('Остановка')
+            elif self.lastmsg.startswith((tr('Ошибок'),tr('Нет успешных'),tr('Нет полных'),tr('Нет изменений'))):
+                status=tr('Проверить')
+            if self.lastmsg==tr('Запуск…'):
+                self.note(label+tr(' · выполнено'))
         except Exception as e:
-            status='Отменено' if isinstance(e,InterruptedError) else 'Ошибка'
+            status=tr('Отменено') if isinstance(e,InterruptedError) else tr('Ошибка')
             self.note(str(e) or status)
             if key in ('engine','update','checkengine','checkmodel'):
                 self.w('updateinfo').update(self.lastmsg)
@@ -798,16 +806,16 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if key in ('send','bench','tune','series','experiment','start','restart','describe','clarify','compose'):
             e,m,_=self.selection()
             if not e.is_file() or not m.is_file():
-                raise ValueError('Проверьте пути к модели и серверу в settings.json')
+                raise ValueError(tr('Проверьте пути к модели и серверу в settings.json'))
         if key in ('send','bench','tune','series','describe','clarify','compose'):
             if key=='send' and not self.w('prompt').value.strip():
-                raise ValueError('Введите сообщение')
+                raise ValueError(tr('Введите сообщение'))
             if not self.s.alive():
-                self.note('Запускаю модель…')
+                self.note(tr('Запускаю модель…'))
                 self.launch(self.selection())
                 save(STATE,self.prefs())
             if self.s.active!=self.selection() or self.running_args!=PROFILES[self.s.active[2]]:
-                raise ValueError('Примените новый выбор на вкладке «Модель»')
+                raise ValueError(tr('Примените новый выбор на вкладке «Модель»'))
             await self.wait_ready()
         if key in ('describe','clarify','compose'):
             return await self.brief_action(key)
@@ -821,24 +829,24 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.choose_lab(self.selected_lab())
         elif key=='report':
             path=await asyncio.to_thread(exp.export,ROOT)
-            self.note('Сохранены HTML и CSV · '+str(path))
+            self.note(tr('Сохранены HTML и CSV · ')+str(path))
             webbrowser.open(path.as_uri())
         elif key=='stop':
             self.s.stop()
             self.tick()
-            self.note('Модель выгружена')
+            self.note(tr('Модель выгружена'))
         elif key in ('start','restart'):
             sel=self.selection()
             if key=='restart':
                 self.s.stop()
             self.launch(sel)
             save(STATE,self.prefs())
-            self.note('Модель загружается · ожидаю API')
+            self.note(tr('Модель загружается · ожидаю API'))
             await self.wait_ready()
-            self.note('Сервер готов · '+sel[1].name)
+            self.note(tr('Сервер готов · ')+sel[1].name)
         elif key=='toolsout':
             if not self.s.alive() or not await asyncio.to_thread(ready):
-                raise ValueError('Дождитесь загрузки сервера')
+                raise ValueError(tr('Дождитесь загрузки сервера'))
             data=await asyncio.to_thread(api,'/v1/models',None,10)
             model_id=data['data'][0]['id']
             out=ROOT/datetime.now().strftime('Export-%Y%m%d-%H%M%S')
@@ -851,25 +859,25 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 'models':{model_id:{'name':self.s.active[1].stem}}}},'model':'localllm/'+model_id})
             actual=self.s.proc.args
             if any(any(ch in arg for ch in ('"', '\n','\r','%')) for arg in actual):
-                raise ValueError('Неподдерживаемый символ пути для .bat')
+                raise ValueError(tr('Неподдерживаемый символ пути для .bat'))
             command=' '.join('"'+arg+'"' for arg in actual)
             (out/'run-server.bat').write_text('@echo off\nchcp 65001 >nul\nsetlocal DisableDelayedExpansion\ncd /d "'+str(self.s.active[0].parent)+'" || exit /b 1\n'+command+'\npause\n',encoding='utf8')
             (out/'run-server.sh').write_text('#!/bin/sh\ncd '+shlex.quote(str(self.s.active[0].parent))+' || exit 1\nexec '+shlex.join(actual)+'\n',encoding='utf8',newline='\n')
-            self.note('Экспорт в '+str(out))
+            self.note(tr('Экспорт в ')+str(out))
             system.open_path(out)
         elif key=='shortcuts':
-            app=await asyncio.to_thread(desktop.shortcut,NAME,ROOT/'start.bat',NAME+' · менеджер локальной модели')
-            chat=await asyncio.to_thread(desktop.shortcut,NAME+' — чат',ROOT/'chat.bat',NAME+' · чат в браузере без терминала')
-            self.note(f'На рабочем столе: «{app.stem}» и «{chat.stem}». Чат открывает модель в браузере, закрытие окна её выключает.')
+            app=await asyncio.to_thread(desktop.shortcut,NAME,ROOT/'start.bat',NAME+tr(' · менеджер локальной модели'))
+            chat=await asyncio.to_thread(desktop.shortcut,NAME+tr(' — чат'),ROOT/'chat.bat',NAME+tr(' · чат в браузере без терминала'))
+            self.note(tr('На рабочем столе: «{stem}» и «{stem2}». Чат открывает модель в браузере, закрытие окна её выключает.',stem=app.stem,stem2=chat.stem))
         elif key=='web':
-            if not webbrowser.open(URL): raise ValueError('Откройте '+URL)
+            if not webbrowser.open(URL): raise ValueError(tr('Откройте ')+URL)
         elif key=='detect':
             self.detect()
         elif key=='external':
             p=self.foreign
             now=owner()
             if not p or not self.w('confirm').value or p!=now or not p.is_running():
-                raise ValueError('Сначала проверьте порт и подтвердите остановку известной сборки')
+                raise ValueError(tr('Сначала проверьте порт и подтвердите остановку известной сборки'))
             p.terminate()
             await asyncio.to_thread(p.wait,6)
             self.detect()
@@ -881,13 +889,13 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             exe=Path(self.val('exe'))
             r=await asyncio.to_thread(subprocess.run,[str(exe),'--list-devices'],cwd=exe.parent,capture_output=True,text=True,errors='replace',timeout=20)
             self.w('detail').update(r.stdout+r.stderr)
-            if r.returncode: raise ValueError('Ошибка списка устройств · '+str(r.returncode))
+            if r.returncode: raise ValueError(tr('Ошибка списка устройств · ')+str(r.returncode))
         elif key in ('folder','full'):
             system.open_path(ROOT if key=='folder' else self.s.log or LOGS)
         elif key=='release':
-            if not webbrowser.open('https://github.com/ggml-org/llama.cpp/releases'): raise ValueError('Браузер недоступен')
+            if not webbrowser.open('https://github.com/ggml-org/llama.cpp/releases'): raise ValueError(tr('Браузер недоступен'))
         elif key=='repo':
-            if not webbrowser.open('https://huggingface.co/'+updates.repo(Path(self.val('model')))): raise ValueError('Браузер недоступен')
+            if not webbrowser.open('https://huggingface.co/'+updates.repo(Path(self.val('model')))): raise ValueError(tr('Браузер недоступен'))
         elif key=='clear':
             self.dialog=[]
             self.w('messages').clear()
@@ -899,19 +907,19 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             e,m,_=self.selection()
             r=lab.winner(lab.rows(),e,m)
             self.w('profile').value=r[3]
-            self.note(f'Выбран {r[3]} · {r[10]} → {r[11]} за {r[13]:.2f} с · примените через Перезапустить')
+            self.note(tr('Выбран {r} · {r2} → {r3} за {r4:.2f} с · примените через Перезапустить',r=r[3],r2=r[10],r3=r[11],r4=r[13]))
         elif key=='best':
             e,m,_=self.selection()
             matches=[r for r in history() if r[1:3]==(str(m),str(e)) and PROFILES.get(r[3])==json.loads(r[4])]
             if not matches:
-                raise ValueError('Нет замеров для выбранной модели и сборки')
+                raise ValueError(tr('Нет замеров для выбранной модели и сборки'))
             self.w('profile').value=max(matches,key=lambda row:row[5])[3]
-            self.note('Выбран лучший сохранённый профиль · нажмите Перезапустить')
+            self.note(tr('Выбран лучший сохранённый профиль · нажмите Перезапустить'))
         else:
             if not self.s.alive() or not await asyncio.to_thread(ready):
-                raise ValueError('Дождитесь готовности сервера')
+                raise ValueError(tr('Дождитесь готовности сервера'))
             if key in ('series','bench','tune') and self.running_args!=PROFILES[self.s.active[2]]:
-                raise ValueError('Параметры изменены · сначала Перезапустить')
+                raise ValueError(tr('Параметры изменены · сначала Перезапустить'))
             if key=='quick':
                 self.show_speed(await asyncio.to_thread(sample,32,self.abort))
             elif key in ('bench','tune'):

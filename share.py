@@ -1,5 +1,6 @@
 """Models of LM Studio and Ollama used in place, and our models shown in LM Studio, without copies.
 LM Studio keeps plain .gguf files. Ollama keeps a GGUF blob named sha256-<hash> described by a manifest."""
+from i18n import tr
 import json,os,shutil,subprocess,time
 from pathlib import Path
 
@@ -71,17 +72,17 @@ def lms():
 def to_lmstudio(path,repo):
     """Show a model in LM Studio through a hard link: the same file under a second name, no extra space."""
     path=Path(path)
-    if owner(path):raise ValueError('Эта модель уже принадлежит '+owner(path))
+    if owner(path):raise ValueError(tr('Эта модель уже принадлежит ')+owner(path))
     tool=lms()
     user_repo='imurd/'+repo.split('/')[-1]
     if tool:
         r=subprocess.run([tool,'import','--hard-link','--yes','--user-repo',user_repo,str(path)],capture_output=True,text=True,errors='replace',timeout=120)
-        if r.returncode:raise ValueError('LM Studio не принял файл: '+(r.stderr or r.stdout)[-400:])
+        if r.returncode:raise ValueError(tr('LM Studio не принял файл: ')+(r.stderr or r.stdout)[-400:])
         return user_repo
-    if not lmstudio_dirs():raise ValueError('LM Studio не найден')
+    if not lmstudio_dirs():raise ValueError(tr('LM Studio не найден'))
     dest=lmstudio_dirs()[0]/user_repo/path.name
     dest.parent.mkdir(parents=True,exist_ok=True)
     if dest.exists():return user_repo
     try:os.link(path,dest)
-    except OSError as e:raise ValueError('Жёсткая ссылка возможна только на том же диске, что и LM Studio') from e
+    except OSError as e:raise ValueError(tr('Жёсткая ссылка возможна только на том же диске, что и LM Studio')) from e
     return user_repo

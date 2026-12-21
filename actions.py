@@ -1,3 +1,4 @@
+from i18n import tr
 import projects
 import replace
 import asyncio,json,time,os,subprocess,re
@@ -24,10 +25,10 @@ class Extras:
             self.w('activity').update(f'{"◐◓◑◒"[int(time.monotonic()*4)%4]}  {self.activity} · {secs//60:02}:{secs%60:02}  ·  {self.lastmsg}')
         if self.interactive is not None and self.interactive.poll()!=None:
             self.interactive=None
-            self.note('Окно OpenCode закрыто · нажмите «Посмотреть правки» для проверки')
+            self.note(tr('Окно OpenCode закрыто · нажмите «Посмотреть правки» для проверки'))
     def feedback(self,msg):
-        self.note('OpenCode работает' if ' · журнал ' in msg else msg)
-        if ' · журнал ' not in msg:self.w('jobstatus').write(msg)
+        self.note(tr('OpenCode работает') if tr(' · журнал ') in msg else msg)
+        if tr(' · журнал ') not in msg:self.w('jobstatus').write(msg)
     def show_projects(self,path):
         projects.remember_last(path)
         self.projectdb[str(path)]=self.prefs()
@@ -37,16 +38,16 @@ class Extras:
     def srcpath(self):
         path=Path(self.w('src').value.strip().strip('"')).expanduser()
         if not path.is_absolute() or not path.is_dir():
-            raise ValueError('Укажите полный путь к папке проекта')
+            raise ValueError(tr('Укажите полный путь к папке проекта'))
         return path.resolve()
     async def manage(self,key):
         if key=='remember':
             self.show_projects(self.srcpath())
-            self.note('Путь, сборка, модель и профиль сохранены')
+            self.note(tr('Путь, сборка, модель и профиль сохранены'))
         elif key=='taskfile':
             text=(self.srcpath()/'TASK.md').read_text(encoding='utf-8-sig')
             self.w('jobtext').load_text(text)
-            self.note('TASK.md загружен в редактор')
+            self.note(tr('TASK.md загружен в редактор'))
         elif key=='runs':
             work.RUNS.mkdir(exist_ok=True)
             system.open_path(work.RUNS)
@@ -54,34 +55,34 @@ class Extras:
             await self.show_preview()
         elif key in ('jobdir','joblog','diffjob'):
             if not self.current:
-                raise ValueError('Ещё нет запусков')
+                raise ValueError(tr('Ещё нет запусков'))
             if key=='jobdir':
                 system.open_path(self.current)
             elif key=='joblog':
                 logs=list(self.current.parent.glob('*-agent.log'))
                 if not logs:
-                    raise ValueError('Нет журнала автоматических заданий')
+                    raise ValueError(tr('Нет журнала автоматических заданий'))
                 system.open_path(max(logs,key=lambda p:p.stat().st_mtime))
             else:
-                self.feedback(await asyncio.to_thread(work.changes,self.current) or 'Нет изменений')
+                self.feedback(await asyncio.to_thread(work.changes,self.current) or tr('Нет изменений'))
                 if desktop.open_in_vscode(self.current):
-                    self.note('Копия открыта в VS Code · правки во вкладке Source Control')
+                    self.note(tr('Копия открыта в VS Code · правки во вкладке Source Control'))
                 else:
                     system.open_path(self.current.parent/'changes.patch')
     async def show_preview(self):
         """Screenshots of the selected job copy. The project's dev server runs only while they are taken."""
-        if not self.current:raise ValueError('Выберите задание в таблице.')
+        if not self.current:raise ValueError(tr('Выберите задание в таблице.'))
         root=self.current.parent
-        if self.job and self.job.root==root:raise ValueError('Задание ещё выполняется.')
+        if self.job and self.job.root==root:raise ValueError(tr('Задание ещё выполняется.'))
         try:result=await asyncio.to_thread(preview.run,root,self.feedback_thread)
         finally:await asyncio.to_thread(packages.drop,root)
         log=self.w('jobstatus')
         self.w('jobdetails').collapsed=False
         log.clear()
-        log.write('Снимки: '+', '.join(str(p) for p in result['images']))
-        log.write('Консоль страницы: '+('\n'+'\n'.join(result['console']) if result['console'] else 'сообщений нет'))
+        log.write(tr('Снимки: ')+', '.join(str(p) for p in result['images']))
+        log.write(tr('Консоль страницы: ')+('\n'+'\n'.join(result['console']) if result['console'] else tr('сообщений нет')))
         system.open_path(result['images'][0])
-        self.note(f'Предпросмотр {result["url"]} · снимков {len(result["images"])} · сообщений консоли {len(result["console"])}')
+        self.note(tr('Предпросмотр {url} · снимков {images} · сообщений консоли {console}',url=result["url"],images=len(result["images"]),console=len(result["console"])))
     def update_event(self,text):
         self.note(text)
         self.w('updateinfo').update(text)
@@ -103,16 +104,16 @@ class Extras:
             w('abortupdate').display=False
     async def transfer(self,key):
         self.w('progress').update(total=None,progress=0)
-        self.update_event('Запрос метаданных…')
+        self.update_event(tr('Запрос метаданных…'))
         def report(text):
             if self.abort.is_set():
-                raise InterruptedError('Загрузка отменена')
+                raise InterruptedError(tr('Загрузка отменена'))
             self.call_from_thread(self.update_event,text)
         if key=='checkmodel':
             name,snap,rel,rev,digest,size=await asyncio.to_thread(updates.model_meta,Path(self.val('model')))
             self.model_offer=(name,snap,rel,rev,digest,size)
-            self.update_event(f'{name} · {snap.name[:9]} → {rev[:9]} · {size/2**30:.2f} GiB · '+('обновление не требуется' if snap.name==rev else 'после проверки запуска прежний GGUF будет удалён'))
-            self.w('update').label='Проверить SHA-256' if snap.name==rev else f'Заменить модель · {size/2**30:.2f} GiB'
+            self.update_event(f'{name} · {snap.name[:9]} → {rev[:9]} · {size/2**30:.2f} GiB · '+(tr('обновление не требуется') if snap.name==rev else tr('после проверки запуска прежний GGUF будет удалён')))
+            self.w('update').label=tr('Проверить SHA-256') if snap.name==rev else tr('Заменить модель · {size:.2f} GiB',size=size/2**30)
             self.w('update').display=True
         elif key=='checkengine':
             if self.hw is None:self.hw=await asyncio.to_thread(hardware.detect)
@@ -129,13 +130,13 @@ class Extras:
             target=core.ROOT/'versions'/f'{tag}-{backend}'
             if self.engine_mode=='replace':installed=replace.tag_for(exe) in marks
             else:installed=exe==target/system.SERVER
-            self.w('engine').label='Заменить сборку' if self.engine_mode=='replace' else 'Установить сборку'
+            self.w('engine').label=tr('Заменить сборку') if self.engine_mode=='replace' else tr('Установить сборку')
             self.w('engine').display=not installed
             size=sum(assets[k]['size'] for k in (binary,runtime) if k)
-            where='замена в '+str(exe.parent) if self.engine_mode=='replace' else 'установка в '+str(target)
-            self.update_event(f'{tag} · {hardware.BACKENDS[backend]} · {size/2**20:.1f} MiB · '+('уже установлено' if installed else where))
+            where=tr('замена в ')+str(exe.parent) if self.engine_mode=='replace' else tr('установка в ')+str(target)
+            self.update_event(f'{tag} · {hardware.BACKENDS[backend]} · {size/2**20:.1f} MiB · '+(tr('уже установлено') if installed else where))
         else:
             await replace.apply(self,key,report)
-        if self.abort.is_set() and key.startswith('check'): raise InterruptedError('Отменено')
+        if self.abort.is_set() and key.startswith('check'): raise InterruptedError(tr('Отменено'))
         self.w('progress').update(total=100,progress=100)
         self.w('progress').display=False

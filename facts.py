@@ -1,6 +1,7 @@
 """Facts about a project for the agent, collected by code, not by the model: stack, check commands, protected paths
 and a map of files with their functions and classes. Short on purpose (about 800 tokens): the measured wizard showed
 that long model-written descriptions lead a small model away from the task. The same input gives the same text."""
+from i18n import tr
 import ast,json,os,re
 from pathlib import Path
 import work
@@ -48,7 +49,7 @@ def stack(folder,paths=()):
         try:data=json.loads(package.read_text(encoding='utf8'))
         except ValueError:data={}
         deps=[*data.get('dependencies',{}),*data.get('devDependencies',{})]
-        out.append('Node.js'+(' · '+', '.join(deps[:12]) if deps else ' без пакетов')+(' · ESM' if data.get('type')=='module' else ''))
+        out.append('Node.js'+(' · '+', '.join(deps[:12]) if deps else tr(' без пакетов'))+(' · ESM' if data.get('type')=='module' else ''))
     reqs=[]
     if (folder/'requirements.txt').is_file():
         reqs=[re.split(r'[<>=\[; ]',l.strip())[0] for l in (folder/'requirements.txt').read_text(encoding='utf8',errors='replace').splitlines() if l.strip() and not l.startswith(('#','-'))]
@@ -56,14 +57,14 @@ def stack(folder,paths=()):
     m=re.search(r'^dependencies\s*=\s*\[(.*?)\]',py,re.M|re.S)
     if m:reqs+=[re.split(r'[<>=\[; ]',d)[0] for d in re.findall(r'["\']([^"\']+)["\']',m[1])]
     if reqs or py or any(folder.glob('*.py')):
-        out.append('Python'+(' · '+', '.join(dict.fromkeys(reqs[:12])) if reqs else ' · только стандартная библиотека'))
+        out.append('Python'+(' · '+', '.join(dict.fromkeys(reqs[:12])) if reqs else tr(' · только стандартная библиотека')))
     if (folder/'go.mod').is_file():out.append('Go')
     if (folder/'Cargo.toml').is_file():out.append('Rust')
     infra=[n for n in CONFIG if (folder/n).is_file()]
     # Walked with the skipped folders already left out: node_modules may hold thousands of YAML files.
     if any(re.search(r'^kind:\s*(Deployment|Service|Ingress|StatefulSet)',p.read_text(encoding='utf8',errors='replace'),re.M) for p in paths if p.suffix in ('.yaml','.yml')):
-        infra.append('манифесты Kubernetes')
-    if infra:out.append('Инфраструктура · '+', '.join(infra))
+        infra.append(tr('манифесты Kubernetes'))
+    if infra:out.append(tr('Инфраструктура · ')+', '.join(infra))
     return out
 
 def code_tokens(folder):
@@ -79,22 +80,22 @@ def window_advice(folder,ctx,harness='opencode'):
     project, so a window that holds a third of the code and the overhead is enough in practice."""
     need=work.MIN_CTX[harness]+code_tokens(folder)//3
     if ctx>=need:return ''
-    return (f'Код проекта ≈ {code_tokens(folder)//1000} тыс. токенов, окно модели {ctx//1024}K: агенту может не хватить места. '
-        'Для такого проекта выберите профиль с окном 64K (Coding 64K) или давайте задания про отдельные папки.')
+    return (tr('Код проекта ≈ {folder} тыс. токенов, окно модели {ctx}K: агенту может не хватить места. '
+        'Для такого проекта выберите профиль с окном 64K (Coding 64K) или давайте задания про отдельные папки.',folder=code_tokens(folder)//1000,ctx=ctx//1024))
 
 def collect(folder,agents_md=None):
     """The facts as Markdown, at most BUDGET characters. agents_md: the project's AGENTS.md text, if any."""
     folder=Path(folder)
     agents_md=agents_md if agents_md is not None else ((folder/'AGENTS.md').read_text(encoding='utf8',errors='replace') if (folder/'AGENTS.md').is_file() else '')
-    head=['# Факты о проекте','Собраны программой из файлов проекта. Задание пользователя — в начале этого файла, выполняй его, а не это описание.','']
+    head=[tr('# Факты о проекте'),tr('Собраны программой из файлов проекта. Задание пользователя — в начале этого файла, выполняй его, а не это описание.'),'']
     paths=files(folder)
     st=stack(folder,paths)
-    if st:head+=['## Стек',*('- '+s for s in st),'']
+    if st:head+=[tr('## Стек'),*('- '+s for s in st),'']
     checks=work.project_checks(folder,agents_md)
-    if checks:head+=['## Проверка',*(f'- `{c}`' for c in checks),'']
+    if checks:head+=[tr('## Проверка'),*(f'- `{c}`' for c in checks),'']
     locked=work.protected(agents_md)
-    if locked:head+=['## Нельзя менять',*(f'- `{p}`' for p in locked),'']
-    head+=['## Файлы']
+    if locked:head+=[tr('## Нельзя менять'),*(f'- `{p}`' for p in locked),'']
+    head+=[tr('## Файлы')]
     text='\n'.join(head)
     tests=[]
     for path in paths:
@@ -106,10 +107,10 @@ def collect(folder,agents_md=None):
         line=f'- {rel}'+(': '+', '.join(names) if names else '')
         if len(line)>220:line=line[:217]+'…'
         if len(text)+len(line)+1>BUDGET-200:
-            text+='\n- … остальные файлы не перечислены'
+            text+=tr('\n- … остальные файлы не перечислены')
             break
         text+='\n'+line
     if tests:
-        line='\n- тесты: '+', '.join(tests[:12])+(' …' if len(tests)>12 else '')
+        line=tr('\n- тесты: ')+', '.join(tests[:12])+(' …' if len(tests)>12 else '')
         text+=line[:BUDGET-len(text)]
     return text.strip()+'\n'
