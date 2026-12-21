@@ -132,7 +132,11 @@ async def ui(t):
             assert own.resolve() in core.models() and w('model').value==str(own.resolve()),(core.models(),w('model').value)
             assert json.loads((t/'settings.json').read_text(encoding='utf8'))['models']==[str(own.resolve())]
             assert storage.added(own.resolve())
+            # Choosing the added file in the list posts a change that closes a pending confirmation: let it arrive first,
+            # as it does before a person can click (a slow runner delivered it after 'remove').
+            await p.pause(.3)
             await app.dispatch('remove')
+            await p.pause(.3)
             assert w('confirmation').display,app.lastmsg
             await app.dispatch('erase')
             assert own.exists() and own.resolve() not in core.models() and 'на месте' in app.lastmsg,app.lastmsg
