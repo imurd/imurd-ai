@@ -47,5 +47,37 @@ def main():
     hw=dict(ram_gib=24,cores=8,threads=16,gpus=[dict(name='GPU',vendor='NVIDIA',vram_mib=8192,integrated=False)],cuda=(13,5))
     assert hardware.rate(entry,hw,'cuda-13.5')[0] and not hardware.rate(dict(entry,lazy_gib=0),hw,'cuda-13.5')[0]
     print('gguf PASS')
+    mtp()
+
+def mtp():
+    """The MTP layer is found inside the model (blk.N.nextn.*) or as an mtp-*.gguf beside it, and is used only when asked."""
+    import core
+    with tempfile.TemporaryDirectory() as d:
+        d=Path(d)
+        inside=d/'a'/'Inside-Q3_K-00001-of-00002.gguf';inside.parent.mkdir()
+        inside.write_bytes(build([('blk.0.attn.weight',64),('blk.40.nextn.eh_proj.weight',64)]))
+        (d/'a'/'Inside-Q3_K-00002-of-00002.gguf').write_bytes(build([('per_layer_token_embd.weight',64)]))
+        beside=d/'b'/'Beside-Q4_K_M.gguf';beside.parent.mkdir()
+        beside.write_bytes(build([('blk.0.attn.weight',64)]))
+        for q in ('BF16','Q8_0','Q4_0'):(d/'b'/f'mtp-Beside-{q}.gguf').write_bytes(build([('blk.40.nextn.eh_proj.weight',64)]))
+        plain=d/'c'/'Plain-Q4_K_M.gguf';plain.parent.mkdir()
+        plain.write_bytes(build([('blk.0.attn.weight',64)]))
+        # Two models in one folder: the sidecar could belong to either, so it is not used.
+        (d/'c'/'Other-Q4_K_M.gguf').write_bytes(build([]));(d/'c'/'mtp-Other-Q8_0.gguf').write_bytes(build([]))
+        assert core.drafter(inside)==('embedded',None)
+        assert core.drafter(beside)==('sidecar',d/'b'/'mtp-Beside-Q8_0.gguf'),core.drafter(beside)
+        assert core.drafter(plain) is None and core.drafter(d/'missing.gguf') is None
+        saved=dict(core.CFG)
+        try:
+            core.CFG.pop('mtp',None)
+            assert core.speculation(inside,[])==[]
+            core.CFG['mtp']=True
+            assert core.speculation(inside,['-c','4096'])==['--spec-type','draft-mtp','--spec-draft-n-max','3']
+            core.CFG['mtp_draft']=2
+            assert core.speculation(beside,[])==['--spec-type','draft-mtp','--spec-draft-n-max','2','--model-draft',str(d/'b'/'mtp-Beside-Q8_0.gguf')]
+            assert core.speculation(plain,[])==[] and core.speculation(inside,['--spec-type','none'])==[]
+        finally:
+            core.CFG.clear();core.CFG.update(saved)
+    print('mtp PASS')
 
 if __name__=='__main__':main()

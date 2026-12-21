@@ -94,6 +94,40 @@ def projector(p):
     except OSError:return None
     return None
 
+SPEC_FLAGS={'--spec-type','--model-draft','-md','--spec-draft-model','--spec-default'}
+# Of several sidecars of one repository (BF16, Q8_0, Q4_0) the one closest to the model's own precision is fine: Q8_0.
+SIDECAR_ORDER=('q8_0','q4_0','bf16','f16')
+
+def drafter(p):
+    """How the model p can draft its own next tokens (multi-token prediction): ('embedded', None) when its files carry
+    the MTP layer, ('sidecar', path) for an mtp-*.gguf beside it, else None. Same folder rules as projector()."""
+    try:
+        import gguf
+        for q in parts(p):
+            with q.open('rb') as h:
+                if any('.nextn.' in n for n in gguf.read_header(lambda n:(h.seek(0),h.read(n))[1],q.stat().st_size)):
+                    return ('embedded',None)
+        snap=snapshot(p)
+        chats=[q for q in p.parent.glob('*.gguf') if not q.name.lower().startswith(AUXILIARY) and (not PART.search(q.name) or PART.search(q.name)[1]=='00001')]
+        if len(chats)!=1:return None
+        for folder in [p.parent,*([snap] if snap and snap!=p.parent else [])]:
+            found=[q for q in folder.glob('*.gguf') if q.name.lower().startswith('mtp-')]
+            if found:
+                rank=lambda q:next((i for i,k in enumerate(SIDECAR_ORDER) if k in q.name.lower()),len(SIDECAR_ORDER))
+                return ('sidecar',min(found,key=lambda q:(rank(q),q.name)))
+    except (OSError,ValueError):return None
+    return None
+
+def speculation(model,profile):
+    """llama-server arguments for MTP drafting when settings.json asks for it ("mtp": true) and the model has the layer.
+    A profile with its own speculative settings is left alone. The answer is the same with or without: every drafted
+    token is checked by the model itself."""
+    if not CFG.get('mtp') or SPEC_FLAGS&set(profile):return []
+    found=drafter(model)
+    if not found:return []
+    n=str(int(CFG.get('mtp_draft',3)))
+    return ['--spec-type','draft-mtp','--spec-draft-n-max',n,*(['--model-draft',str(found[1])] if found[0]=='sidecar' else [])]
+
 def models():
     # Models of LM Studio and Ollama are run in place: no copy, no second download.
     own=[p for base in [Path(CFG['cache']).expanduser(),ROOT/'models']
@@ -189,7 +223,7 @@ class Server:
         # A projector beside the model lets it read pictures (in the browser chat of llama-server).
         proj=projector(model) if not {'--mmproj','-mm','--no-mmproj'}&set(profile) else None
         if not complete(model):raise ValueError(tr('Не хватает частей модели ')+model.name+tr(': скачайте её заново'))
-        args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(PORT),'-np','1',*device,*(['--mmproj',str(proj)] if proj else []),* ([] if '-fa' in profile or '--flash-attn' in profile else ['-fa','auto']),*profile]
+        args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(PORT),'-np','1',*device,*(['--mmproj',str(proj)] if proj else []),*speculation(model,profile),* ([] if '-fa' in profile or '--flash-attn' in profile else ['-fa','auto']),*profile]
         self.log=LOGS/(datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
         with self.log.open('wb') as f:
             self.proc=subprocess.Popen(args,cwd=exe.parent,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,**children.options())

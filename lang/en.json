@@ -993,5 +993,11 @@
 "Не больше {n} файлов в одном вопросе": "At most {n} files in one question",
 "Этот файл нельзя передать модели: {rel}": "This file cannot be given to the model: {rel}",
 "Файл {rel}{part}:\n```\n{body}\n```": "File {rel}{part}:\n```\n{body}\n```",
-"(Раньше были приложены файлы: {rel}) {question}": "(Files attached earlier: {rel}) {question}"
+"(Раньше были приложены файлы: {rel}) {question}": "(Files attached earlier: {rel}) {question}",
+"Ускорение MTP: модель сама угадывает несколько следующих токенов, ответы те же · со следующего запуска сервера": "MTP speed-up: the model guesses its next few tokens itself, the answers stay the same · from the next server start",
+"Ускорение MTP включено: действует со следующего запуска сервера.": "MTP speed-up on: it takes effect from the next server start.",
+"Ускорение MTP выключено: действует со следующего запуска сервера.": "MTP speed-up off: it takes effect from the next server start.",
+"У этой модели слой MTP встроен в файл.": "This model carries its MTP layer in its file.",
+"Слой MTP лежит рядом: {name}.": "The MTP layer lies beside it: {name}.",
+"У этой модели нет слоя MTP: переключатель на неё не действует.": "This model has no MTP layer: the switch does nothing for it."
 }

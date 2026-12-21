@@ -139,6 +139,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     yield Static(id='selected',markup=False)
                     yield Select([],id='model',prompt=tr('Выберите файл GGUF'))
                     yield Select([],id='profile',prompt=tr('Выберите профиль'))
+                    yield Checkbox(tr('Ускорение MTP: модель сама угадывает несколько следующих токенов, ответы те же · со следующего запуска сервера'),
+                        value=bool(CFG.get('mtp')),id='mtp')
+                    yield Static('',id='mtpinfo',classes='dim',markup=False)
                     yield bar(('start',tr('Запустить сервер')),('restart',tr('Перезапустить')),('stop',tr('Остановить')),('web',tr('Открыть в браузере')))
                     yield Static(tr('Для задания и чата запуск вручную не нужен.'),classes='dim')
                     yield Button(tr('Ярлыки на рабочий стол · программа и чат в браузере'),id='shortcuts')
@@ -344,7 +347,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 if len(self.chat_picked)>=chatlog.MAX_PICK:self.notify(tr('Не больше {n} файлов в одном вопросе',n=chatlog.MAX_PICK))
                 else:self.pick_chat_files(self.chat_picked+[event.value])
             event.select.clear()
-        if event.select.id=='model':self.close_remove()
+        if event.select.id=='model':
+            self.close_remove()
+            self.run_worker(self.mtp_info,group='mtpinfo',exclusive=True)
         if event.select.id in ('profile','model'):self.pin_label()
         if event.select.id in ('projects','runlist'):self.reset_confirmation()
         self.my_select(event)
@@ -749,6 +754,20 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             self.note(tr('Модель потратила лимит {max_tokens} токенов на размышления. Включите «Без размышлений» или упростите вопрос.',max_tokens=request["max_tokens"]))
         else:
             self.note(tr('Нет текста ответа. Проверьте журнал сервера.'))
+    def on_checkbox_changed(self,event):
+        if event.checkbox.id!='mtp' or bool(CFG.get('mtp'))==event.value:return
+        CFG['mtp']=event.value
+        core.save_settings()
+        self.note(tr('Ускорение MTP включено: действует со следующего запуска сервера.') if event.value else tr('Ускорение MTP выключено: действует со следующего запуска сервера.'))
+    async def mtp_info(self):
+        """Whether the chosen model has an MTP layer, read from its GGUF headers."""
+        model=self.w('model').value
+        found=await asyncio.to_thread(core.drafter,Path(model)) if isinstance(model,str) else None
+        if not self.is_running:return
+        self.w('mtpinfo').update('' if not isinstance(model,str) else
+            tr('У этой модели слой MTP встроен в файл.') if found and found[0]=='embedded' else
+            tr('Слой MTP лежит рядом: {name}.',name=found[1].name) if found else
+            tr('У этой модели нет слоя MTP: переключатель на неё не действует.'))
     def show_dialog(self):
         box=self.w('messages')
         box.clear()

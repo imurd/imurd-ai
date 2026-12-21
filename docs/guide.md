@@ -45,6 +45,8 @@ The wizard decides on the spot from detected memory. Typical results:
 
 Mixture-of-experts models read only a few billion parameters per token, so they stay usable with most weights in system RAM.
 
+**MTP speed-up** on the **Model** tab lets a model with a multi-token-prediction layer guess its next few tokens and check them in one pass; the answer stays the same. The layer is inside the file (Qwen3.8 of Empero, the ISTA-DASLab quants) or beside it as `mtp-*.gguf` (ggml-org); the line under the switch says which. It is off by default, because with MoE experts in system memory checking the guesses can cost more than it saves; `"mtp": true` and `"mtp_draft"` (default 3) in `settings.json`. A profile with its own `--spec-type` or `--model-draft` is left alone.
+
 **Other models…** inside the wizard searches GGUF repositories on Hugging Face, by default only from authors who publish working conversions (ggml-org, unsloth, bartowski, lmstudio-community, Qwen, google, mistralai, microsoft). A repository shows its GGUF quantizations with the same ✓ + ~ × marks, and the chosen file gets a short card: size, what it is good for, the memory it needs, the quantization, the license. A model published in several parts is one entry and is downloaded whole. If the repository has an `mmproj` file, it comes along and the model understands pictures: send them in the browser chat (**Open in browser**). Files that do not fit and gated repositories are not downloaded; a warning appears when the installed llama.cpp build does not name the model's architecture. The download is checked against the SHA-256 Hugging Face publishes. **Add file** registers your own `.gguf` by path: it stays where it is, and removing it from the list never deletes it.
 
 ## Measured performance
