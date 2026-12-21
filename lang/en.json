@@ -970,5 +970,6 @@
 "Рефакторинг": "Refactoring",
 "Стресс": "Stress",
 "Холодный": "Cold",
-"Цикл": "Loop"
+"Цикл": "Loop",
+"Ещё {lazy:.1f} ГиБ модель читает с диска по мере надобности: им не нужна память, но нужен быстрый диск (SSD)": "The model reads another {lazy:.1f} GiB from the disk when needed: they need no memory, but a fast disk (SSD)"
 }

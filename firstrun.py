@@ -84,7 +84,7 @@ class Wizard:
         if key=='tuneprofile':
             exe,model,_=self.selection()
             backend=hardware.build_backend(exe.parent) or self.target_backend()
-            name,args=hardware.profile(self.hw,backend,core.model_size(model)/hardware.GIB)
+            name,args=hardware.profile(self.hw,backend,core.resident_size(model)/hardware.GIB)
             self.commit_profile(name,args)
             self.note(tr('Профиль «{name}» · {v} · примените через «Запустить» или «Перезапустить»',name=name,v=" ".join(args)))
             return
@@ -112,7 +112,7 @@ class Wizard:
                 # Parts and the projector must lie beside the model: a newer revision of the repository would split them.
                 if core.snapshot(got)!=core.snapshot(model):raise ValueError(tr('Репозиторий обновился во время загрузки. Запустите скачивание ещё раз.'))
         backend=hardware.build_backend(exe.parent) or 'cpu'
-        name,args=hardware.profile(self.hw,backend,core.model_size(model)/hardware.GIB)
+        name,args=hardware.profile(self.hw,backend,core.resident_size(model)/hardware.GIB)
         self.commit_profile(name,args)
         prefs=dict(exe=str(exe),model=str(model),profile=name)
         core.save(core.STATE,prefs)
@@ -155,6 +155,12 @@ class Wizard:
         if not isinstance(repo,str):return
         row=self.hub_rows[repo]
         entries=await asyncio.to_thread(hub.files,repo,row['params'])
+        if row['arch'] in hub.LAZY_ARCHS and entries:
+            # The on-demand share is the same table in every quantization of a repository: one header gives it for all.
+            probe=hub.default(entries)
+            try:lazy=await asyncio.to_thread(hub.lazy_gib,probe)
+            except (OSError,ValueError):lazy=0
+            for e in entries:e['lazy_gib']=round(min(lazy,e['gib']*0.9),2)
         if self.hw is None:self.hw=await asyncio.to_thread(hardware.detect)
         backend=self.target_backend()
         self.hub_entries={e['file']:e for e in entries}

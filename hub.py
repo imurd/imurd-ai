@@ -4,6 +4,7 @@ A model may come in parts (…-00001-of-00003.gguf): it is offered as one entry 
 of the repository is offered with each model, so that a model which reads pictures gets it. Gated repositories are
 left out. The download path (updates.fetch_model) checks SHA-256 and size of every file from the same metadata."""
 from i18n import tr
+import gguf
 import re
 from pathlib import Path
 from urllib.parse import quote,urlencode
@@ -81,8 +82,19 @@ def files(repo,params=None):
         extra=projectors[proj]/hardware.GIB if proj else 0
         q,d=quant(path)
         note=' · '.join(filter(None,[q,d,tr('частей: {files}',files=len(files)) if m else '',tr('+ картинки') if proj else '']))
-        out.append(dict(repo=repo,file=path,parts=files,mmproj=proj,gib=round(gib+extra,2),active_gib=round(active(path,gib,params),2),note=note))
+        out.append(dict(repo=repo,file=path,parts=files,sizes=[sizes[f] for f in files],mmproj=proj,gib=round(gib+extra,2),active_gib=round(active(path,gib,params),2),note=note))
     return sorted(out,key=lambda e:e['gib'])
+
+# Architectures with tensors llama.cpp reads from disk on demand (gguf.LAZY). Only their headers are worth reading.
+LAZY_ARCHS=('gemma3n','gemma4','qwen4exp')
+
+def lazy_gib(entry):
+    """GiB of entry that stay on disk while the model runs, from the headers of its files on Hugging Face."""
+    total=0
+    for name,size in zip(entry['parts'],entry['sizes']):
+        url=f'https://huggingface.co/{quote(entry["repo"])}/resolve/main/{quote(name)}'
+        total+=gguf.remote_lazy(url,size,updates.head)
+    return total/hardware.GIB
 
 def projector(model,projectors):
     """The mmproj for model: one from its own folder before one from the root, F16 before the other formats."""
@@ -122,8 +134,9 @@ def card(row,entry=None,hw=None,backend=None):
         lines+=[tr('Размер · {size:.1f} млрд параметров',size=size)+(tr(' · MoE: на каждый токен читает малую часть весов, быстро и на процессоре') if moe else ''),
             tr('Подходит: {yes}',yes=yes),tr('Не стоит: {no}',no=no)]
     if entry:
-        need=entry['gib']*1.1+0.75
+        need=hardware.resident(entry)*1.1+0.75
         lines.append(tr('Нужно ≈{need:.0f} ГиБ памяти (ОЗУ и видеопамять вместе) и ещё 2–3 ГиБ на окно контекста',need=need))
+        if entry.get('lazy_gib'):lines.append(tr('Ещё {lazy:.1f} ГиБ модель читает с диска по мере надобности: им не нужна память, но нужен быстрый диск (SSD)',lazy=entry['lazy_gib']))
         if hw is not None and backend:
             fits,fast,why=hardware.rate(entry,hw,backend)
             lines.append(tr('На этом ПК: ')+(tr('подходит') if fits and fast else tr('поместится, но медленно') if fits else tr('не поместится'))+f' · {why}')

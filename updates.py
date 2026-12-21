@@ -12,6 +12,10 @@ def fetch(url,start=0):
     if start:headers['Range']=f'bytes={start}-'
     return urlopen(Request(url,headers=headers),timeout=60)
 
+def head(url,count):
+    """The first count bytes of url, as a response to read from."""
+    return urlopen(Request(url,headers={'User-Agent':'imurd-ai','Range':f'bytes=0-{count-1}'}),timeout=60)
+
 def info(url):
     with fetch(url) as response:
         return json.load(response)

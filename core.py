@@ -66,6 +66,11 @@ def complete(p):
     m=PART.search(p.name)
     return not m or len(parts(p))==int(m[2])
 
+def resident_size(p):
+    """Bytes of the model p kept in memory: its files without the tensors read from disk on demand (gguf.LAZY)."""
+    import gguf
+    return model_size(p)-gguf.local_lazy(parts(p))
+
 def model_size(p):
     return sum(q.stat().st_size for q in parts(p) if q.is_file())
 

@@ -153,11 +153,12 @@ def devices_for(exe):
 
 GIB=2**30
 # Single-file GGUF from ggml-org (official llama.cpp conversions). active_gib: weights read per token, lower for MoE.
+# lazy_gib: per-layer embeddings that stay on disk (gguf.LAZY), read from the headers of these files.
 CATALOG=[
     dict(repo='ggml-org/Qwen3.5-0.8B-GGUF',file='Qwen3.5-0.8B-Q8_0.gguf',gib=0.78,active_gib=0.78,note=tr('очень слабый ПК · короткие ответы')),
-    dict(repo='ggml-org/gemma-4-E2B-it-GGUF',file='gemma-4-E2B-it-Q4_0.gguf',gib=2.65,active_gib=2.65,note=tr('8 ГБ ОЗУ без видеокарты')),
+    dict(repo='ggml-org/gemma-4-E2B-it-GGUF',file='gemma-4-E2B-it-Q4_0.gguf',gib=2.65,lazy_gib=1.23,active_gib=1.42,note=tr('8 ГБ ОЗУ без видеокарты')),
     dict(repo='ggml-org/Qwen3.5-4B-GGUF',file='Qwen3.5-4B-Q4_K_M.gguf',gib=2.82,active_gib=2.82,note=tr('8 ГБ ОЗУ · чат и код')),
-    dict(repo='ggml-org/gemma-4-E4B-it-GGUF',file='gemma-4-E4B-it-Q4_0.gguf',gib=4.28,active_gib=4.28,note=tr('12–16 ГБ ОЗУ')),
+    dict(repo='ggml-org/gemma-4-E4B-it-GGUF',file='gemma-4-E4B-it-Q4_0.gguf',gib=4.28,lazy_gib=1.48,active_gib=2.8,note=tr('12–16 ГБ ОЗУ')),
     dict(repo='ggml-org/gemma-4-12B-it-GGUF',file='gemma-4-12B-it-Q4_0.gguf',gib=6.72,active_gib=6.72,note=tr('видеокарта 8 ГБ')),
     dict(repo='ggml-org/gpt-oss-20b-GGUF',file='gpt-oss-20b-MXFP4.gguf',gib=11.28,active_gib=2.0,note=tr('MoE · 16 ГБ ОЗУ, быстро и на процессоре')),
     dict(repo='ggml-org/gemma-4-26B-A4B-it-GGUF',file='gemma-4-26B-A4B-it-Q4_0.gguf',gib=13.61,active_gib=2.3,note=tr('MoE · 24 ГБ ОЗУ')),
@@ -187,12 +188,16 @@ def budget(hw,backend):
     if backend=='metal':ram-=gpu
     return max(0.5,ram),gpu
 
+def resident(entry):
+    """GiB the model keeps in memory: its files without the tensors llama.cpp reads from disk on demand."""
+    return entry['gib']-(entry.get('lazy_gib') or 0)
+
 def rate(entry,hw,backend):
     """(fits, fast, explanation). Speed is limited by the memory the active weights are read from."""
     ram,vram=budget(hw,backend)
-    need=entry['gib']*1.1+0.75
+    need=resident(entry)*1.1+0.75
     if need>ram+vram*0.9:return False,False,tr('нужно ≈{need:.0f} ГиБ памяти',need=need)
-    on_gpu=vram and entry['gib']*1.1<=vram*0.9
+    on_gpu=vram and resident(entry)*1.1<=vram*0.9
     if on_gpu:return True,True,tr('целиком в видеопамяти')
     # Weights spill to RAM: dense models become slow, MoE stays usable because few weights are read per token.
     fast=entry['active_gib']<=(3.0 if vram else 2.9)
@@ -202,7 +207,7 @@ def recommend(hw,backend):
     rated=[(e,*rate(e,hw,backend)) for e in CATALOG]
     ram,vram=budget(hw,backend)
     # The recommendation leaves room for at least an 8K context.
-    good=[r for r in rated if r[1] and r[2] and ram+vram*0.9-r[0]['gib']*1.1>=2.5]
+    good=[r for r in rated if r[1] and r[2] and ram+vram*0.9-resident(r[0])*1.1>=2.5]
     best=max(good,key=lambda r:r[0]['gib'],default=None) or next((r for r in rated if r[1]),None)
     return rated,best[0] if best else CATALOG[0]
 

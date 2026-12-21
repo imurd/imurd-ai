@@ -114,7 +114,10 @@ async def ui(t):
             assert core.projector(q4)==q4.parent/'mmproj-F16.gguf' and 'картинки' in core.model_label(q4)
             # A split model: every part is fetched, one entry is listed, sized by all parts, with the shared projector.
             w('hubfile').value='Q6_K/Small-4B-Q6_K-00001-of-00002.gguf'
-            await p.pause(.1)
+            # The card follows the choice through a Select event; a slow runner needs more than one pause.
+            for _ in range(40):
+                await p.pause(.05)
+                if 'частей' in str(w('hubinfo').content):break
             assert 'частей' in str(w('hubinfo').content),w('hubinfo').content
             await app.dispatch('hubget')
             assert fetched[2:]==[('unsloth/Small-4B-GGUF',r) for r in ('Q6_K/Small-4B-Q6_K-00001-of-00002.gguf','Q6_K/Small-4B-Q6_K-00002-of-00002.gguf','mmproj-F16.gguf')],fetched
