@@ -93,6 +93,14 @@ def mirror(path):
         shutil.rmtree(part,ignore_errors=True)
         shutil.copytree(path,part,symlinks=False,ignore_dangling_symlinks=True)
         part.rename(target)
+        # Copies of older versions of the same folder are left over: each is the size of the tool (Node.js ~100 MB).
+        # A copy names its folder in a file beside it; copies of other folders with the same name stay.
+        for old in base.glob(path.name+'-*.source'):
+            stale=old.with_suffix('')
+            if stale!=target and old.read_text(encoding='utf8')==str(path) and not stale.is_symlink():
+                shutil.rmtree(stale,ignore_errors=True)
+                if not stale.exists():old.unlink(missing_ok=True)
+        target.with_name(target.name+'.source').write_text(str(path),encoding='utf8')
     if not readable(base):_icacls(base,'/grant',f'*{sid()}:(OI)(CI)RX')
     return target
 

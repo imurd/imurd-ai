@@ -49,6 +49,45 @@ def save_settings():
 
 # Projectors and draft heads for speculative decoding are published next to models but are not chat models.
 AUXILIARY=('mmproj','mtp-','dflash-','dspark-','eagle3-')
+# A large model published in parts: name-00001-of-00003.gguf … llama.cpp is given the first part and finds the rest.
+PART=re.compile(r'-(\d{5})-of-(\d{5})\.gguf$',re.I)
+
+def parts(p):
+    """All files of the model p: its parts in order when p is the first part of a split model, else [p]."""
+    m=PART.search(p.name)
+    if not m:return [p]
+    stem=p.name[:m.start()]
+    found=sorted(q for q in p.parent.glob(f'{stem}-*-of-{m[2]}.gguf') if PART.search(q.name))
+    return found or [p]
+
+def complete(p):
+    """False for a split model with a part missing: llama.cpp would refuse it."""
+    m=PART.search(p.name)
+    return not m or len(parts(p))==int(m[2])
+
+def model_size(p):
+    return sum(q.stat().st_size for q in parts(p) if q.is_file())
+
+def snapshot(p):
+    """The revision folder of a model downloaded from Hugging Face (…/snapshots/<rev>), else None."""
+    return next((a for a in Path(p).parents if a.parent.name=='snapshots'),None)
+
+def projector(p):
+    """The mmproj file that lets the model p read pictures: the only one beside it, or in the root of its revision
+    when the model sits in a folder of the repository (Q4_K_M/…). The model must be the only one in its folder:
+    in a folder of several models the projector could belong to another one, and llama.cpp would refuse to start."""
+    first=lambda q:not PART.search(q.name) or PART.search(q.name)[1]=='00001'
+    try:
+        chats=[q for q in p.parent.glob('*.gguf') if not q.name.lower().startswith(AUXILIARY) and first(q)]
+        if len(chats)!=1:return None
+        snap=snapshot(p)
+        for folder in [p.parent,*([snap] if snap and snap!=p.parent else [])]:
+            found=[q for q in folder.glob('*.gguf') if q.name.lower().startswith('mmproj')]
+            if len(found)==1:return found[0]
+            if found:return None
+    except OSError:return None
+    return None
+
 def models():
     # Models of LM Studio and Ollama are run in place: no copy, no second download.
     own=[p for base in [Path(CFG['cache']).expanduser(),ROOT/'models']
@@ -60,11 +99,16 @@ def models():
     seen|={(p.stat().st_dev,p.stat().st_ino) for p in other}
     # Files the person added by path (Другие модели…): run in place.
     added=[p for p in map(Path,CFG.get('models',[])) if p.is_file() and (p.stat().st_dev,p.stat().st_ino) not in seen]
-    return sorted([*own,*other,*added],key=lambda p:p.stat().st_size)
+    # Of a split model only the first part is listed; later parts are loaded by llama.cpp with it.
+    every=[p for p in [*own,*other,*added] if not (PART.search(p.name) and PART.search(p.name)[1]!='00001')]
+    return sorted(every,key=model_size)
 
 def model_label(p):
     label=share.foreign().get(p)
-    return f'{label}  /  {p.stat().st_size/2**30:.2f} GiB' if label else f'{p.name}  /  {p.stat().st_size/2**30:.2f} GiB  /  {p.parent.name[:8]}'
+    m=PART.search(p.name)
+    tags=''.join([f'  /  частей: {m[2].lstrip("0")}' if m else '','  /  картинки' if projector(p) else ''])
+    size=f'{model_size(p)/2**30:.2f} GiB'
+    return f'{label}  /  {size}{tags}' if label else f'{p.name}  /  {size}{tags}  /  {p.parent.name[:8]}'
 
 def servers():
     own=[Path(CFG['server'])] if CFG.get('server') else []
@@ -136,7 +180,10 @@ class Server:
         if not {'-dev','--device'}&set(profile):
             chosen=hardware.pick_devices(hardware.devices_for(exe))
             if chosen:device=['--device',chosen]
-        args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(PORT),'-np','1',*device,* ([] if '-fa' in profile or '--flash-attn' in profile else ['-fa','auto']),*profile]
+        # A projector beside the model lets it read pictures (in the browser chat of llama-server).
+        proj=projector(model) if not {'--mmproj','-mm','--no-mmproj'}&set(profile) else None
+        if not complete(model):raise ValueError('Не хватает частей модели '+model.name+': скачайте её заново')
+        args=[str(exe),'-m',str(model),'--host','127.0.0.1','--port',str(PORT),'-np','1',*device,*(['--mmproj',str(proj)] if proj else []),* ([] if '-fa' in profile or '--flash-attn' in profile else ['-fa','auto']),*profile]
         self.log=LOGS/(datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
         with self.log.open('wb') as f:
             self.proc=subprocess.Popen(args,cwd=exe.parent,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,**children.options())

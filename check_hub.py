@@ -16,7 +16,8 @@ SEARCH=[
     dict(id='../evil',downloads=1)]
 def tree(repo):
     files={'unsloth/Small-4B-GGUF':[('Small-4B-Q8_0.gguf',4.5),('Small-4B-Q4_K_M.gguf',2.6),('Small-4B-IQ2_M.gguf',1.5),('Small-4B-BF16.gguf',8.4),
-            ('mmproj-F16.gguf',0.6),('Q8_0/Small-4B-Q8_0-00001-of-00002.gguf',2.3),('README.md',0)],
+            ('mmproj-F16.gguf',0.6),('mmproj-BF16.gguf',0.6),('Q8_0/Small-4B-Q8_0-00001-of-00002.gguf',2.3),('README.md',0),
+            ('Q6_K/Small-4B-Q6_K-00001-of-00002.gguf',1.6),('Q6_K/Small-4B-Q6_K-00002-of-00002.gguf',1.6)],
         'google/Closed-1B-GGUF':[],
         'bartowski/Big-35B-A3B-GGUF':[('Big-35B-A3B-Q4_K_M.gguf',20.0),('Big-35B-A3B-IQ2_M.gguf',11.0),('sub/Big-35B-A3B-Q3_K_M.gguf',15.0)]}[repo]
     out=[dict(type='directory',path='Q8_0',size=0)]
@@ -36,11 +37,15 @@ with patch.object(updates,'info',side_effect=fake_info) as info:
     small,big,closed=rows
     assert small['vision'] and small['license']=='apache-2.0' and round(small['params'],1)==4.2 and closed['gated'] and big['license']=='qwen-community'
     files=hub.files('unsloth/Small-4B-GGUF',small['params'])
-    assert [e['file'] for e in files]==['Small-4B-IQ2_M.gguf','Small-4B-Q4_K_M.gguf','Small-4B-Q8_0.gguf'],files
-    assert hub.default(files)['file']=='Small-4B-Q4_K_M.gguf' and files[0]['active_gib']==files[0]['gib']
+    assert [e['file'] for e in files]==['Small-4B-IQ2_M.gguf','Small-4B-Q4_K_M.gguf','Q6_K/Small-4B-Q6_K-00001-of-00002.gguf','Small-4B-Q8_0.gguf'],files
+    # A split model is one entry with all its parts, a part missing leaves it out (Q8_0); each gets the F16 projector.
+    split=files[2]
+    assert split['parts']==['Q6_K/Small-4B-Q6_K-00001-of-00002.gguf','Q6_K/Small-4B-Q6_K-00002-of-00002.gguf'] and abs(split['gib']-3.8)<0.01,split
+    assert all(e['mmproj']=='mmproj-F16.gguf' for e in files) and 'картинки' in files[0]['note'] and 'частей: 2' in split['note'],files
+    assert hub.default(files)['file']=='Small-4B-Q4_K_M.gguf' and abs(files[0]['gib']-files[0]['active_gib']-0.6)<0.01  # the projector takes memory, not speed
     moe=hub.files('bartowski/Big-35B-A3B-GGUF',big['params'])
     assert [e['file'] for e in moe]==['Big-35B-A3B-IQ2_M.gguf','sub/Big-35B-A3B-Q3_K_M.gguf','Big-35B-A3B-Q4_K_M.gguf'],moe
-    assert abs(moe[-1]['active_gib']-20*3/35)<0.01 and 'обычный' in moe[-1]['note'],moe[-1]
+    assert all(e['mmproj'] is None for e in moe) and abs(moe[-1]['active_gib']-20*3/35)<0.01 and 'обычный' in moe[-1]['note'],moe[-1]
     try:hub.files('../x');raise AssertionError('bad repo accepted')
     except ValueError:pass
 assert hub.quant('a-Q4_K_M.gguf')[0]=='Q4_K_M' and hub.quant('a-IQ2_M.gguf')[0]=='IQ2_M' and hub.quant('model.gguf')==('','')
@@ -103,9 +108,24 @@ async def ui(t):
             info=str(w('hubinfo').content)
             assert 'Подходит' in info and 'На этом ПК' in info,info
             await app.dispatch('hubget')
-            assert fetched==[('unsloth/Small-4B-GGUF','Small-4B-Q4_K_M.gguf')],fetched
-            st=json.loads(core.STATE.read_text(encoding='utf8'))
-            assert st['model'].endswith('Small-4B-Q4_K_M.gguf'),st
+            assert fetched==[('unsloth/Small-4B-GGUF','Small-4B-Q4_K_M.gguf'),('unsloth/Small-4B-GGUF','mmproj-F16.gguf')],fetched
+            q4=Path(json.loads(core.STATE.read_text(encoding='utf8'))['model'])
+            assert q4.name=='Small-4B-Q4_K_M.gguf',q4
+            assert core.projector(q4)==q4.parent/'mmproj-F16.gguf' and 'картинки' in core.model_label(q4)
+            # A split model: every part is fetched, one entry is listed, sized by all parts, with the shared projector.
+            w('hubfile').value='Q6_K/Small-4B-Q6_K-00001-of-00002.gguf'
+            await p.pause(.1)
+            assert 'частей' in str(w('hubinfo').content),w('hubinfo').content
+            await app.dispatch('hubget')
+            assert fetched[2:]==[('unsloth/Small-4B-GGUF',r) for r in ('Q6_K/Small-4B-Q6_K-00001-of-00002.gguf','Q6_K/Small-4B-Q6_K-00002-of-00002.gguf','mmproj-F16.gguf')],fetched
+            q6=q4.parent/'Q6_K'/'Small-4B-Q6_K-00001-of-00002.gguf'
+            listed=[m for m in core.models() if 'Q6_K' in m.as_posix()]
+            assert listed==[q6] and core.model_size(q6)==2*104 and core.projector(q6)==q4.parent/'mmproj-F16.gguf' and 'частей: 2' in core.model_label(q6),listed
+            # Removal takes all parts; the projector stays while another model of the folder uses it, then goes too.
+            assert storage.erasable(q6)==core.parts(q6) and storage.erasable(q4)==[q4]
+            for f in core.parts(q6):f.unlink()
+            assert storage.erasable(q4)==[q4,q4.parent/'mmproj-F16.gguf']
+            fetched[:]=fetched[:2]
             # Too big for 16 GB: refused before any download.
             w('hubrepo').value='bartowski/Big-35B-A3B-GGUF'
             for _ in range(40):
@@ -114,7 +134,7 @@ async def ui(t):
             w('hubfile').value='Big-35B-A3B-Q4_K_M.gguf'
             await p.pause(.1)
             await app.dispatch('hubget')
-            assert len(fetched)==1 and 'не поместится' in app.lastmsg,app.lastmsg
+            assert len(fetched)==2 and "не поместится" in app.lastmsg,app.lastmsg
             w('hubrepo').value='google/Closed-1B-GGUF'
             # Its file list loads in the background; the program refuses other actions until it ends.
             for _ in range(100):

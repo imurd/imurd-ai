@@ -61,7 +61,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     RichLog {height:1fr; min-height:6; border:round #324866}
     TabPane {padding:0 1}
     #brand {height:1; background:#192e42}
-    #title {width:16; background:#1e4854; text-style:bold}
+    #title {width:auto; background:#1e4854; text-style:bold}
     #status {width:1fr; color:#bfd6e6}
     #note {height:auto; max-height:2}
     #morepages {height:1fr}

@@ -91,7 +91,8 @@ def duplicates(paths,cancel,report):
 def guard(app,p):
     if p not in core.models():raise ValueError('Файл отсутствует. Нажмите F6.')
     if share.owner(p):raise ValueError(f'Файл принадлежит {share.owner(p)}. Удалите модель в этой программе.')
-    if re.search(r'-\d{5}-of-\d{5}\.gguf$',p.name,re.I):raise ValueError('Удаление отдельной части модели отключено.')
+    m=core.PART.search(p.name)
+    if m and m[1]!='00001':raise ValueError('Удаление отдельной части модели отключено: удаляйте модель целиком, по первой части.')
     if app.s.alive() and app.s.active[1].samefile(p):raise ValueError('Модель работает. Сначала остановите сервер.')
     if default().get('model')==str(p):raise ValueError('Сначала снимите выбор по умолчанию или назначьте другую модель.')
     if any(v.get('model')==str(p) for v in app.projectdb.values()):
@@ -179,7 +180,9 @@ class Storage:
             self.pending_remove=guard(self,p)
             detail=('Файл добавлен вами: он только уйдёт из списка, на диске останется.' if added(p) else
                 'Будет удалена только ссылка. Данные могут остаться на диске.' if p.is_symlink() or p.stat().st_nlink>1 else 'Восстановление потребует повторного скачивания.')
-            w('warning').update(f'Удалить только этот файл ({p.stat().st_size/2**30:.2f} ГиБ)?\n{p}\n{detail}')
+            files=erasable(p)
+            what='этот файл' if len(files)==1 else f'эту модель: {len(files)} файла(ов), части и mmproj'
+            w('warning').update(f'Удалить только {what} ({sum(f.stat().st_size for f in files)/2**30:.2f} ГиБ)?\n{p}\n{detail}')
             w('confirmation').display=True
             self.call_after_refresh(w('keep').focus)
             self.note('Проверьте путь и подтвердите удаление.')
@@ -194,9 +197,19 @@ class Storage:
             self.scan(startup(self.prefs()))
             self.note('Убрано из списка, файл на месте · '+p.name)
             return
-        p.unlink()
+        files=erasable(p)
+        for f in files:f.unlink()
         self.scan(startup(self.prefs()))
-        self.note('Удалено · '+p.name)
+        self.note('Удалено · '+p.name+(f' и ещё {len(files)-1} файл(а): части модели и mmproj' if len(files)>1 else ''))
+
+def erasable(p):
+    """Files that go with the model p: its parts, and its projector when no other model is left to use it."""
+    files=core.parts(p)
+    proj=core.projector(p)
+    if proj:
+        others=[q for q in core.models() if q not in files and q.parent in (proj.parent,*[c for c in proj.parent.iterdir() if c.is_dir()])]
+        if not others:files=[*files,proj]
+    return files
 
 def added(p):
     """Whether p was added by path in «Другие модели…» rather than downloaded by the program."""

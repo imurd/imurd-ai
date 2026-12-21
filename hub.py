@@ -1,7 +1,8 @@
 """Models beyond the catalog: GGUF repositories on Hugging Face, from authors who publish working conversions.
 
-Only single-file GGUF of public repositories: multi-part files, projectors and gated repositories are left out,
-the download path (updates.fetch_model) checks SHA-256 and size from the same metadata."""
+A model may come in parts (…-00001-of-00003.gguf): it is offered as one entry with all parts. A projector (mmproj)
+of the repository is offered with each model, so that a model which reads pictures gets it. Gated repositories are
+left out. The download path (updates.fetch_model) checks SHA-256 and size of every file from the same metadata."""
 import re
 from pathlib import Path
 from urllib.parse import quote,urlencode
@@ -11,7 +12,11 @@ API='https://huggingface.co/api/models'
 # Authors whose GGUF files are made with llama.cpp itself and tested by many people. Anyone else is shown only
 # when the person turns the filter off, with a warning.
 TRUSTED=('ggml-org','unsloth','bartowski','lmstudio-community','Qwen','google','mistralai','microsoft')
-SKIP=re.compile(r'(^|/)(mmproj|mtp-|dflash-|dspark-|eagle3-)|-\d{5}-of-\d{5}\.gguf$|(^|[-_.])(bf16|f16|f32)\.gguf$',re.I)
+SKIP=re.compile(r'(^|/)(mmproj|mtp-|dflash-|dspark-|eagle3-)|(^|[-_.])(bf16|f16|f32)(-\d{5}-of-\d{5})?\.gguf$',re.I)
+PART=re.compile(r'-(\d{5})-of-(\d{5})\.gguf$',re.I)
+PROJECTOR=re.compile(r'(^|/)mmproj[^/]*\.gguf$',re.I)
+# The projector offered first: F16 is what llama.cpp makes and every build reads; BF16 and F32 are larger or slower.
+PROJECTORS=('f16','q8_0','bf16','f32')
 # Quantization: how it is described and which one is offered first.
 QUANTS=[('Q4_K_M','обычный выбор'),('Q4_K_S','чуть меньше Q4_K_M'),('Q4_0','обычный выбор, быстрее на процессоре'),
     ('MXFP4','родной формат модели'),('Q5_K_M','точнее, больше'),('Q5_K_S','точнее, больше'),('Q6_K','почти без потерь, больше'),
@@ -51,16 +56,39 @@ def summary(m):
 def files(repo,params=None):
     """Downloadable files of repo as catalog entries (repo, file, gib, active_gib, note), smallest first."""
     if not re.fullmatch(r'[\w.-]+/[\w.-]+',repo) or '..' in repo:raise ValueError('Неизвестный репозиторий')
-    out=[]
+    sizes,projectors={},{}
     for item in updates.info(f'{API}/{quote(repo)}/tree/main?recursive=true'):
         path=item.get('path','')
         size=(item.get('lfs') or {}).get('size') or item.get('size') or 0
-        if item.get('type')!='file' or not path.lower().endswith('.gguf') or SKIP.search(path) or not size:continue
+        if item.get('type')!='file' or not path.lower().endswith('.gguf') or not size:continue
         if not re.fullmatch(r'[\w.-]+(/[\w.-]+)*\.gguf',path) or '..' in path:continue
+        if PROJECTOR.search(path):projectors[path]=size
+        elif not SKIP.search(path):sizes[path]=size
+    out=[]
+    for path,size in sizes.items():
+        m=PART.search(path)
+        if m and m[1]!='00001':continue
+        files=[path]
+        if m:
+            # All parts or nothing: a model with a part missing does not start.
+            files=[path[:m.start()]+f'-{i:05d}-of-{m[2]}.gguf' for i in range(1,int(m[2])+1)]
+            if not all(f in sizes for f in files):continue
+            size=sum(sizes[f] for f in files)
+        proj=projector(path,projectors)
         gib=size/hardware.GIB
+        # The projector takes memory but is not read for each token of text: speed counts only the weights.
+        extra=projectors[proj]/hardware.GIB if proj else 0
         q,d=quant(path)
-        out.append(dict(repo=repo,file=path,gib=round(gib,2),active_gib=round(active(path,gib,params),2),note=' · '.join(filter(None,[q,d]))))
+        note=' · '.join(filter(None,[q,d,f'частей: {len(files)}' if m else '','+ картинки' if proj else '']))
+        out.append(dict(repo=repo,file=path,parts=files,mmproj=proj,gib=round(gib+extra,2),active_gib=round(active(path,gib,params),2),note=note))
     return sorted(out,key=lambda e:e['gib'])
+
+def projector(model,projectors):
+    """The mmproj for model: one from its own folder before one from the root, F16 before the other formats."""
+    folder=model.rpartition('/')[0]
+    near=[p for p in projectors if p.rpartition('/')[0]==folder] or [p for p in projectors if '/' not in p]
+    rank=lambda p:next((i for i,k in enumerate(PROJECTORS) if re.search(r'(^|[-_.])'+k+r'\.gguf$',p,re.I)),len(PROJECTORS))
+    return min(near,key=lambda p:(rank(p),projectors[p]),default=None)
 
 def active(name,gib,params):
     """Weights read per token: for MoE (…-35B-A3B) the active share of the file, otherwise the whole file."""
@@ -100,7 +128,10 @@ def card(row,entry=None,hw=None,backend=None):
             lines.append('На этом ПК: '+('подходит' if fits and fast else 'поместится, но медленно' if fits else 'не поместится')+f' · {why}')
         q,d=quant(entry['file'])
         if q:lines.append(f'Квант {q} · {d}')
-    if row.get('vision'):lines.append('Понимает картинки, если рядом скачан файл mmproj (программа его пока не ставит)')
+    if entry and entry.get('mmproj'):
+        lines.append('Понимает картинки: вместе с моделью скачается '+entry['mmproj'].rpartition('/')[2]+'. Картинку можно отправить в чате в браузере (кнопка «Открыть в браузере»)')
+    elif row.get('vision'):lines.append('Модель для картинок, но файла mmproj в репозитории нет: будет работать только с текстом')
+    if entry and len(entry.get('parts') or [])>1:lines.append(f'Модель из {len(entry["parts"])} частей: скачаются все, в списке будет одна')
     if row.get('license'):lines.append('Лицензия · '+row['license'])
     if row.get('gated'):lines.append('Требует входа на Hugging Face: программа такие модели не скачивает')
     if row['id'].split('/')[0] not in TRUSTED:lines.append('Автор не из списка проверенных: файл может быть сломан или с ошибками в шаблоне чата')

@@ -69,7 +69,11 @@ class Wizard:
         self.w('wizinfo').update(self.wizard_text+(f'\nПодходит: {suits[0]}\nНе стоит: {suits[1]}' if suits else ''))
     def local_model(self,entry):
         folder='models--'+entry['repo'].replace('/','--')
-        return next((p for p in core.models() if p.name==entry['file'] and folder in p.parts),None)
+        # The file may sit in a folder of the repository (Q4_K_M/…gguf): compare the end of the path, not the name.
+        found=next((p for p in core.models() if p.as_posix().endswith('/'+entry['file']) and folder in p.parts),None)
+        # A split model with a part missing, or a projector not there yet, is fetched again: done files are only checked.
+        if found and (not core.complete(found) or (entry.get('mmproj') and core.projector(found) is None)):return None
+        return found
     async def wizard_action(self,key):
         if self.hw is None:self.hw=await asyncio.to_thread(hardware.detect)
         if self.interactive is not None:raise ValueError('Сначала закройте окно OpenCode.')
@@ -79,7 +83,7 @@ class Wizard:
         if key=='tuneprofile':
             exe,model,_=self.selection()
             backend=hardware.build_backend(exe.parent) or self.target_backend()
-            name,args=hardware.profile(self.hw,backend,model.stat().st_size/hardware.GIB)
+            name,args=hardware.profile(self.hw,backend,core.model_size(model)/hardware.GIB)
             self.commit_profile(name,args)
             self.note(f'Профиль «{name}» · {" ".join(args)} · примените через «Запустить» или «Перезапустить»')
             return
@@ -101,8 +105,13 @@ class Wizard:
         if model is None:
             self.note('Скачиваю '+entry['file'])
             model=await asyncio.to_thread(updates.fetch_model,core.ROOT/'models',entry['repo'],entry['file'],report)
+            for extra in [*(entry.get('parts') or [])[1:],*([entry['mmproj']] if entry.get('mmproj') else [])]:
+                self.note('Скачиваю '+extra)
+                got=await asyncio.to_thread(updates.fetch_model,core.ROOT/'models',entry['repo'],extra,report)
+                # Parts and the projector must lie beside the model: a newer revision of the repository would split them.
+                if core.snapshot(got)!=core.snapshot(model):raise ValueError('Репозиторий обновился во время загрузки. Запустите скачивание ещё раз.')
         backend=hardware.build_backend(exe.parent) or 'cpu'
-        name,args=hardware.profile(self.hw,backend,model.stat().st_size/hardware.GIB)
+        name,args=hardware.profile(self.hw,backend,core.model_size(model)/hardware.GIB)
         self.commit_profile(name,args)
         prefs=dict(exe=str(exe),model=str(model),profile=name)
         core.save(core.STATE,prefs)
@@ -187,6 +196,7 @@ class Wizard:
             if f.read(4)!=b'GGUF':raise ValueError('Это не файл GGUF')
         if path.name.lower().startswith(core.AUXILIARY):raise ValueError('Это служебный файл (mmproj и т. п.), а не модель для чата')
         if re.search(r'-\d{5}-of-\d{5}\.gguf$',path.name,re.I) and not re.search(r'-00001-of-',path.name):raise ValueError('Для модели из нескольких частей укажите первую часть (…-00001-of-…)')
+        if not core.complete(path):raise ValueError('Рядом с первой частью нет остальных частей модели')
         extra=[p for p in core.CFG.get('models',[]) if p!=str(path.resolve())]
         core.CFG['models']=[*extra,str(path.resolve())]
         core.save_settings()
@@ -194,4 +204,4 @@ class Wizard:
         core.save(core.STATE,prefs)
         self.scan(prefs)
         self.fill_wizard()
-        self.note(f'Добавлена {path.name} · {path.stat().st_size/hardware.GIB:.1f} ГиБ. Подберите профиль кнопкой «Профиль под этот ПК».')
+        self.note(f'Добавлена {path.name} · {core.model_size(path)/hardware.GIB:.1f} ГиБ'+(' · с картинками' if core.projector(path) else '')+'. Подберите профиль кнопкой «Профиль под этот ПК».')

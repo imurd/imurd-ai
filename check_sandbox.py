@@ -3,6 +3,22 @@ import os,sys,tempfile,threading,time,json
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import sandbox,work,system
+from unittest.mock import patch
+import core
+
+# A new version of a tool folder replaces the copy of the old one; a folder of the same name elsewhere keeps its copy.
+with tempfile.TemporaryDirectory() as d:
+    d=Path(d)
+    tool=d/'a'/'nodejs';tool.mkdir(parents=True);(tool/'node.exe').write_bytes(b'1')
+    other=d/'b'/'nodejs';other.mkdir(parents=True);(other/'node.exe').write_bytes(b'x')
+    with patch.object(core,'ROOT',d/'root'),patch.object(sandbox,'readable',lambda p:True):
+        first=sandbox.mirror(tool);elsewhere=sandbox.mirror(other)
+        assert sandbox.mirror(tool)==first
+        time.sleep(.05);(tool/'node.exe').write_bytes(b'22');os.utime(tool/'node.exe',None)
+        second=sandbox.mirror(tool)
+        assert second!=first and not first.exists() and (second/'node.exe').read_bytes()==b'22',(first,second)
+        assert elsewhere.is_dir() and sorted(p.name for p in (d/'root'/'companions'/'mirrors').iterdir())==sorted([second.name,second.name+'.source',elsewhere.name,elsewhere.name+'.source'])
+print('mirrors PASS')
 
 if not sandbox.available():
     print('sandbox SKIP: not available on this system')
