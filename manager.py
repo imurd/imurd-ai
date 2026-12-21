@@ -20,6 +20,7 @@ from core import *
 import updates
 import i18n
 import upgrade
+import chatlog
 import core
 import hardware
 import desktop
@@ -116,8 +117,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             with TabPane(tr('Задача'),id='agent'):
                 yield from task_view()
             with TabPane(tr('Чат'),id='chat'):
-                yield Static(tr('Введите вопрос и нажмите Enter. Сервер запускается автоматически. Перезапуск очищает чат.'),classes='dim')
+                yield Static(tr('Введите вопрос и нажмите Enter. Сервер запускается автоматически. Чат сохраняется между запусками.'),classes='dim')
                 yield RichLog(id='messages',wrap=True)
+                yield Select([],id='chatfile',prompt=tr('Без файла · вопрос о файле проекта с вкладки «Задача»'))
                 yield Input(placeholder=tr('Ваш вопрос'),id='prompt')
                 with Horizontal():
                     yield Button(tr('Отправить'),id='send',variant='success')
@@ -131,7 +133,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     yield Select([],id='model',prompt=tr('Выберите файл GGUF'))
                     yield Select([],id='profile',prompt=tr('Выберите профиль'))
                     yield bar(('start',tr('Запустить сервер')),('restart',tr('Перезапустить')),('stop',tr('Остановить')),('web',tr('Открыть в браузере')))
-                    yield Static(tr('Перезапуск очистит чат. Для задания и чата запуск вручную не нужен.'),classes='dim')
+                    yield Static(tr('Для задания и чата запуск вручную не нужен.'),classes='dim')
                     yield Button(tr('Ярлыки на рабочий стол · программа и чат в браузере'),id='shortcuts')
                     yield from storage.view()
                     with Collapsible(title=tr('Сборка llama.cpp и проверка генерации'),id='buildbox'):
@@ -162,7 +164,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     yield Static(id='updateinfo',markup=False)
                     yield ProgressBar(total=100,show_eta=False,id='progress')
                     yield bar(('engine',tr('Заменить сборку')),('update',tr('Скачать GGUF')),('abortupdate',tr('Отменить · F8')))
-                    yield Static(tr('Замена перезапускает сервер и очищает чат. После успешной проверки прежний файл удаляется. Внешние конфигурации с путём к старому GGUF потребуется обновить.'),classes='dim')
+                    yield Static(tr('Замена перезапускает сервер. После успешной проверки прежний файл удаляется. Внешние конфигурации с путём к старому GGUF потребуется обновить.'),classes='dim')
                     with Collapsible(title=tr('Открыть страницы в браузере')):
                         yield bar(('release',tr('Релизы GitHub')),('repo',tr('Репозиторий модели')))
             with TabPane(tr('Настройки и тесты'),id='more'):
@@ -295,7 +297,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.s=Server()
         self.busy=False
         self.abort=threading.Event()
-        self.dialog=[]
+        self.dialog=chatlog.load()
+        self.show_dialog()
         self.graph=[[0]*60 for _ in range(4)]
         self.foreign=None
         found=next((m for m in models() if m.name.lower()=='qwen3.8-35b-a3b-q4_k_m.gguf'),None)
@@ -628,8 +631,6 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.limit=0
         self.s.start(sel)
         self.running_args=list(PROFILES[sel[2]])
-        self.dialog=[]
-        self.w('messages').clear()
         self.w('log').clear()
         self.w('speed').update(tr('Ожидание генерации'))
         self.w('memory').update(tr('Чтение журнала…'))
@@ -692,15 +693,21 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             return
         self.w('prompt').value=''
         box=self.w('messages')
-        box.write(tr('Вы › ')+text)
-        convo=self.dialog[-8:]+[{'role':'user','content':text}]
+        rel=self.w('chatfile').value
+        if isinstance(rel,str):
+            # About half of the window for the file; the rest for the dialog and the answer.
+            message,cut=chatlog.attach(self.chat_root,rel,text,max(4000,(self.limit or 8192)*3//2))
+            if cut:self.note(tr('Файл длинный: модели передано только начало ({n} симв.).',n=max(4000,(self.limit or 8192)*3//2)))
+        else:message={'role':'user','content':text}
+        convo=self.dialog[-8:]+[message]
+        box.write(chatlog.shown(message))
         output=[]
         thinking=[]
         finish=[None]
         def display():
             box.clear()
-            for line in convo:
-                box.write((tr('Вы › ') if line['role']=='user' else 'AI › ')+line['content'])
+            for line in self.dialog+[message]:
+                box.write(chatlog.shown(line))
             box.write('AI › '+(''.join(output) or tr('размышляет · {v} симв.',v=len("".join(thinking)))))
         def receive(data):
             if self.abort.is_set(): raise InterruptedError()
@@ -715,18 +722,35 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     output.append(delta['content'])
                     self.call_from_thread(display)
         think=not self.w('nothink').value
-        request={'model':self.s.active[1].stem,'messages':convo,'stream':True,
+        request={'model':self.s.active[1].stem,'messages':chatlog.sendable(convo),'stream':True,
             'max_tokens':max(1024,min(8192,(self.limit or 4096)//4)) if think else 1024,
             'chat_template_kwargs':{'enable_thinking':think}}
         await asyncio.to_thread(api,'/v1/chat/completions',request,600,receive)
         if output:
-            self.dialog=convo+[{'role':'assistant','content':''.join(output)}]
+            self.dialog=self.dialog+[message,{'role':'assistant','content':''.join(output)}]
+            await asyncio.to_thread(chatlog.save,self.dialog)
             if finish[0]=='length':self.note(tr('Ответ обрезан по лимиту токенов. Попросите продолжить.'))
         elif thinking:
             display()
             self.note(tr('Модель потратила лимит {max_tokens} токенов на размышления. Включите «Без размышлений» или упростите вопрос.',max_tokens=request["max_tokens"]))
         else:
             self.note(tr('Нет текста ответа. Проверьте журнал сервера.'))
+    def show_dialog(self):
+        box=self.w('messages')
+        box.clear()
+        for line in self.dialog:box.write(chatlog.shown(line))
+    def on_tabbed_content_tab_activated(self,event):
+        if event.pane.id=='chat':self.run_worker(self.chat_files,group='chatfiles',exclusive=True)
+    async def chat_files(self):
+        """The files of the project on the Задача tab, offered for a question; the choice stays if the file is there."""
+        root=self.w('src').value.strip().strip(chr(34))
+        names=await asyncio.to_thread(chatlog.files,root) if root and Path(root).is_absolute() else []
+        if not self.is_running:return
+        self.chat_root=root
+        box=self.w('chatfile')
+        keep=box.value
+        box.set_options([(n,n) for n in names])
+        if isinstance(keep,str) and keep in names:box.value=keep
     def on_input_submitted(self,event):
         if event.input.id=='prompt':
             self.run_worker(self.dispatch('send'))
@@ -914,6 +938,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         elif key=='clear':
             self.dialog=[]
             self.w('messages').clear()
+            await asyncio.to_thread(chatlog.save,[])
         elif key=='csv':
             path=ROOT/datetime.now().strftime('imurd-%Y%m%d-%H%M%S.csv')
             lab.export(path)

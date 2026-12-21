@@ -7,7 +7,7 @@ from pathlib import Path
 import updates
 
 # Small files are copied: the old version keeps working with its settings if the new one disappoints.
-FILES=('settings.json','state.json','projects.json','last-project.json','results.db','default.json','release-check.json')
+FILES=('settings.json','chat.json','state.json','projects.json','last-project.json','results.db','default.json','release-check.json')
 # Large folders are moved: a rename on the same disk takes no time and no space. companions/mirrors is left: the
 # copies of tools for the isolated checks are made again, with access rights for the new folder.
 FOLDERS=('models','versions','jobs','briefs','companions','harness/pi')

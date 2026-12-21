@@ -3,7 +3,8 @@ import asyncio,tempfile,sys,json,threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-import manager,core,work,projects
+import manager,core,work,projects,chatlog
+from textual.widgets import TabbedContent
 
 seen=[]
 script={'mode':'answer'}
@@ -54,6 +55,52 @@ async def main(t):
         assert seen[-1]['chat_template_kwargs']=={'enable_thinking':False} and seen[-1]['max_tokens']==1024
         assert app.dialog[-1]['content']=='Привет' and len(app.dialog)==4
         print('chat PASS')
+        # The dialog is in chat.json; the next start shows it and the model sees it.
+        assert len(chatlog.load())==4
+    app=manager.Manager()
+    proj=t/'proj';(proj/'src').mkdir(parents=True);(proj/'node_modules').mkdir()
+    (proj/'src'/'calc.py').write_text('def add(a,b):\n    return a-b\n',encoding='utf8')
+    (proj/'.env').write_text('TOKEN=1');(proj/'secrets.json').write_text('{}');(proj/'node_modules'/'x.js').write_text('x')
+    (proj/'big.py').write_text('x=1\n'*5000,encoding='utf8');(proj/'img.bin').write_bytes(b'\0\1\2')
+    async with app.run_test(size=(122,45)) as p:
+        await p.pause(.3)
+        app.s=FakeServer();app.limit=4096
+        w=app.w
+        w('src').value=str(proj)
+        app.query_one(TabbedContent).active='chat'
+        for _ in range(30):
+            await p.pause(.1)
+            if w('chatfile')._options[1:]:break
+        # A log of a hidden tab is drawn once the tab is shown.
+        assert len(app.dialog)==4 and 'Привет' in ''.join(map(str,w('messages').lines)),w('messages').lines
+        names=[v for _,v in w('chatfile')._options[1:]]
+        assert names==['big.py','src/calc.py'],names
+        w('chatfile').value='src/calc.py'
+        w('prompt').value='Где ошибка?'
+        await app.chat()
+        last=seen[-1]['messages'][-1]['content']
+        assert 'return a-b' in last and 'Где ошибка?' in last and 'src/calc.py' in last,last
+        assert len(seen[-1]['messages'])==5 and seen[-1]['messages'][0]['content']=='Привет'
+        assert '[src/calc.py] Где ошибка?' in ''.join(map(str,w('messages').lines))
+        # A follow-up without a file keeps the newest file; a newer file replaces the older text by its name.
+        w('chatfile').clear()
+        w('prompt').value='А как исправить?'
+        await app.chat()
+        assert any('return a-b' in m['content'] for m in seen[-1]['messages'])
+        w('chatfile').value='big.py'
+        w('prompt').value='Что тут?'
+        await app.chat()
+        sent=seen[-1]['messages']
+        assert not any('return a-b' in m['content'] for m in sent) and any('src/calc.py' in m['content'] for m in sent)
+        assert '(начало)' in sent[-1]['content'] and len(sent[-1]['content'])<7000 and 'только начало' in app.lastmsg,app.lastmsg
+        # A path outside the project or a secret is refused.
+        for bad in ('../x.py','.env'):
+            try:chatlog.attach(proj,bad,'?',1000);raise AssertionError(bad)
+            except (ValueError,OSError):pass
+        assert len(chatlog.load())==10
+        await app.dispatch('clear')
+        assert not chatlog.PATH.exists() and app.dialog==[]
+        print('saved chat PASS')
     srv.shutdown()
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

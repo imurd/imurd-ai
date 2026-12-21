@@ -47,6 +47,9 @@ def isolate():
     import updates
     def no_network(*a,**k):raise OSError('no network in checks')
     updates.app_release=no_network
+    # The chat of the checks must not land in the chat of the person.
+    import chatlog,tempfile
+    chatlog.PATH=Path(tempfile.mkdtemp(prefix='imurd-chat-'))/'chat.json'
     # WSL appends the Windows PATH: a real opencode.exe or git.exe of the host would stand in for the mocks.
     if os.name!='nt':
         os.environ['PATH']=os.pathsep.join(p for p in os.environ.get('PATH','').split(os.pathsep) if not p.startswith('/mnt/'))

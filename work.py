@@ -29,6 +29,15 @@ NOCHANGE=tr('Агент не изменил файлы')
 CONFIG=['opencode.json','opencode.jsonc','.opencode/','.claude/','.agents/','.pi/']
 GUARDED=[*CONFIG,'AGENTS.md']
 NOPATCH=[':!'+p.rstrip('/') for p in [*CONFIG,'LOCALAI_JOB.md']]
+BINARY={'.log','.db','.sqlite','.sqlite3','.pem','.key','.pfx','.gguf','.safetensors','.pt','.pth','.onnx','.dll','.exe','.zip','.pyc'}
+def private(f):
+    """True for a file that never leaves the project: secrets, key stores, databases, models, binaries, links."""
+    name=f.name.lower()
+    return (name in EXCLUDE or name.startswith('.env') or f.suffix.lower() in SECRET_SUFFIX or SECRET_NAME.search(f.name)
+        or f.suffix.lower() in BINARY or f.is_symlink() or not f.is_file())
+def skipped(path,root,d):
+    """True for a folder of tools, caches or build output that the copy leaves out."""
+    return d.lower() in SKIP or (path==root and d.lower() in ROOT_SKIP) or (path/d).is_symlink() or getattr(os.path,'isjunction',lambda _:False)(path/d)
 def copy_sources(src,dst):
     src=src.resolve()
     if not src.is_dir() or src.parent==src or src==Path.home() or src==BASE or src in BASE.parents or src==RUNS:
@@ -39,10 +48,10 @@ def copy_sources(src,dst):
     total=count=0
     for folder,dirs,files in os.walk(src):
         path=Path(folder)
-        dirs[:]=[d for d in dirs if d.lower() not in SKIP and not (path==src and d.lower() in ROOT_SKIP) and not (path/d).is_symlink() and not getattr(os.path,'isjunction',lambda _:False)(path/d)]
+        dirs[:]=[d for d in dirs if not skipped(path,src,d)]
         for name in files:
             f=path/name
-            if name.lower() in EXCLUDE or name.lower().startswith('.env') or f.suffix.lower() in SECRET_SUFFIX or SECRET_NAME.search(name) or f.suffix.lower() in {'.log','.db','.sqlite','.sqlite3','.pem','.key','.pfx','.gguf','.safetensors','.pt','.pth','.onnx','.dll','.exe','.zip','.pyc'} or f.is_symlink() or not f.is_file():
+            if private(f):
                 continue
             count+=1
             total+=f.stat().st_size

@@ -67,7 +67,7 @@ class Layout(jobs.Jobs,Extras):
         self.w('taskfile').tooltip=tr('Чтобы загрузить TASK.md, очистите редактор.')
         self.w('note').display=False
         self.w('activity').display=False
-        self.w('messages').write(tr('Напишите сообщение. Модель загрузится при первой отправке.'))
+        if not self.dialog:self.w('messages').write(tr('Напишите сообщение. Модель загрузится при первой отправке.'))
         self.w('engine').display=self.w('update').display=False
         self.w('abortupdate').display=False
         self.w('progress').display=False

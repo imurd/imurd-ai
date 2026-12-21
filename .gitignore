@@ -24,3 +24,4 @@ bench/tasks_infra/
 dist/
 harness/pi/
 release-check.json
+chat.json
