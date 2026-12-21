@@ -24,6 +24,11 @@ def answer(text):
         rest=rest[end:]
     return '\n'.join(rest).strip()
 
+def plain(text):
+    """The agent's Markdown as plain text for the terminal: no ** or __ around words, no # before headings."""
+    text=re.sub(r'(\*\*|__)(?=\S)(.+?)(?<=\S)\1',r'\2',text)
+    return re.sub(r'^#{1,6}\s+','',text,flags=re.M)
+
 def shorten(text,lines=10,chars=900):
     out='\n'.join([l for l in text.split('\n') if l.strip()][:lines])[:chars].rstrip()
     return out+' …' if len(out)<len('\n'.join(l for l in text.split('\n') if l.strip())) else out
@@ -55,7 +60,7 @@ def describe(root,s):
     changed=files(root)
     if changed:lines.append('Изменены файлы: '+', '.join(changed))
     if s.get('result') and state!='nochange':lines.append('Проверки: '+s['result'] if s.get('tests_passed') is not None else s['result'])
-    said=shorten(last_answer(root))
+    said=shorten(plain(last_answer(root)))
     if said:lines+=['Агент пишет:',said]
     return lines
 

@@ -18,7 +18,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     # project inside an unrelated parent git repo
     outer=t/'outer'
     src=outer/'My Project'
-    for rel in ['app/models/user.py','app/build/gen.py','build/out.bin','models/w.py','logs/a.txt','main.py']:
+    secrets=['.npmrc','.pypirc','.netrc','.git-credentials','.htpasswd','keys/id_ecdsa','cert.p12','app.jks','vault.kdbx','config/secrets.yaml','service-account.json']
+    for rel in ['app/models/user.py','app/build/gen.py','build/out.bin','models/w.py','logs/a.txt','main.py','secret_santa.py',*secrets]:
         (src/rel).parent.mkdir(parents=True,exist_ok=True)
         (src/rel).write_text('x=1\n')
     subprocess.run(['git','init','-q',str(outer)],check=True)
@@ -29,6 +30,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     files={p.relative_to(folder).as_posix() for p in folder.rglob('*') if p.is_file() and '.git' not in p.parts}
     assert {'app/models/user.py','app/build/gen.py','models/w.py','main.py'}<=files,files
     assert not any(f.startswith(('build/','logs/')) for f in files),files
+    # Passwords, tokens and keys stay out of the copy the agent reads; code that only names a secret is copied.
+    assert not files&set(secrets) and 'secret_santa.py' in files,files
     print('copy PASS')
 
     os.environ['FAKE_NOOP']='1'

@@ -37,6 +37,12 @@ with tempfile.TemporaryDirectory() as d:
     text='\n'.join(outcome.describe(root,dict(state='failed',tests_passed=False,error='После трёх попыток')))
     assert text.startswith('Не получилось.\nПричина: После трёх попыток'),text
     assert outcome.describe(root,dict(state='nochange',result='x'))[0]=='Агент ничего не изменил.'
+# The agent's Markdown reads as plain text; a power like 2**3 and a lone ** stay.
+assert outcome.plain('- **было:** `x`\n## Итог\n__a b__ и 2**3 и **')=='- было: `x`\nИтог\na b и 2**3 и **'
+import work
+# A passed run is named by its count, not by a cut of the last characters of the output.
+assert work.tests_summary('test_a (t.T.test_a) ... ok\r\n\r\n------\r\nRan 3 tests in 0.000s\r\n\r\nOK')=='выполнено 3'
+assert work.tests_summary('..\n5 passed in 0.12s')=='прошло 5' and work.tests_summary('готово\n')=='готово' and work.tests_summary('')=='без вывода'
 known=[('C:\\Work\\shop','<проект>')]
 line=outcome.scrub('Ошибка в c:/work/SHOP/a.py, C:\\Users\\Иван\\x, /home/ivan/y, ivan@mail.ru',known)
 assert line=='Ошибка в <проект>/a.py, C:\\Users\\<имя>\\x, /home/<имя>/y, <почта>',line

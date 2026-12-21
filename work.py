@@ -13,7 +13,13 @@ MODES={'read':'Анализ','assist':'Интерактивно','dev':'Разр
 SKIP={'.git','.hg','.svn','.venv','venv','node_modules','__pycache__','.mypy_cache','.pytest_cache','.ruff_cache','.opencode','.claude','.agents','.pi','.ssh','.aws','.vscode','.idea','.tox'}
 # Build output and tool folders. Only skipped at the project root: app/models or src/build are usually source code.
 ROOT_SKIP={'logs','jobs','versions','dist','build','target'}
-EXCLUDE={'opencode.json','opencode.jsonc','state.json','projects.json','credentials.json','secrets.json','id_rsa','id_ed25519','localai_job.md'}
+EXCLUDE={'opencode.json','opencode.jsonc','state.json','projects.json','credentials.json','secrets.json','id_rsa','id_ed25519','localai_job.md',
+    # Passwords and tokens of package registries, git and the web server; private keys of ssh.
+    '.npmrc','.pypirc','.netrc','_netrc','.git-credentials','.htpasswd','id_dsa','id_ecdsa','id_ecdsa_sk','id_ed25519_sk'}
+# Key stores and password databases.
+SECRET_SUFFIX={'.p12','.jks','.keystore','.kdbx','.ppk','.asc','.gpg'}
+# Config files named after secrets: secrets.yaml, service-account.json, db-credentials.toml.
+SECRET_NAME=re.compile(r'(secret|credential|service[-_]?account|private[-_]?key).*\.(json|ya?ml|toml|ini|txt|xml)$',re.I)
 NOCHANGE='Агент не изменил файлы'
 # OpenCode reads config, skills and instructions from these paths of the project folder: written by the agent they
 # would change its rights or behaviour. They never leave the copy, the agent may not write them, and AGENTS.md keeps
@@ -34,7 +40,7 @@ def copy_sources(src,dst):
         dirs[:]=[d for d in dirs if d.lower() not in SKIP and not (path==src and d.lower() in ROOT_SKIP) and not (path/d).is_symlink() and not getattr(os.path,'isjunction',lambda _:False)(path/d)]
         for name in files:
             f=path/name
-            if name.lower() in EXCLUDE or name.lower().startswith('.env') or f.suffix.lower() in {'.log','.db','.sqlite','.sqlite3','.pem','.key','.pfx','.gguf','.safetensors','.pt','.pth','.onnx','.dll','.exe','.zip','.pyc'} or f.is_symlink() or not f.is_file():
+            if name.lower() in EXCLUDE or name.lower().startswith('.env') or f.suffix.lower() in SECRET_SUFFIX or SECRET_NAME.search(name) or f.suffix.lower() in {'.log','.db','.sqlite','.sqlite3','.pem','.key','.pfx','.gguf','.safetensors','.pt','.pth','.onnx','.dll','.exe','.zip','.pyc'} or f.is_symlink() or not f.is_file():
                 continue
             count+=1
             total+=f.stat().st_size
@@ -613,10 +619,19 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
             return 'Тестов в проекте нет · правки не проверены'
         if not code:
             stats['tests']=True
-            return 'Тесты прошли · '+output.strip()[-120:]
+            return 'Тесты прошли · '+tests_summary(output)
         stats['tests']=False
         message=task+'\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.'+(LOOP_ADVICE if looped else '')+'\n'+output
     raise ValueError('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.')
+
+def tests_summary(output):
+    """A short line for a test run that passed: the count from unittest or pytest, else the last line of the output."""
+    ran=re.findall(r'^Ran (\d+) tests? in',output,re.M)
+    if ran:return f'выполнено {ran[-1]}'
+    passed=re.findall(r'(\d+) passed',output)
+    if passed:return f'прошло {passed[-1]}'
+    lines=[l.strip() for l in output.splitlines() if l.strip()]
+    return lines[-1][:120] if lines else 'без вывода'
 
 # Console messages that mean the page is broken. Chrome's log has no level, so the text decides.
 PAGE_ERROR=re.compile(r'Uncaught|\bError\b|Failed to load|is not defined|Cannot read|404|SyntaxError',re.I)

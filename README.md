@@ -33,6 +33,12 @@ Setup for this computer: the program found the GPU and memory and offers a model
 
 ![Other models](docs/img/other-models.png)
 
+Launch parameters without a command line: the context window, threads, GPU layers, MoE experts, the cache. Each field has a hint and the llama-server key, and the program builds the argument line itself.
+
+![Launch parameters](docs/img/settings.png)
+
+![Server arguments](docs/img/settings-args.png)
+
 The outcome of a task: the agent fixed a bug in a copy of the project, the tests passed isolated, and the edits wait for your decision.
 
 ![Task outcome](docs/img/outcome.png)
