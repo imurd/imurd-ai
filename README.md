@@ -23,6 +23,24 @@ The user interface is in Russian. Models run with [llama.cpp](https://github.com
 
 When a new version comes out, the program says so on the **Обновления** tab.
 
+## What it looks like
+
+Setup for this computer: the program found the GPU and memory and offers a model that fits.
+
+![Setup for this computer](docs/img/model.png)
+
+**Другие модели…**: a Hugging Face search with a card for each file — the memory it needs, whether it fits this PC, the license.
+
+![Other models](docs/img/other-models.png)
+
+The outcome of a task: the agent fixed a bug in a copy of the project, the tests passed isolated, and the edits wait for your decision.
+
+![Task outcome](docs/img/outcome.png)
+
+Chat with the local model.
+
+![Chat](docs/img/chat.png)
+
 ## What to expect from the model
 
 | Model | Memory | Good for | Not for |

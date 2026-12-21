@@ -38,7 +38,7 @@ def task_view():
                 yield Select(MODES,allow_blank=False,id='access')
                 yield text('Проверка после правок',id='testcaption')
                 yield Select([('Без тестов','no'),('Docker · unittest','docker'),('На компьютере · unittest','unit'),('На компьютере · pytest','pytest'),('На компьютере · проверки проекта','project')],allow_blank=False,id='checks')
-                yield Checkbox('Разрешаю запуск тестов на этом компьютере. Тесты и код пишет агент: они выполняются с моими правами и доступом к сети',id='localok')
+                yield Checkbox('Разрешаю запуск тестов на этом компьютере. Тесты и код пишет агент: на Windows и Linux они идут в изоляции, где система позволяет, иначе — с моими правами и доступом к сети',id='localok')
                 yield buttons(('taskfile','Прочитать TASK.md'))
         yield from jobs.view()
         with Collapsible(title='Предыдущие запуски',id='past'):
