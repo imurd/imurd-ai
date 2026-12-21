@@ -19,6 +19,7 @@ from textual.widgets import Button, Static, Select, Input, RichLog, TabbedConten
 from core import *
 import updates
 import i18n
+import upgrade
 import core
 import hardware
 import desktop
@@ -39,6 +40,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
     #jobs {max-height:3}
     #updateinfo {color:#81e3da; height:auto; min-height:2}
     #appupdate {color:#f0c674; height:auto; display:none}
+    #appupgrade {width:100%}
     #title {color:#65e3c1; text-style:bold}
     #note {color:#ffcd80; max-height:3}
     #title,#note,#status,#speed {padding:0 1; height:1; width:100%}
@@ -149,6 +151,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 with VerticalScroll():
                     yield Static(tr('Что хотите обновить?'),classes='heading')
                     yield Static(id='appupdate',markup=False)
+                    upgrade_button=Button('',id='appupgrade',variant='success')
+                    upgrade_button.display=False
+                    yield upgrade_button
                     yield Static(tr('Модель не выбрана. Проверьте каталог GGUF на вкладке «Модель».'),id='target',markup=False)
                     yield Static(tr('Определяю оборудование…'),id='hwinfo',markup=False)
                     yield Select([(tr('Сборка · авто'),'auto')]+[(tr('Сборка · ')+v,k) for k,v in hardware.BACKENDS.items()],value='auto',allow_blank=False,id='backend')
@@ -256,10 +261,19 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         try:found=await asyncio.to_thread(updates.app_release,VERSION,core.ROOT/'release-check.json')
         except (OSError,ValueError,KeyError,TypeError):return
         if not found or not self.is_running:return
-        version,page=found
+        version,page=found[:2]
+        self.release=found
         self.release_page=page
-        self.w('appupdate').update(tr('Вышла версия {version} (у вас {version2}). Скачайте архив со страницы {page}, распакуйте в новую папку '
-            'и перенесите туда settings.json, папки models и jobs, если они нужны.',version=version,version2=VERSION,page=page))
+        if upgrade.portable(core.ROOT) and len(found)>2 and found[2]:
+            self.w('appupdate').update(tr('Вышла версия {version} (у вас {version2}). Кнопка ниже скачает её, перенесёт настройки, модели, сборки и задания и запустит. Что нового: {page}',
+                version=version,version2=VERSION,page=page))
+            self.w('appupgrade').label=tr('Обновить до {version}',version=version)
+            self.w('appupgrade').display=True
+        elif upgrade.portable(core.ROOT):
+            self.w('appupdate').update(tr('Вышла версия {version} (у вас {version2}). Скачайте архив со страницы {page}, распакуйте в новую папку '
+                'и перенесите туда settings.json, папки models и jobs, если они нужны.',version=version,version2=VERSION,page=page))
+        else:
+            self.w('appupdate').update(tr('Вышла версия {version} (у вас {version2}): {page}. Это копия репозитория, обновите её командой git pull.',version=version,version2=VERSION,page=page))
         self.w('appupdate').display=True
         self.notify(tr('Вышла версия {version} · вкладка «Обновления»',version=version),timeout=12)
     def on_mount(self):
@@ -789,6 +803,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if key=='applyprofile':return await self.apply_profile()
         if key in ('setup','tuneprofile'):return await self.wizard_action(key)
         if key=='problem':return await self.report_problem()
+        if key=='appupgrade':return await self.app_upgrade()
         if key in ('installtools','fixtools'):return await self.install_tools()
         if key=='hubsearch':return await self.hub_search()
         if key=='hubfiles':return await self.hub_files()
@@ -929,6 +944,33 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                 await self.series()
             elif key=='send':
                 await self.chat()
+    async def app_upgrade(self):
+        """First press: what will happen. Second press: download, unpack next to this folder, carry the data, start it."""
+        release=getattr(self,'release',None)
+        if not release:raise ValueError(tr('Новая версия не найдена'))
+        new=upgrade.target(core.ROOT,release[0])
+        if not getattr(self,'upgrade_armed',False):
+            self.upgrade_armed=True
+            self.w('appupgrade').label=tr('Подтвердить обновление до {version}',version=release[0])
+            self.note(tr('Будет скачано {size:.0f} МБ и распаковано в {new}. Туда переедут настройки, модели, сборки llama.cpp и задания, затем новая версия запустится, а эта закроется. '
+                'Папка {old} останется, без моделей и заданий; когда убедитесь, что всё работает, её можно удалить.',size=release[2]['size']/2**20,new=new,old=core.ROOT))
+            return
+        self.upgrade_armed=False
+        if self.interactive is not None:raise ValueError(tr('Сначала закройте окно OpenCode.'))
+        def report(text):
+            if self.abort.is_set():raise InterruptedError(tr('Загрузка отменена'))
+            self.call_from_thread(self.note,text)
+        path=await asyncio.to_thread(upgrade.download,release,LOGS,report)
+        self.note(tr('Распаковываю {name}…',name=path.name))
+        folder=await asyncio.to_thread(upgrade.unpack,path,core.ROOT,release[0])
+        path.unlink(missing_ok=True)
+        # Open model files cannot be moved on Windows.
+        self.s.stop()
+        await asyncio.to_thread(upgrade.carry,core.ROOT,folder)
+        upgrade.start(folder)
+        self.notify(tr('Запускаю версию {version}…',version=release[0]),timeout=5)
+        await asyncio.sleep(1.5)
+        self.exit()
     def on_unmount(self):
         self.closing_app=True
         if hasattr(self,'s'):

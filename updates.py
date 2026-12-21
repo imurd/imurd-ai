@@ -232,25 +232,38 @@ def version_key(text):
     if not m:return None
     return (int(m[1]),int(m[2]),0,int(m[3])) if m[3] else (int(m[1]),int(m[2]),1,0)
 
+def archive(release):
+    """The Windows archive of a release as dict(name, url, size, sha), or None. Only a file of this repository's
+    releases with the SHA-256 GitHub reports for it is accepted."""
+    version=release.get('tag_name','').lstrip('v')
+    for a in release.get('assets') or []:
+        url=a.get('browser_download_url') or ''
+        sha=(a.get('digest') or '').removeprefix('sha256:')
+        if (a.get('name')==f'imurd-ai-{version}-win64.zip' and url.startswith('https://github.com/imurd/imurd-ai/releases/download/')
+                and re.fullmatch('[0-9a-f]{64}',sha) and isinstance(a.get('size'),int) and a['size']>0):
+            return dict(name=a['name'],url=url,size=a['size'],sha=sha)
+    return None
+
 def newer(current,releases):
-    """(version, page) of the newest published release above current, or None. A beta is offered only to someone
-    who runs a beta or an older release."""
+    """(version, page, archive) of the newest published release above current, or None. A beta is offered only to
+    someone who runs a beta or an older release."""
     mine=version_key(current)
     if mine is None:return None
     best=None
     for r in releases:
         key=version_key(r.get('tag_name',''))
         if r.get('draft') or key is None or key<=mine:continue
-        if best is None or key>best[0]:best=(key,r['tag_name'].lstrip('v'),r.get('html_url') or PAGE)
+        if best is None or key>best[0]:best=(key,r['tag_name'].lstrip('v'),r.get('html_url') or PAGE,archive(r))
     return best[1:] if best else None
 
 def app_release(current,state,now=None):
     """Asks GitHub at most once a day which release is the newest. Only the list of releases is fetched: nothing
-    about this computer is sent. Returns (version, page) or None; the answer of the last day is kept in state."""
+    about this computer is sent. Returns (version, page, archive) or None; the answer of the last day is kept in state."""
     now=now or time.time()
     try:saved=json.loads(state.read_text(encoding='utf8'))
     except (OSError,ValueError):saved={}
-    if now-saved.get('checked',0)<86400 and saved.get('current')==current:
+    # An answer saved before the archive was part of it is asked again.
+    if now-saved.get('checked',0)<86400 and saved.get('current')==current and (not saved.get('newer') or len(saved['newer'])==3):
         return tuple(saved['newer']) if saved.get('newer') else None
     found=newer(current,info(RELEASES))
     tmp=state.with_suffix('.tmp')

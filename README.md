@@ -21,7 +21,7 @@ The interface is in English or Russian: it follows the language of your system, 
 3. Open **Model** → **Setup for this computer** → **Download and set up**. The program installs llama.cpp, downloads a model that fits and sets it up. To pick another one, open **Other models…** and search Hugging Face.
 4. Ask something on the **Chat** tab. Or open **Task**, choose your project folder, describe the task in your own words and run it.
 
-When a new version comes out, the program says so on the **Updates** tab.
+When a new version comes out, the **Updates** tab offers **Update to …**: the program downloads it, checks its SHA-256, moves your settings, models, builds and jobs over and starts it. The old folder stays until you delete it.
 
 ## What it looks like
 

@@ -115,14 +115,14 @@ K=real.version_key
 assert K('2.7-beta.3')==(2,7,0,3) and K('v2.7')==(2,7,1,0) and K('2.7')>K('2.7-beta.9') and K('v2.8-beta.1')>K('2.7') and K('nightly') is None
 LIST=[dict(tag_name='v2.7-beta.2',html_url='u2'),dict(tag_name='v2.7-beta.4',html_url='u4'),dict(tag_name='v2.8',html_url='u8',draft=True),
     dict(tag_name='weird'),dict(tag_name='v2.7-beta.3',html_url='u3')]
-assert real.newer('2.7-beta.3',LIST)==('2.7-beta.4','u4') and real.newer('2.7-beta.4',LIST) is None and real.newer('2.7',LIST) is None
+assert real.newer('2.7-beta.3',LIST)==('2.7-beta.4','u4',None) and real.newer('2.7-beta.4',LIST) is None and real.newer('2.7',LIST) is None
 assert real.newer('dev',LIST) is None
 with tempfile.TemporaryDirectory() as d:
     state=Path(d)/'release-check.json'
     with patch.object(real,'info',return_value=LIST) as info:
-        assert real.app_release('2.7-beta.3',state,now=1000)==('2.7-beta.4','u4')
-        assert real.app_release('2.7-beta.3',state,now=1000+3600)==('2.7-beta.4','u4') and info.call_count==1
+        assert real.app_release('2.7-beta.3',state,now=1000)==('2.7-beta.4','u4',None)
+        assert real.app_release('2.7-beta.3',state,now=1000+3600)==('2.7-beta.4','u4',None) and info.call_count==1
         assert real.app_release('2.7-beta.4',state,now=1000+3600) is None and info.call_count==2
-        assert real.app_release('2.7-beta.3',state,now=1000+90000)==('2.7-beta.4','u4') and info.call_count==3
+        assert real.app_release('2.7-beta.3',state,now=1000+90000)==('2.7-beta.4','u4',None) and info.call_count==3
         assert 'api.github.com/repos/imurd/imurd-ai/releases' in info.call_args[0][0]
 print('Release check PASS')

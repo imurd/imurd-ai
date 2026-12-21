@@ -13,7 +13,7 @@ STATES={'queued':tr('в очереди'),'preparing':tr('подготовка'),
     'nochange':tr('без правок'),'failed':tr('ошибка'),'stopped':tr('остановлено'),'interactive':tr('в окне OpenCode'),'unknown':'—'}
 ACTIVE=('queued','preparing','running','testing')
 # Actions that stop or restart the model server and would break a running job.
-SERVER_KEYS={'start','restart','stop','applyprofile','bench','tune','series','experiment','quick','engine','update','setup','external'}
+SERVER_KEYS={'appupgrade','start','restart','stop','applyprofile','bench','tune','series','experiment','quick','engine','update','setup','external'}
 
 def tokens(log,offset):
     """Prompt and generated tokens the server reported after offset in its log."""
