@@ -289,6 +289,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if event.select.id and event.select.id.startswith('opt_'):return
         if event.select.id=='backend' and self.hw is not None:self.fill_wizard()
         if event.select.id=='catalog' and self.hw is not None:self.wizard_suits()
+        if event.select.id=='hubrepo' and isinstance(event.value,str):self.run_worker(self.dispatch('hubfiles'))
+        if event.select.id=='hubfile':self.hub_card()
         if event.select.id=='model':self.close_remove()
         if event.select.id in ('profile','model'):self.pin_label()
         if event.select.id in ('projects','runlist'):self.reset_confirmation()
@@ -728,7 +730,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         self.w('activity').display=True
         self.w('note').display=False
         self.abort.clear()
-        self.activity=str(self.w(key).label)
+        # Keys without a button of their own (a choice in a list starts them) name the action here.
+        self.activity={'hubfiles':'Файлы модели'}.get(key) or str(self.w(key).label)
         self.problem_message=self.lastmsg
         self.started=time.monotonic()
         self.note('Запуск…')
@@ -764,6 +767,10 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         if key in ('setup','tuneprofile'):return await self.wizard_action(key)
         if key=='problem':return await self.report_problem()
         if key in ('installtools','fixtools'):return await self.install_tools()
+        if key=='hubsearch':return await self.hub_search()
+        if key=='hubfiles':return await self.hub_files()
+        if key=='hubget':return await self.hub_get()
+        if key=='addgguf':return await self.add_gguf()
         if key in ('forget','confirmproject','cancelproject','inspectrun','droprun','confirmrun','cancelrun'):return await self.project_action(key)
         if key in ('pin','revisions','remove','keep','erase','duplicates','tolmstudio'):return await self.storage_action(key)
         if key=='browse':

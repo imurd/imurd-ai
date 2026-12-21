@@ -1,0 +1,138 @@
+import check_support;check_support.isolate()
+import asyncio,json,shutil,sys,tempfile
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import hub,hardware,updates,core,manager,projects,work,system,storage
+
+GIB=hardware.GIB
+SEARCH=[
+    dict(id='unsloth/Small-4B-GGUF',gated=False,downloads=5000,pipeline_tag='image-text-to-text',
+        cardData=dict(license='apache-2.0'),gguf=dict(total=4.2e9,architecture='qwen35',chat_template='x'*5000)),
+    dict(id='someone/Odd-7B-GGUF',gated=False,downloads=9000,gguf=dict(total=7e9,architecture='llama')),
+    dict(id='bartowski/Big-35B-A3B-GGUF',gated=False,downloads=3000,cardData=dict(license='other',license_name='qwen-community'),
+        gguf=dict(total=35e9,architecture='newarch')),
+    dict(id='google/Closed-1B-GGUF',gated='manual',downloads=100,gguf=dict(total=1e9,architecture='gemma4')),
+    dict(id='../evil',downloads=1)]
+def tree(repo):
+    files={'unsloth/Small-4B-GGUF':[('Small-4B-Q8_0.gguf',4.5),('Small-4B-Q4_K_M.gguf',2.6),('Small-4B-IQ2_M.gguf',1.5),('Small-4B-BF16.gguf',8.4),
+            ('mmproj-F16.gguf',0.6),('Q8_0/Small-4B-Q8_0-00001-of-00002.gguf',2.3),('README.md',0)],
+        'google/Closed-1B-GGUF':[],
+        'bartowski/Big-35B-A3B-GGUF':[('Big-35B-A3B-Q4_K_M.gguf',20.0),('Big-35B-A3B-IQ2_M.gguf',11.0),('sub/Big-35B-A3B-Q3_K_M.gguf',15.0)]}[repo]
+    out=[dict(type='directory',path='Q8_0',size=0)]
+    for path,gib in files:out.append(dict(type='file',path=path,size=int(gib*GIB) if not gib else 1000,**({'lfs':dict(oid='a'*64,size=int(gib*GIB))} if gib else {})))
+    return out
+def fake_info(url):
+    if url.startswith(hub.API+'?'):return SEARCH
+    repo=url[len(hub.API)+1:].split('/tree/')[0].replace('%2F','/')
+    return tree(repo)
+
+with patch.object(updates,'info',side_effect=fake_info) as info:
+    rows=hub.search('x')
+    assert [r['id'] for r in rows]==['unsloth/Small-4B-GGUF','bartowski/Big-35B-A3B-GGUF','google/Closed-1B-GGUF'],rows
+    url=info.call_args[0][0]
+    assert 'filter=gguf' in url and 'search=x' in url and 'expand%5B%5D=gguf' in url,url
+    assert [r['id'] for r in hub.search('',trusted=False)]==['unsloth/Small-4B-GGUF','someone/Odd-7B-GGUF','bartowski/Big-35B-A3B-GGUF','google/Closed-1B-GGUF']
+    small,big,closed=rows
+    assert small['vision'] and small['license']=='apache-2.0' and round(small['params'],1)==4.2 and closed['gated'] and big['license']=='qwen-community'
+    files=hub.files('unsloth/Small-4B-GGUF',small['params'])
+    assert [e['file'] for e in files]==['Small-4B-IQ2_M.gguf','Small-4B-Q4_K_M.gguf','Small-4B-Q8_0.gguf'],files
+    assert hub.default(files)['file']=='Small-4B-Q4_K_M.gguf' and files[0]['active_gib']==files[0]['gib']
+    moe=hub.files('bartowski/Big-35B-A3B-GGUF',big['params'])
+    assert [e['file'] for e in moe]==['Big-35B-A3B-IQ2_M.gguf','sub/Big-35B-A3B-Q3_K_M.gguf','Big-35B-A3B-Q4_K_M.gguf'],moe
+    assert abs(moe[-1]['active_gib']-20*3/35)<0.01 and 'обычный' in moe[-1]['note'],moe[-1]
+    try:hub.files('../x');raise AssertionError('bad repo accepted')
+    except ValueError:pass
+assert hub.quant('a-Q4_K_M.gguf')[0]=='Q4_K_M' and hub.quant('a-IQ2_M.gguf')[0]=='IQ2_M' and hub.quant('model.gguf')==('','')
+
+HW=dict(gpus=[],cuda=None,ram_gib=16.0,cores=4,threads=8,arch='amd64')
+lines=hub.card(small,files[1],HW,'cpu')
+text='\n'.join(lines)
+assert 'Подходит: чат' in text and 'На этом ПК: подходит' in text and 'Q4_K_M' in text and 'картинки' in text and 'apache-2.0' in text,text
+text='\n'.join(hub.card(big,moe[-1],HW,'cpu'))
+assert 'MoE' in text and 'не поместится' in text,text
+assert 'входа' in '\n'.join(hub.card(closed)) and 'проверенных' in '\n'.join(hub.card(dict(id='someone/x',params=None)))
+
+with tempfile.TemporaryDirectory() as d:
+    d=Path(d)
+    lib=d/('llama.dll' if system.WINDOWS else 'libllama.so');lib.write_bytes(b'xx\0qwen35\0llama\0yy')
+    assert hub.known(d,'qwen35') is True and hub.known(d,'qwen') is False and hub.known(d,'') is None and hub.known(None,'x') is None
+    # A file in a subfolder of the repository downloads into the same subfolder.
+    with patch.object(updates,'remote',return_value=('b'*40,'c'*64,10)),patch.object(updates,'place',side_effect=lambda *a:a[6]) as place:
+        assert updates.fetch_model(d,'bartowski/Big-35B-A3B-GGUF','sub/Big-35B-A3B-Q3_K_M.gguf',print).as_posix().endswith('snapshots/'+'b'*40+'/sub/Big-35B-A3B-Q3_K_M.gguf')
+        for bad in ('../x.gguf','sub/../x.gguf','x.bin'):
+            try:updates.fetch_model(d,'a/b',bad,print);raise AssertionError(bad)
+            except ValueError:pass
+
+async def ui(t):
+    shutil.copy(Path(__file__).resolve().parent/'settings.example.json',t/'settings.json')
+    core.ROOT=t
+    manager.STATE=core.STATE=t/'state.json'
+    core.DB=t/'db';work.PREF=t/'prefs';work.RUNS=t/'jobs'
+    core.CFG['cache']=str(t/'cache');core.CFG['server']=str(t/'missing'/system.SERVER)
+    core.CFG.pop('models',None)
+    projects.state_path=lambda:t/'last.json'
+    fetched=[]
+    def fake_fetch(root,repo,rel,report):
+        fetched.append((repo,rel))
+        p=root/('models--'+repo.replace('/','--'))/'snapshots'/('a'*40)/rel
+        p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'GGUF'+b'0'*100)
+        return p
+    def fake_engine(root,report,offer):
+        exe=root/'b1-cpu'/system.SERVER;exe.parent.mkdir(parents=True,exist_ok=True);exe.write_bytes(b'x')
+        return exe
+    with patch.object(hardware,'detect',return_value=HW),patch.object(updates,'info',side_effect=fake_info),\
+         patch.object(updates,'engine_meta',return_value=('b1',{},'llama-b1-bin-win-cpu-x64.zip',None)),\
+         patch.object(updates,'engine',side_effect=fake_engine),patch.object(updates,'fetch_model',side_effect=fake_fetch):
+        app=manager.Manager()
+        app.measure_speed=lambda:asyncio.sleep(0)
+        async with app.run_test(size=(122,45)) as p:
+            w=app.w
+            await p.pause(.6)
+            w('hubquery').value='small'
+            await app.dispatch('hubsearch')
+            assert len([o for o in w('hubrepo')._options if isinstance(o[1],str)])==3,w('hubrepo')._options
+            w('hubrepo').value='unsloth/Small-4B-GGUF'
+            for _ in range(40):
+                await p.pause(.05)
+                if w('hubfile').value=='Small-4B-Q4_K_M.gguf':break
+            assert w('hubfile').value=='Small-4B-Q4_K_M.gguf',w('hubfile').value
+            info=str(w('hubinfo').content)
+            assert 'Подходит' in info and 'На этом ПК' in info,info
+            await app.dispatch('hubget')
+            assert fetched==[('unsloth/Small-4B-GGUF','Small-4B-Q4_K_M.gguf')],fetched
+            st=json.loads(core.STATE.read_text(encoding='utf8'))
+            assert st['model'].endswith('Small-4B-Q4_K_M.gguf'),st
+            # Too big for 16 GB: refused before any download.
+            w('hubrepo').value='bartowski/Big-35B-A3B-GGUF'
+            for _ in range(40):
+                await p.pause(.05)
+                if isinstance(w('hubfile').value,str) and 'Big' in w('hubfile').value:break
+            w('hubfile').value='Big-35B-A3B-Q4_K_M.gguf'
+            await p.pause(.1)
+            await app.dispatch('hubget')
+            assert len(fetched)==1 and 'не поместится' in app.lastmsg,app.lastmsg
+            w('hubrepo').value='google/Closed-1B-GGUF'
+            # Its file list loads in the background; the program refuses other actions until it ends.
+            for _ in range(100):
+                await p.pause(.05)
+                if not app.busy and 'нет подходящих' in app.lastmsg:break
+            assert 'нет подходящих' in app.lastmsg,app.lastmsg
+            # Own file: kept in place, listed, removal only forgets it.
+            own=t/'mine'/'My-Model-Q4_K_M.gguf';own.parent.mkdir();own.write_bytes(b'GGUF'+b'1'*200)
+            bad=t/'mine'/'x.gguf';bad.write_bytes(b'nope')
+            w('ggufpath').value=str(bad)
+            await app.dispatch('addgguf')
+            assert 'не файл GGUF' in app.lastmsg,app.lastmsg
+            w('ggufpath').value=str(own)
+            await app.dispatch('addgguf')
+            assert own.resolve() in core.models() and w('model').value==str(own.resolve()),(core.models(),w('model').value)
+            assert json.loads((t/'settings.json').read_text(encoding='utf8'))['models']==[str(own.resolve())]
+            assert storage.added(own.resolve())
+            await app.dispatch('remove')
+            assert w('confirmation').display,app.lastmsg
+            await app.dispatch('erase')
+            assert own.exists() and own.resolve() not in core.models() and 'на месте' in app.lastmsg,app.lastmsg
+with tempfile.TemporaryDirectory() as t:
+    asyncio.run(ui(Path(t).resolve()))
+print('hub PASS')

@@ -57,7 +57,10 @@ def models():
     # A hard link shared with LM Studio is one file: keep our path, skip the second name.
     seen={(s.st_dev,s.st_ino) for s in map(Path.stat,own)}
     other=[p for p in share.foreign() if (p.stat().st_dev,p.stat().st_ino) not in seen]
-    return sorted([*own,*other],key=lambda p:p.stat().st_size)
+    seen|={(p.stat().st_dev,p.stat().st_ino) for p in other}
+    # Files the person added by path (Другие модели…): run in place.
+    added=[p for p in map(Path,CFG.get('models',[])) if p.is_file() and (p.stat().st_dev,p.stat().st_ino) not in seen]
+    return sorted([*own,*other,*added],key=lambda p:p.stat().st_size)
 
 def model_label(p):
     label=share.foreign().get(p)

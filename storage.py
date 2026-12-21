@@ -177,7 +177,8 @@ class Storage:
         if key=='remove':
             self.close_remove()
             self.pending_remove=guard(self,p)
-            detail='Будет удалена только ссылка. Данные могут остаться на диске.' if p.is_symlink() or p.stat().st_nlink>1 else 'Восстановление потребует повторного скачивания.'
+            detail=('Файл добавлен вами: он только уйдёт из списка, на диске останется.' if added(p) else
+                'Будет удалена только ссылка. Данные могут остаться на диске.' if p.is_symlink() or p.stat().st_nlink>1 else 'Восстановление потребует повторного скачивания.')
             w('warning').update(f'Удалить только этот файл ({p.stat().st_size/2**30:.2f} ГиБ)?\n{p}\n{detail}')
             w('confirmation').display=True
             self.call_after_refresh(w('keep').focus)
@@ -186,6 +187,17 @@ class Storage:
         token=self.pending_remove
         self.close_remove()
         if not token or token!=guard(self,p):raise ValueError('Выбор или файл изменился. Повторите подтверждение.')
+        if added(p):
+            # The person's own file: forget it, never delete it.
+            core.CFG['models']=[m for m in core.CFG.get('models',[]) if Path(m)!=p]
+            core.save_settings()
+            self.scan(startup(self.prefs()))
+            self.note('Убрано из списка, файл на месте · '+p.name)
+            return
         p.unlink()
         self.scan(startup(self.prefs()))
         self.note('Удалено · '+p.name)
+
+def added(p):
+    """Whether p was added by path in «Другие модели…» rather than downloaded by the program."""
+    return any(Path(m)==Path(p) for m in core.CFG.get('models',[]))

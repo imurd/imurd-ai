@@ -1,10 +1,10 @@
 """First-run setup: llama.cpp build, a model that fits this machine and a matching profile."""
-import asyncio,json
+import asyncio,json,re
 from datetime import datetime
 from pathlib import Path
-from textual.widgets import Static,Select,Button,Collapsible
+from textual.widgets import Static,Select,Button,Collapsible,Input,Checkbox
 from textual.containers import Horizontal
-import core,updates,hardware,companions,system
+import core,updates,hardware,companions,system,hub
 
 def view():
     with Collapsible(title='Подбор под этот компьютер · сборка, модель и профиль',id='wizard'):
@@ -15,6 +15,19 @@ def view():
             yield Button('Профиль под этот ПК',id='tuneprofile')
         yield Static('«Скачать и настроить» при необходимости ставит сборку llama.cpp, скачивает модель с проверкой SHA-256 и создаёт профиль. '
             '«Профиль под этот ПК» подбирает окно контекста и кеш для модели, выбранной ниже. F8 прерывает загрузку.',classes='dim')
+        with Collapsible(title='Другие модели… · поиск на Hugging Face и свой файл GGUF',id='moremodels'):
+            with Horizontal():
+                yield Input(placeholder='Название, например qwen coder или gemma',id='hubquery')
+                yield Button('Найти',id='hubsearch')
+            yield Checkbox('Только проверенные авторы (ggml-org, unsloth, bartowski, lmstudio-community и др.)',value=True,id='hubtrusted')
+            yield Select([],id='hubrepo',prompt='Найденные модели')
+            yield Select([],id='hubfile',prompt='Файл модели (квант)')
+            yield Static('',id='hubinfo',markup=False)
+            yield Button('Скачать выбранную и настроить',id='hubget',variant='success')
+            with Horizontal():
+                yield Input(placeholder='Путь к своему файлу .gguf',id='ggufpath')
+                yield Button('Добавить файл',id='addgguf')
+            yield Static('Показаны только модели из одного файла и без входа на Hugging Face. Свой файл остаётся на месте, программа его не копирует.',classes='dim')
         yield Static(id='wiztools',markup=False)
         yield Button('Установить Git и OpenCode',id='installtools')
 
@@ -70,7 +83,13 @@ class Wizard:
             self.commit_profile(name,args)
             self.note(f'Профиль «{name}» · {" ".join(args)} · примените через «Запустить» или «Перезапустить»')
             return
-        entry=hardware.CATALOG[int(self.val('catalog'))]
+        await self.setup_entry(hardware.CATALOG[int(self.val('catalog'))],report)
+
+    def build_folder(self):
+        current=self.w('exe').value
+        return Path(current).parent if isinstance(current,str) and Path(current).is_file() else None
+    async def setup_entry(self,entry,report):
+        """Build if needed, the model of entry (catalog or Hugging Face), a profile for it and a speed measurement."""
         current=self.w('exe').value
         exe=Path(current) if isinstance(current,str) else None
         if exe is None or hardware.build_backend(exe.parent) is None:
@@ -109,3 +128,70 @@ class Wizard:
             'медленно для заданий агента, для чата подойдёт' if speed<8 else 'подходит и для чата, и для заданий')
         self.note(f'Скорость на этом ПК · {speed:.1f} ток/с ответа · {prompt:.0f} ток/с чтения · {verdict}')
         return speed
+
+    # Models beyond the catalog
+    async def hub_search(self):
+        rows=await asyncio.to_thread(hub.search,self.w('hubquery').value,self.w('hubtrusted').value)
+        self.hub_rows={r['id']:r for r in rows}
+        def label(r):
+            size=f'{r["params"]:.1f} млрд' if r['params'] else 'размер ?'
+            return ' · '.join(filter(None,[r['id'],size,r['arch'],f'скачиваний {r["downloads"]:,}'.replace(',',' '),'нужен вход' if r['gated'] else '']))
+        self.w('hubrepo').set_options([(label(r),r['id']) for r in rows])
+        self.w('hubfile').set_options([])
+        self.w('hubinfo').update('')
+        self.note(f'Найдено моделей: {len(rows)}' if rows else 'Ничего не найдено. Попробуйте другое название или снимите галочку «Только проверенные авторы».')
+    async def hub_files(self):
+        repo=self.w('hubrepo').value
+        if not isinstance(repo,str):return
+        row=self.hub_rows[repo]
+        entries=await asyncio.to_thread(hub.files,repo,row['params'])
+        if self.hw is None:self.hw=await asyncio.to_thread(hardware.detect)
+        backend=self.target_backend()
+        self.hub_entries={e['file']:e for e in entries}
+        options=[]
+        for e in entries:
+            fits,fast,why=hardware.rate(e,self.hw,backend)
+            mark='+' if fits and fast else '~' if fits else '×'
+            options.append((' · '.join(filter(None,[f'{mark} {e["file"]}',f'{e["gib"]:.1f} ГиБ',why,e['note']])),e['file']))
+        box=self.w('hubfile')
+        box.set_options(options)
+        best=hub.default([e for e in entries if hardware.rate(e,self.hw,backend)[0]]) or hub.default(entries)
+        if best:box.value=best['file']
+        self.hub_card()
+        if not entries:self.note('В этом репозитории нет подходящих файлов: только многотомные или служебные.')
+    def hub_card(self):
+        repo,file=self.w('hubrepo').value,self.w('hubfile').value
+        if not isinstance(repo,str) or repo not in getattr(self,'hub_rows',{}):return
+        row=self.hub_rows[repo]
+        entry=self.hub_entries.get(file) if isinstance(file,str) else None
+        lines=hub.card(row,entry,self.hw,self.target_backend() if self.hw else None)
+        if hub.known(self.build_folder(),row['arch']) is False:
+            lines.append(f'Архитектура {row["arch"]} не найдена в установленной сборке llama.cpp: модель может не запуститься, сначала обновите сборку')
+        self.w('hubinfo').update('\n'.join(lines))
+    async def hub_get(self):
+        repo,file=self.w('hubrepo').value,self.w('hubfile').value
+        if not isinstance(repo,str) or not isinstance(file,str):raise ValueError('Сначала найдите модель и выберите файл')
+        row,entry=self.hub_rows[repo],self.hub_entries[file]
+        if row['gated']:raise ValueError('Эта модель требует входа на Hugging Face, программа её не скачивает')
+        if self.hw is None:self.hw=await asyncio.to_thread(hardware.detect)
+        if not hardware.rate(entry,self.hw,self.target_backend())[0]:raise ValueError('Этот файл не поместится в память этого ПК: выберите квант поменьше или модель меньше')
+        if self.interactive is not None:raise ValueError('Сначала закройте окно OpenCode.')
+        def report(text):
+            if self.abort.is_set():raise InterruptedError('Загрузка отменена')
+            self.call_from_thread(self.note,text)
+        await self.setup_entry(entry,report)
+    async def add_gguf(self):
+        path=Path(self.w('ggufpath').value.strip().strip('"')).expanduser()
+        if not path.is_file() or path.suffix.lower()!='.gguf':raise ValueError('Укажите путь к существующему файлу .gguf')
+        with path.open('rb') as f:
+            if f.read(4)!=b'GGUF':raise ValueError('Это не файл GGUF')
+        if path.name.lower().startswith(core.AUXILIARY):raise ValueError('Это служебный файл (mmproj и т. п.), а не модель для чата')
+        if re.search(r'-\d{5}-of-\d{5}\.gguf$',path.name,re.I) and not re.search(r'-00001-of-',path.name):raise ValueError('Для модели из нескольких частей укажите первую часть (…-00001-of-…)')
+        extra=[p for p in core.CFG.get('models',[]) if p!=str(path.resolve())]
+        core.CFG['models']=[*extra,str(path.resolve())]
+        core.save_settings()
+        prefs=dict(self.prefs(),model=str(path.resolve()))
+        core.save(core.STATE,prefs)
+        self.scan(prefs)
+        self.fill_wizard()
+        self.note(f'Добавлена {path.name} · {path.stat().st_size/hardware.GIB:.1f} ГиБ. Подберите профиль кнопкой «Профиль под этот ПК».')

@@ -50,6 +50,8 @@ The wizard decides on the spot from detected memory. Typical results:
 
 Mixture-of-experts models read only a few billion parameters per token, so they stay usable with most weights in system RAM.
 
+**Другие модели…** inside the wizard searches GGUF repositories on Hugging Face, by default only from authors who publish working conversions (ggml-org, unsloth, bartowski, lmstudio-community, Qwen, google, mistralai, microsoft). A repository shows its single-file GGUF quantizations with the same ✓ + ~ × marks, and the chosen file gets a short card: size, what it is good for, the memory it needs, the quantization, the license. Files that do not fit, gated repositories and multi-part files are not downloaded; a warning appears when the installed llama.cpp build does not name the model's architecture. The download is checked against the SHA-256 Hugging Face publishes. **Добавить файл** registers your own `.gguf` by path: it stays where it is, and removing it from the list never deletes it.
+
 ## Measured performance
 
 RTX 4070 Laptop (8 GB), 32 GB RAM, llama.cpp b13435. Medians of 2–3 runs.

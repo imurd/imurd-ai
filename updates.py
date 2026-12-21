@@ -101,7 +101,7 @@ def remote(name,rel):
 
 def fetch_model(root,name,rel,report):
     """Download a catalog model into root/models--*/snapshots/<rev>/ and verify it."""
-    if not re.fullmatch(r'[\w.-]+/[\w.-]+',name) or '..' in name or not re.fullmatch(r'[\w.-]+\.gguf',rel):
+    if not re.fullmatch(r'[\w.-]+/[\w.-]+',name) or '..' in name or not re.fullmatch(r'[\w.-]+(/[\w.-]+)*\.gguf',rel) or '..' in rel:
         raise ValueError('Неизвестная модель')
     rev,digest,size=remote(name,rel)
     dest=root/('models--'+name.replace('/','--'))/'snapshots'/rev/rel
