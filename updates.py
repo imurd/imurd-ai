@@ -104,12 +104,14 @@ def remote(name,rel):
         raise ValueError(tr('Нет размера или LFS SHA-256'))
     return rev,digest,item['size']
 
-def fetch_model(root,name,rel,report):
-    """Download a catalog model into root/models--*/snapshots/<rev>/ and verify it."""
-    if not re.fullmatch(r'[\w.-]+/[\w.-]+',name) or '..' in name or not re.fullmatch(r'[\w.-]+(/[\w.-]+)*\.gguf',rel) or '..' in rel:
+def fetch_model(root,name,rel,report,save_as=None):
+    """Download a catalog model into root/models--*/snapshots/<rev>/ and verify it. save_as: the path in the
+    snapshot when it differs from the one in the repository (a part the repository keeps once for all files)."""
+    good=lambda r:re.fullmatch(r'[\w.-]+(/[\w.-]+)*\.gguf',r) and '..' not in r
+    if not re.fullmatch(r'[\w.-]+/[\w.-]+',name) or '..' in name or not good(rel) or (save_as and not good(save_as)):
         raise ValueError(tr('Неизвестная модель'))
     rev,digest,size=remote(name,rel)
-    dest=root/('models--'+name.replace('/','--'))/'snapshots'/rev/rel
+    dest=root/('models--'+name.replace('/','--'))/'snapshots'/rev/(save_as or rel)
     if dest.exists():
         verify_file(dest,digest,size,report)
         return dest

@@ -139,7 +139,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     yield Static(id='selected',markup=False)
                     yield Select([],id='model',prompt=tr('Выберите файл GGUF'))
                     yield Select([],id='profile',prompt=tr('Выберите профиль'))
-                    yield Checkbox(tr('Ускорение MTP: модель сама угадывает несколько следующих токенов, качество то же · со следующего запуска сервера'),
+                    yield Checkbox(tr('Ускорение MTP: модель угадывает следующие токены, качество то же'),
                         value=bool(CFG.get('mtp',True)),id='mtp')
                     yield Static('',id='mtpinfo',classes='dim',markup=False)
                     yield bar(('start',tr('Запустить сервер')),('restart',tr('Перезапустить')),('stop',tr('Остановить')),('web',tr('Открыть в браузере')))

@@ -21,6 +21,8 @@ The interface is in English or Russian: it follows the language of your system, 
 3. Open **Model** → **Setup for this computer** → **Download and set up**. The program installs llama.cpp, downloads a model that fits and sets it up. To pick another one, open **Other models…** and search Hugging Face.
 4. Ask something on the **Chat** tab. Or open **Task**, choose your project folder, describe the task in your own words and run it.
 
+The chat is kept between runs, and a question can carry up to ten files of the chosen project (secrets and passwords are never offered). A model with a multi-token-prediction layer answers faster: the **MTP speed-up** on the **Model** tab is on by default and gave ×1.35–1.46 in generation here.
+
 When a new version comes out, the **Updates** tab offers **Update to …**: the program downloads it, checks its SHA-256, moves your settings, models, builds and jobs over and starts it. The old folder stays until you delete it.
 
 ## What it looks like
@@ -47,9 +49,9 @@ The outcome of a task: the agent fixed a bug in a copy of the project, the tests
 
 ![Task outcome](docs/img/outcome.png)
 
-Chat with the local model.
+Chat with the local model: it is kept between runs, and a question can carry files of the project.
 
-![Chat](docs/img/chat.png)
+![Chat](docs/img/chat-en.png)
 
 ## What to expect from the model
 
@@ -59,6 +61,8 @@ Chat with the local model.
 | 4B | 12–16 GB | chat, explaining code, an edit in one file | new apps, edits across files |
 | 12B | 8 GB GPU | edits in one or two files, tests | large refactoring |
 | 20B–35B | 24 GB and more | small edits, tests, simple pages and programs | large refactoring, servers and security without human review |
+
+Measured on 30 small agent tasks with hidden tests (RTX 4070 Laptop, 8 GB, 32 GB RAM): Qwen4-35B-A3B GSQ-RCO Q3_K of ISTA-DASLab, which the program recommends for such a machine, solved 28 at about two minutes a task with MTP; the ggml-org Qwen4 Q4_K_M also 28, at six.
 
 A local model is weaker than cloud models: keep each task small and clear.
 

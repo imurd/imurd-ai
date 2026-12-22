@@ -69,20 +69,30 @@ def files(repo,params=None):
     out=[]
     for path,size in sizes.items():
         m=PART.search(path)
-        if m and m[1]!='00001':continue
+        # The n-gram table alone is not a model: it comes as the last part of one.
+        if (m and m[1]!='00001') or path.startswith('ngram/'):continue
         files=[path]
+        saved=None
         if m:
             # All parts or nothing: a model with a part missing does not start.
             files=[path[:m.start()]+f'-{i:05d}-of-{m[2]}.gguf' for i in range(1,int(m[2])+1)]
-            if not all(f in sizes for f in files):continue
+            if not all(f in sizes for f in files):
+                # ISTA-DASLab keeps the n-gram table of Qwen4 once in ngram/ for all quantizations, each named part 1
+                # of 2: the table is the last part, saved under the name llama.cpp looks for beside part 1.
+                shared=[p for p in sizes if p.startswith('ngram/')]
+                if len(shared)!=1 or files[:-1]!=[f for f in files if f in sizes]:continue
+                saved=files
+                files=files[:-1]+shared
             size=sum(sizes[f] for f in files)
         proj=projector(path,projectors)
         gib=size/hardware.GIB
+        # The n-gram table is read from disk for a few rows per token: speed counts the weights only.
         # The projector takes memory but is not read for each token of text: speed counts only the weights.
         extra=projectors[proj]/hardware.GIB if proj else 0
         q,d=quant(path)
         note=' · '.join(filter(None,[q,d,tr('частей: {files}',files=len(files)) if m else '',tr('+ картинки') if proj else '']))
-        out.append(dict(repo=repo,file=path,parts=files,sizes=[sizes[f] for f in files],mmproj=proj,gib=round(gib+extra,2),active_gib=round(active(path,gib,params),2),note=note))
+        out.append(dict(repo=repo,file=path,parts=files,sizes=[sizes[f] for f in files],mmproj=proj,gib=round(gib+extra,2),active_gib=round(active(path,gib-(sizes[files[-1]]/hardware.GIB if saved else 0),params),2),note=note,
+            **({'saved':saved} if saved else {})))
     return sorted(out,key=lambda e:e['gib'])
 
 # Architectures with tensors llama.cpp reads from disk on demand (gguf.LAZY). Only their headers are worth reading.

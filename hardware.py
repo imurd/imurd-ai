@@ -152,7 +152,8 @@ def devices_for(exe):
     return _devices[key]
 
 GIB=2**30
-# Single-file GGUF from ggml-org (official llama.cpp conversions). active_gib: weights read per token, lower for MoE.
+# GGUF from ggml-org (official llama.cpp conversions), one from ISTA-DASLab. active_gib: weights read per token,
+# lower for MoE. parts and saved: the files of a split model in the repository and their names on disk.
 # lazy_gib: per-layer embeddings that stay on disk (gguf.LAZY), read from the headers of these files.
 CATALOG=[
     dict(repo='ggml-org/Qwen3.5-0.8B-GGUF',file='Qwen3.5-0.8B-Q8_0.gguf',gib=0.78,active_gib=0.78,note=tr('очень слабый ПК · короткие ответы')),
@@ -163,12 +164,19 @@ CATALOG=[
     dict(repo='ggml-org/gpt-oss-20b-GGUF',file='gpt-oss-20b-MXFP4.gguf',gib=11.28,active_gib=2.0,note=tr('MoE · 16 ГБ ОЗУ, быстро и на процессоре')),
     dict(repo='ggml-org/gemma-4-26B-A4B-it-GGUF',file='gemma-4-26B-A4B-it-Q4_0.gguf',gib=13.61,active_gib=2.3,note=tr('MoE · 24 ГБ ОЗУ')),
     dict(repo='ggml-org/Qwen3.6-35B-A3B-GGUF',file='Qwen3.6-35B-A3B-Q4_K_M.gguf',gib=19.13,active_gib=1.8,note=tr('MoE · 32 ГБ ОЗУ + видеокарта')),
+    # Not ggml-org: the GSQ-RCO quantization of ISTA-DASLab (IST Austria). 28 of 30 agent tasks with MTP, about two
+    # minutes a task on an RTX 4070 Laptop. Its n-gram table is kept once in ngram/ and saved as part 2 (saved=).
+    dict(repo='ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF',file='Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf',
+        parts=['Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf','ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf'],
+        saved=['Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf','Qwen4-35B-A3B-GSQ-RCO-Q3_K-00002-of-00002.gguf'],
+        gib=35.74,lazy_gib=20.27,active_gib=1.33,note=tr('MoE · 24–32 ГБ ОЗУ + видеокарта · лучший в замере, нужен SSD')),
     dict(repo='ggml-org/Qwen3.8-27B-GGUF',file='Qwen3.8-27B-Q4_K_M.gguf',gib=18.07,active_gib=18.07,note=tr('видеокарта от 24 ГБ')),
 ]
 RESERVE_GIB=2.5
 
 # What to give a model of this size: (billions of parameters below, suitable, not suitable). A guide by size: own
-# measurements exist only for Qwen3.8-35B (21 of 30 small tasks) and, much fewer, for Qwen3.5-4B.
+# measurements exist for the 35B-A3B models (Qwen3.8 20-21, Qwen4 28, the ISTA Q3_K of Qwen4 26-28 of 30 small
+# tasks) and, much fewer, for Qwen3.5-4B.
 SUITS=[
     (3,tr('проверить, что всё запускается, короткие вопросы в чате'),tr('задания с кодом: для них модель слишком слаба')),
     (9,tr('чат, объяснить код, правка в одном файле'),tr('новые приложения, правки в нескольких файлах; факты проверяйте, может выдумывать')),

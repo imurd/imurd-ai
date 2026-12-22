@@ -106,9 +106,12 @@ class Wizard:
         if model is None:
             self.note(tr('Скачиваю ')+entry['file'])
             model=await asyncio.to_thread(updates.fetch_model,core.ROOT/'models',entry['repo'],entry['file'],report)
-            for extra in [*(entry.get('parts') or [])[1:],*([entry['mmproj']] if entry.get('mmproj') else [])]:
+            parts=entry.get('parts') or []
+            # A part kept once for all files of the repository is saved under the name llama.cpp looks for.
+            saved=entry.get('saved') or parts
+            for extra,name in [*zip(parts[1:],saved[1:]),*([(entry['mmproj'],None)] if entry.get('mmproj') else [])]:
                 self.note(tr('Скачиваю ')+extra)
-                got=await asyncio.to_thread(updates.fetch_model,core.ROOT/'models',entry['repo'],extra,report)
+                got=await asyncio.to_thread(updates.fetch_model,core.ROOT/'models',entry['repo'],extra,report,*([name] if name and name!=extra else []))
                 # Parts and the projector must lie beside the model: a newer revision of the repository would split them.
                 if core.snapshot(got)!=core.snapshot(model):raise ValueError(tr('Репозиторий обновился во время загрузки. Запустите скачивание ещё раз.'))
         backend=hardware.build_backend(exe.parent) or 'cpu'

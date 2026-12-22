@@ -19,7 +19,10 @@ def tree(repo):
             ('mmproj-F16.gguf',0.6),('mmproj-BF16.gguf',0.6),('Q8_0/Small-4B-Q8_0-00001-of-00002.gguf',2.3),('README.md',0),
             ('Q6_K/Small-4B-Q6_K-00001-of-00002.gguf',1.6),('Q6_K/Small-4B-Q6_K-00002-of-00002.gguf',1.6)],
         'google/Closed-1B-GGUF':[],
-        'bartowski/Big-35B-A3B-GGUF':[('Big-35B-A3B-Q4_K_M.gguf',20.0),('Big-35B-A3B-IQ2_M.gguf',11.0),('sub/Big-35B-A3B-Q3_K_M.gguf',15.0)]}[repo]
+        'bartowski/Big-35B-A3B-GGUF':[('Big-35B-A3B-Q4_K_M.gguf',20.0),('Big-35B-A3B-IQ2_M.gguf',11.0),('sub/Big-35B-A3B-Q3_K_M.gguf',15.0)],
+        # ISTA-DASLab: every quantization is part 1 of 2, the n-gram table is kept once in ngram/.
+        'ISTA/Big-35B-A3B-GGUF':[('Big-35B-A3B-Q3_K-00001-of-00002.gguf',15.0),('Big-35B-A3B-IQ2_S-00001-of-00002.gguf',12.0),
+            ('ngram/Big-35B-A3B-ngram-Q8_0.gguf',20.0),('ngram/Big-35B-A3B-ngram-BF16.gguf',40.0)]}[repo]
     out=[dict(type='directory',path='Q8_0',size=0)]
     for path,gib in files:out.append(dict(type='file',path=path,size=int(gib*GIB) if not gib else 1000,**({'lfs':dict(oid='a'*64,size=int(gib*GIB))} if gib else {})))
     return out
@@ -46,6 +49,12 @@ with patch.object(updates,'info',side_effect=fake_info) as info:
     moe=hub.files('bartowski/Big-35B-A3B-GGUF',big['params'])
     assert [e['file'] for e in moe]==['Big-35B-A3B-IQ2_M.gguf','sub/Big-35B-A3B-Q3_K_M.gguf','Big-35B-A3B-Q4_K_M.gguf'],moe
     assert all(e['mmproj'] is None for e in moe) and abs(moe[-1]['active_gib']-20*3/35)<0.01 and 'обычный' in moe[-1]['note'],moe[-1]
+    shared=hub.files('ISTA/Big-35B-A3B-GGUF',35)
+    assert [e['file'] for e in shared]==['Big-35B-A3B-IQ2_S-00001-of-00002.gguf','Big-35B-A3B-Q3_K-00001-of-00002.gguf'],shared
+    q3=shared[1]
+    assert q3['parts']==['Big-35B-A3B-Q3_K-00001-of-00002.gguf','ngram/Big-35B-A3B-ngram-Q8_0.gguf'] and abs(q3['gib']-35)<0.01,q3
+    assert q3['saved']==['Big-35B-A3B-Q3_K-00001-of-00002.gguf','Big-35B-A3B-Q3_K-00002-of-00002.gguf'] and abs(q3['active_gib']-15*3/35)<0.01,q3
+    assert 'saved' not in moe[0] and 'saved' not in split
     try:hub.files('../x');raise AssertionError('bad repo accepted')
     except ValueError:pass
 assert hub.quant('a-Q4_K_M.gguf')[0]=='Q4_K_M' and hub.quant('a-IQ2_M.gguf')[0]=='IQ2_M' and hub.quant('model.gguf')==('','')
@@ -65,6 +74,10 @@ with tempfile.TemporaryDirectory() as d:
     # A file in a subfolder of the repository downloads into the same subfolder.
     with patch.object(updates,'remote',return_value=('b'*40,'c'*64,10)),patch.object(updates,'place',side_effect=lambda *a:a[6]) as place:
         assert updates.fetch_model(d,'bartowski/Big-35B-A3B-GGUF','sub/Big-35B-A3B-Q3_K_M.gguf',print).as_posix().endswith('snapshots/'+'b'*40+'/sub/Big-35B-A3B-Q3_K_M.gguf')
+        # The shared n-gram table lands beside part 1 under the name of part 2.
+        assert updates.fetch_model(d,'ISTA/Big-35B-A3B-GGUF','ngram/Big-35B-A3B-ngram-Q8_0.gguf',print,'Big-35B-A3B-Q3_K-00002-of-00002.gguf').as_posix().endswith('snapshots/'+'b'*40+'/Big-35B-A3B-Q3_K-00002-of-00002.gguf')
+        try:updates.fetch_model(d,'a/b','x.gguf',print,'../y.gguf');raise AssertionError('bad save_as')
+        except ValueError:pass
         for bad in ('../x.gguf','sub/../x.gguf','x.bin'):
             try:updates.fetch_model(d,'a/b',bad,print);raise AssertionError(bad)
             except ValueError:pass
@@ -78,9 +91,9 @@ async def ui(t):
     core.CFG.pop('models',None)
     projects.state_path=lambda:t/'last.json'
     fetched=[]
-    def fake_fetch(root,repo,rel,report):
+    def fake_fetch(root,repo,rel,report,save_as=None):
         fetched.append((repo,rel))
-        p=root/('models--'+repo.replace('/','--'))/'snapshots'/('a'*40)/rel
+        p=root/('models--'+repo.replace('/','--'))/'snapshots'/('a'*40)/(save_as or rel)
         p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'GGUF'+b'0'*100)
         return p
     def fake_engine(root,report,offer):
