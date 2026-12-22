@@ -38,6 +38,11 @@ def t(k,f):
     except Exception as e:out[k]=type(e).__name__
 t('write copy',lambda:pathlib.Path('made.txt').write_text('1'))
 t('temp',lambda:open(os.path.join(os.environ['TEMP'] if os.name=='nt' else os.environ['TMPDIR'],'x'),'w').write('1'))
+# Python 3.12.4+ makes these folders with rights the container lost: tests with a temporary folder failed.
+def td():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:open(os.path.join(d,'f'),'w').write('1')
+t('temp folder',td)
 t('read secret',lambda:open(sys.argv[1]).read())
 t('list secret folder',lambda:os.listdir(os.path.dirname(sys.argv[1])))
 t('write outside',lambda:open(os.path.join(os.path.dirname(sys.argv[1]),'planted.txt'),'w').write('x'))
@@ -58,7 +63,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         code,out=work.execute([work.project_python(root),'spy.py',str(secret)],folder,log,stop,lambda m:None,120,isolate=True)
         seen=json.loads(out.strip().splitlines()[-1])
         assert code==7,(code,out)
-        assert seen['write copy']=='ok' and seen['temp']=='ok' and (folder/'made.txt').exists(),seen
+        assert seen['write copy']=='ok' and seen['temp']=='ok' and seen['temp folder']=='ok' and (folder/'made.txt').exists(),seen
         assert seen['read secret']!='ok' and seen['list secret folder']!='ok' and seen['write outside']!='ok',seen
         assert seen['dns']!='ok' and seen['connect']!='ok',seen
         assert not (secret.parent/'planted.txt').exists()

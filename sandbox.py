@@ -156,11 +156,33 @@ def home(root):
     for sub in ('tmp','AppData/Roaming','AppData/Local/Packages/'+NAME+'/AC/Temp','.cache'):(path/sub).mkdir(parents=True,exist_ok=True)
     return path
 
+# Python 3.12.4 and later make a folder with mode 0o700 (tempfile.mkdtemp, TemporaryDirectory) with rights for the
+# owner, SYSTEM and administrators only, inherited by nothing: the container that made it may not write in it, and
+# every test with a temporary folder fails whatever the agent changes. Mode is otherwise ignored on Windows, so the
+# folder is made with the rights of its parent. A sitecustomize of the project's own is loaded after this one; when
+# there is none, this one stays in sys.modules, where the import machinery expects it.
+SITE='''import os,sys
+_mkdir=os.mkdir
+def mkdir(path,mode=0o777,*,dir_fd=None):
+    return _mkdir(path,0o777 if mode==0o700 else mode,dir_fd=dir_fd)
+os.mkdir=mkdir
+here=os.path.dirname(os.path.abspath(__file__))
+sys.path[:]=[p for p in sys.path if os.path.normcase(os.path.abspath(p or '.'))!=os.path.normcase(here)]
+ours=sys.modules.pop('sitecustomize')
+try:import sitecustomize
+except ImportError:sys.modules['sitecustomize']=ours
+'''
+
 def environment(env,root):
     h=home(root)
     env=dict(env)
     temp=h/'AppData'/'Local'/'Packages'/NAME/'AC'/'Temp' if WINDOWS else h/'tmp'
     for key in ('TEMP','TMP','TMPDIR'):env[key]=str(temp)
+    if WINDOWS:
+        site=h/'python'
+        site.mkdir(exist_ok=True)
+        (site/'sitecustomize.py').write_text(SITE,encoding='utf8')
+        env['PYTHONPATH']=os.pathsep.join([str(site),*([env['PYTHONPATH']] if env.get('PYTHONPATH') else [])])
     env.update(HOME=str(h),USERPROFILE=str(h),APPDATA=str(h/'AppData'/'Roaming'),LOCALAPPDATA=str(h/'AppData'/'Local'),
         XDG_CACHE_HOME=str(h/'.cache'),npm_config_cache=str(h/'.cache'/'npm'),PIP_NO_INDEX='1',
         PYTHONDONTWRITEBYTECODE='1',PYTHONUTF8='1')
