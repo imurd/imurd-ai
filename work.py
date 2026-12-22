@@ -23,6 +23,7 @@ SECRET_SUFFIX={'.p12','.jks','.keystore','.kdbx','.ppk','.asc','.gpg'}
 # Config files named after secrets: secrets.yaml, service-account.json, db-credentials.toml.
 SECRET_NAME=re.compile(r'(secret|credential|service[-_]?account|private[-_]?key).*\.(json|ya?ml|toml|ini|txt|xml)$',re.I)
 NOCHANGE=tr('Агент не изменил файлы')
+NOWRITE=tr('\n\nВ прошлый раз ты не изменил ни одного файла. Если задание требует правок, запиши их в файлы проекта инструментами редактирования, а не в ответе.')
 # OpenCode reads config, skills and instructions from these paths of the project folder: written by the agent they
 # would change its rights or behaviour. They never leave the copy, the agent may not write them, and AGENTS.md keeps
 # the list of protected files.
@@ -592,6 +593,10 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
         if silent and (mode=='read' or unchanged):
             raise ValueError(tr('{agent} завершился без ответа. Проверьте журнал задания.',agent=agent))
         if mode!='read' and unchanged:
+            # A small model may give the code in its answer instead of writing it: once more, with a reminder.
+            if attempt==1 and not looped:
+                message=task+NOWRITE
+                continue
             return NOCHANGE+(' · '+LOOP_NOTE if looped else tr(' · проверьте ответ агента'))
         if test=='no':
             return (LOOP_NOTE+tr(' Правки есть') if looped else tr('Ответ обрезан, правки есть') if cut else tr('{agent} внёс правки, но не дал ответа',agent=agent) if silent else tr('Ответ получен'))+tr(' · тесты выключены')
@@ -645,6 +650,7 @@ def tests_summary(output):
     return lines[-1][:120] if lines else tr('без вывода')
 
 # Console messages that mean the page is broken. Chrome's log has no level, so the text decides.
+HANG=tr('Браузер не дождался страницы за 90 секунд: она зависает. Ищи бесконечный цикл, например while без выхода или цикл, который сам себя запускает без паузы.')
 PAGE_ERROR=re.compile(r'Uncaught|\bError\b|Failed to load|is not defined|Cannot read|404|SyntaxError',re.I)
 
 def previewable(root):
@@ -661,9 +667,17 @@ def page_errors(root,report):
     if not previewable(root):return 0,''
     try:result=preview.run(root,report)
     except ValueError as e:return 1,tr('Страница не открылась: ')+str(e)
+    except subprocess.TimeoutExpired:return 1,HANG
     errors=[m for m in result['console'] if PAGE_ERROR.search(m)]
+    if errors:return 1,tr('Ошибки в консоли браузера на странице ')+result['url']+':\n'+'\n'.join(errors[:20])
+    # A page that loads cleanly may still break at the first click or key: it is played with once more.
+    report(tr('Проверка страницы · клик, клавиши, кнопки'))
+    try:played=preview.exercise(root/'project',preview.browser())
+    except subprocess.TimeoutExpired:return 1,HANG
+    except (OSError,ValueError,subprocess.SubprocessError):return 0,''
+    errors=list(dict.fromkeys(m for m in played if PAGE_ERROR.search(m)))
     if not errors:return 0,''
-    return 1,tr('Ошибки в консоли браузера на странице ')+result['url']+':\n'+'\n'.join(errors[:20])
+    return 1,tr('Страница открывается без ошибок, но ломается, когда на неё нажимают (клик по центру, стрелки, пробел, буквы, рисование на холсте, кнопки). Ошибки в консоли браузера:')+'\n'+'\n'.join(errors[:20])
 
 def baseline_agents(folder):
     try:return git(folder,'show','baseline:AGENTS.md').decode('utf8',errors='replace')

@@ -1,4 +1,8 @@
 {
+"Браузер не дождался страницы за 90 секунд: она зависает. Ищи бесконечный цикл, например while без выхода или цикл, который сам себя запускает без паузы.": "The browser waited 90 seconds for the page in vain: it hangs. Look for an endless loop, such as a while with no way out or a loop that restarts itself with no pause.",
+"Проверка страницы · клик, клавиши, кнопки": "Page check · click, keys, buttons",
+"Страница открывается без ошибок, но ломается, когда на неё нажимают (клик по центру, стрелки, пробел, буквы, рисование на холсте, кнопки). Ошибки в консоли браузера:": "The page opens without errors but breaks when it is used (a click in the middle, arrows, space, letters, a stroke on the canvas, buttons). Errors in the browser console:",
+"\n\nВ прошлый раз ты не изменил ни одного файла. Если задание требует правок, запиши их в файлы проекта инструментами редактирования, а не в ответе.": "\n\nLast time you changed no file. If the task needs edits, write them into the project files with the editing tools, not in your answer.",
 " · журнал ": " · log ",
 "Предпросмотр {url} · снимков {images} · сообщений консоли {console}": "Preview {url} · screenshots {images} · console messages {console}",
 "Запрос метаданных…": "Requesting metadata…",

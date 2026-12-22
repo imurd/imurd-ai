@@ -26,6 +26,23 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         assert [p.name for p in r['images']]==['desktop.png','phone.png'] and all(p.stat().st_size>1000 for p in r['images']),r
         assert any('page-error' in m for m in r['console']),r['console']
         print('screenshots PASS')
+        import work
+        # A page that loads cleanly but breaks at the first press: the check plays with it and the agent hears of it.
+        (folder/'index.html').write_text('<html><head><meta charset="utf-8"></head><body><button id="b">Играть</button><canvas width="400" height="300"></canvas>'
+            '<script>b.onclick=()=>{const g=new AudioContext().createGain();g.gain.linearRampToValue(0,1)};'
+            'document.querySelector("canvas").onmousedown=()=>{};</script></body></html>',encoding='utf8')
+        code,out=work.page_errors(t,lambda m:None)
+        assert code==1 and 'ломается' in out and 'linearRampToValue' in out,out
+        (folder/'index.html').write_text('<html><body><button id="b">Ok</button><script>b.onclick=()=>document.title="ok";'
+            'document.addEventListener("keydown",e=>{if(e.key==="ArrowUp")document.title="up"})</script></body></html>',encoding='utf8')
+        assert work.page_errors(t,lambda m:None)==(0,'')
+        import subprocess
+        real=preview.shoot
+        def hung(*a,**k):raise subprocess.TimeoutExpired('edge',90)
+        preview.shoot=hung
+        try:assert work.page_errors(t,lambda m:None)==(1,work.HANG),'a page that hangs the browser goes back to the agent'
+        finally:preview.shoot=real
+        print('page exercise PASS')
         if shutil.which('npm'):
             src=t/'src';(src/'node_modules').mkdir(parents=True)
             (t/'source.txt').write_text(str(src))

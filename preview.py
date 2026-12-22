@@ -87,6 +87,41 @@ def shoot(exe,url,png,width,height):
     if not png.is_file():raise ValueError(tr('Браузер не сделал снимок: ')+r.stderr[-300:])
     return console
 
+# Plays with a page the way a person would: a click in the middle, the arrows, space and letters, a stroke on the
+# largest canvas, a press of each visible button. Errors that show only then (a sound that never plays, a click
+# handler on a layer that lets clicks through) reach the console like those of loading. Each action is guarded,
+# so the script itself adds nothing to the console.
+EXERCISE=r"""window.addEventListener('load',()=>setTimeout(()=>{
+const tryit=(f)=>{try{f();}catch(e){}};
+const mouse=(el,type,x,y)=>{const o={bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,buttons:1,pointerId:1,isPrimary:true};
+ tryit(()=>el.dispatchEvent(new PointerEvent(type.replace('mouse','pointer'),o)));tryit(()=>el.dispatchEvent(new MouseEvent(type,o)));};
+const cx=innerWidth/2,cy=innerHeight/2,mid=document.elementFromPoint(cx,cy)||document.body;
+['mousedown','mouseup','click'].forEach(t=>mouse(mid,t,cx,cy));
+for(const k of ['ArrowUp','ArrowRight','ArrowDown','ArrowLeft',' ','Enter','a','s','d','f'])
+ for(const t of ['keydown','keyup'])tryit(()=>document.dispatchEvent(new KeyboardEvent(t,{key:k,code:k===' '?'Space':k.length>1?k:'Key'+k.toUpperCase(),bubbles:true})));
+const canvas=[...document.querySelectorAll('canvas')].sort((a,b)=>b.width*b.height-a.width*a.height)[0];
+if(canvas){const r=canvas.getBoundingClientRect();mouse(canvas,'mousedown',r.left+r.width/3,r.top+r.height/3);
+ for(let i=1;i<8;i++)mouse(canvas,'mousemove',r.left+r.width/3+i*6,r.top+r.height/3+i*4);mouse(canvas,'mouseup',r.left+r.width/2,r.top+r.height/2);}
+[...document.querySelectorAll('button,[role=button]')].filter(b=>b.getClientRects().length&&!(b.form&&b.type!=='button')).slice(0,12)
+ .forEach(b=>{const r=b.getBoundingClientRect();['mousedown','mouseup'].forEach(t=>mouse(b,t,r.left+2,r.top+2));tryit(()=>b.click());});
+},300));"""
+
+def exercise(folder,exe):
+    """Console messages of a static page while EXERCISE plays with a copy of it; [] for other projects."""
+    kind=target(folder)
+    if not kind or kind[0]!='static':return []
+    with tempfile.TemporaryDirectory(prefix='imurd-exercise-') as tmp:
+        site=Path(tmp)/'site'
+        shutil.copytree(kind[1],site,ignore=shutil.ignore_patterns('.git','node_modules'))
+        (site/'zz_imurd_exercise.js').write_text(EXERCISE,encoding='utf8')
+        index=site/'index.html'
+        html=index.read_text(encoding='utf8',errors='replace')
+        tag='<script src="zz_imurd_exercise.js"></script>'
+        index.write_text(html.replace('</body>',tag+'</body>',1) if '</body>' in html else html+tag,encoding='utf8')
+        url,server=serve(site)
+        try:return shoot(exe,url,Path(tmp)/'exercise.png',1280,800)
+        finally:server.shutdown()
+
 def run(root,report=lambda m:None):
     """Screenshots of the job copy in root/preview. Returns dict(images, console, url, log)."""
     folder=root/'project'

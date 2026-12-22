@@ -11,7 +11,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     (t/'bin').mkdir()
     (t/'bin/fake.py').write_text("import os,sys\nfrom pathlib import Path\n\nif not os.environ.get('FAKE_SILENT'):print('ARGS',sys.argv[1:])\n"
         "f=Path(os.environ.get('FAKE_FILE','sample.py'))\nf.parent.mkdir(parents=True,exist_ok=True)\n"
-        "if not os.environ.get('FAKE_NOOP'):f.write_text('value=2\\n')\nif not os.environ.get('FAKE_SILENT'):print('ответ агента')\n",encoding='utf8')
+        "hint=Path('LOCALAI_JOB.md').read_text(encoding='utf8') if Path('LOCALAI_JOB.md').exists() else ''\n"
+        "if not os.environ.get('FAKE_NOOP') or (os.environ.get('FAKE_HINT') and 'не изменил ни одного файла' in hint):f.write_text('value=2\\n')\nif not os.environ.get('FAKE_SILENT'):print('ответ агента')\n",encoding='utf8')
     check_support.script(t/'bin/fake.py',(t/'bin/fake.py').read_text(encoding='utf8'),'opencode')
     os.environ['PATH']=str(t/'bin')+os.pathsep+os.environ['PATH']
 
@@ -43,6 +44,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     os.environ['FAKE_NOOP']='1'
     r=work.run_job(folder,'task',3,'dev','no',abort,log)
     assert r.startswith(work.NOCHANGE),'queue item after changed item: '+r
+    # An agent that wrote nothing gets one more attempt with a reminder; one that listens then makes the edits.
+    os.environ['FAKE_HINT']='1';os.environ['FAKE_FILE']='hinted.py';stats={}
+    r=work.run_job(folder,'task',5,'dev','no',abort,log,stats)
+    assert r.startswith('Ответ получен') and stats['attempts']==2,(r,stats)
+    del os.environ['FAKE_HINT'],os.environ['FAKE_FILE']
     r=work.run_job(folder,'task',4,'read','no',abort,log)
     assert r.startswith('Ответ получен'),r
     del os.environ['FAKE_NOOP']
@@ -262,7 +268,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     folder=work.prepare(stepped,'m','http://x',16384,'dev','task',log)
     stats={}
     r=work.run_steps(folder,'big task',['add a','add b'],'dev','no',abort,log,stats)
-    assert r.startswith('Выполнено шагов: 2') and {k:v for k,v in stats.items() if k!='isolated'}=={'steps':2,'attempts':2,'done_steps':2},(r,stats)
+    # The second step writes the same file again, so it changes nothing and gets one reminder attempt: 1 + 2.
+    assert r.startswith('Выполнено шагов: 2') and {k:v for k,v in stats.items() if k!='isolated'}=={'steps':2,'attempts':3,'done_steps':2},(r,stats)
     job=(folder/'LOCALAI_JOB.md').read_text(encoding='utf8')
     assert 'шаг 2 из 2: add b' in job and '1. add a' in job,job
     (stepped/'AGENTS.md').write_text('## Проверка\n`python -c "raise SystemExit(2)"`\n',encoding='utf8')
