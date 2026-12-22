@@ -139,8 +139,8 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
                     yield Static(id='selected',markup=False)
                     yield Select([],id='model',prompt=tr('Выберите файл GGUF'))
                     yield Select([],id='profile',prompt=tr('Выберите профиль'))
-                    yield Checkbox(tr('Ускорение MTP: модель сама угадывает несколько следующих токенов, ответы те же · со следующего запуска сервера'),
-                        value=bool(CFG.get('mtp')),id='mtp')
+                    yield Checkbox(tr('Ускорение MTP: модель сама угадывает несколько следующих токенов, качество то же · со следующего запуска сервера'),
+                        value=bool(CFG.get('mtp',True)),id='mtp')
                     yield Static('',id='mtpinfo',classes='dim',markup=False)
                     yield bar(('start',tr('Запустить сервер')),('restart',tr('Перезапустить')),('stop',tr('Остановить')),('web',tr('Открыть в браузере')))
                     yield Static(tr('Для задания и чата запуск вручную не нужен.'),classes='dim')
@@ -755,7 +755,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         else:
             self.note(tr('Нет текста ответа. Проверьте журнал сервера.'))
     def on_checkbox_changed(self,event):
-        if event.checkbox.id!='mtp' or bool(CFG.get('mtp'))==event.value:return
+        if event.checkbox.id!='mtp' or bool(CFG.get('mtp',True))==event.value:return
         CFG['mtp']=event.value
         core.save_settings()
         self.note(tr('Ускорение MTP включено: действует со следующего запуска сервера.') if event.value else tr('Ускорение MTP выключено: действует со следующего запуска сервера.'))

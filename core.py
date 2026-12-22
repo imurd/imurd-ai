@@ -119,10 +119,11 @@ def drafter(p):
     return None
 
 def speculation(model,profile):
-    """llama-server arguments for MTP drafting when settings.json asks for it ("mtp": true) and the model has the layer.
-    A profile with its own speculative settings is left alone. The answer is the same with or without: every drafted
-    token is checked by the model itself."""
-    if not CFG.get('mtp') or SPEC_FLAGS&set(profile):return []
+    """llama-server arguments for MTP drafting when the model has the layer, unless settings.json says "mtp": false.
+    On by default since the ISTA Q3_K bench: 28/30 with it against 26/30 without, tasks 11-13 % faster.
+    A profile with its own speculative settings is left alone. Every drafted token is checked by the model itself, so
+    the quality is the same; the wording may differ a little, since checking a batch of tokens rounds differently."""
+    if not CFG.get('mtp',True) or SPEC_FLAGS&set(profile):return []
     found=drafter(model)
     if not found:return []
     n=str(int(CFG.get('mtp_draft',3)))

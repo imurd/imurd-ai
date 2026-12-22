@@ -69,9 +69,10 @@ def mtp():
         assert core.drafter(plain) is None and core.drafter(d/'missing.gguf') is None
         saved=dict(core.CFG)
         try:
-            core.CFG.pop('mtp',None)
+            core.CFG['mtp']=False
             assert core.speculation(inside,[])==[]
-            core.CFG['mtp']=True
+            # On by default: no "mtp" in settings.json drafts too.
+            core.CFG.pop('mtp',None)
             assert core.speculation(inside,['-c','4096'])==['--spec-type','draft-mtp','--spec-draft-n-max','3']
             core.CFG['mtp_draft']=2
             assert core.speculation(beside,[])==['--spec-type','draft-mtp','--spec-draft-n-max','2','--model-draft',str(d/'b'/'mtp-Beside-Q8_0.gguf')]
