@@ -71,6 +71,13 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     assert rescue.kind(empty,'Сделай страницу с кнопкой')=='page' and rescue.kind(empty,'Напиши скрипт')is None
     assert rescue.write_accept(empty,'страница',lambda m,*a:'console.log(1)')==''
     assert rescue.analyse('t',one,'out',lambda m,*a:'{"why":"x","steps":"шаг"}')==('x',[])
+    # A fence the model never closed, and an answer cut off at the token limit (seen on the bench: 180 lines cut mid-if).
+    assert rescue.fence('```javascript\nconsole.log(1);\n')=='console.log(1);' and rescue.fence('```js\nx=1\n```')=='x=1'
+    assert rescue.write_accept(empty,'страница',lambda m,*a:'```javascript\nif(!document.body)console.error("ACCEPT FAIL: x");\n')==rescue.ACCEPT_JS
+    assert (empty/rescue.ACCEPT_JS).read_text(encoding='utf8').startswith('if(')
+    (empty/rescue.ACCEPT_JS).unlink()
+    assert rescue.write_accept(empty,'страница',lambda m,*a:'```javascript\ntry{ if (x) {console.error("ACCEPT FAIL: x");\n  if (')==''
+    assert not rescue.script_ok('function f(){ if (')
     print('model answers PASS')
 
     # A page that misses a requirement goes back to the agent with what the acceptance script found.
@@ -81,6 +88,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         code,out=work.page_errors(site,log)
         assert code==1 and 'нет кнопки' in out and rescue.ACCEPT_JS in out,out
         (site/'project'/'index.html').write_text('<html><body><button>Жми</button></body></html>',encoding='utf8')
+        assert work.page_errors(site,log)==(0,'')
+        # A broken acceptance script is left out: the agent cannot change it.
+        (site/'project'/rescue.ACCEPT_JS).write_text('if (',encoding='utf8')
         assert work.page_errors(site,log)==(0,'')
         print('page acceptance PASS')
 print('ALL PASS')

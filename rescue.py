@@ -27,8 +27,23 @@ def kind(folder,task):
     return 'page' if WEB.search(task) else None
 
 def fence(text):
+    """The code of an answer: inside a fence, also one the model opened and never closed."""
     m=re.search(r'```[a-zA-Z]*\s*\n(.*?)\n```',text,re.S)
-    return (m[1] if m else text).strip()
+    if m:return m[1].strip()
+    text=re.sub(r'^\s*```[a-zA-Z]*[^\n]*\n','',text)
+    return re.sub(r'\n```\s*$','',text).strip()
+
+def script_ok(text):
+    """A page script that parses: node --check when node is there, else balanced brackets (a cut answer fails)."""
+    import subprocess,tempfile
+    node=shutil.which('node')
+    if node:
+        with tempfile.TemporaryDirectory(prefix='imurd-accept-') as d:
+            f=Path(d)/'a.js';f.write_text(text,encoding='utf8')
+            try:return subprocess.run([node,'--check',str(f)],capture_output=True,timeout=30).returncode==0
+            except (OSError,subprocess.SubprocessError):pass
+    bare=re.sub(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`|//[^\n]*','',text)
+    return all(bare.count(a)==bare.count(b) for a,b in ('{}','()','[]'))
 
 def write_accept(folder,task,ask=None):
     """Writes the acceptance check into the copy and returns its file name, or '' when none fits or the model's
@@ -43,14 +58,14 @@ def write_accept(folder,task,ask=None):
             'от 2 до 6 коротких тестов, которые проверяют только то, что прямо сказано в задаче (имена функций и файлов, '
             'возвращаемые значения, ошибки на неверном вводе). Не проверяй то, чего в задаче нет: точные тексты сообщений, '
             'порядок, форматирование, если задача их не называет. Импортируй модули проекта внутри тестов, а не в начале файла, '
-            'чтобы каждый тест падал отдельно. Только стандартная библиотека. Ответь только кодом.',name=ACCEPT_PY)
+            'чтобы каждый тест падал отдельно. Только стандартная библиотека. Не длиннее 60 строк. Ответь только кодом.',name=ACCEPT_PY)
     else:
         prompt=tr('Ниже обзор проекта и задача для ИИ-агента: страница для браузера. Агент ещё не начал работу. Напиши скрипт {name}, '
             'который программа добавит в конец страницы. Он ждёт событие load и ещё 500 мс, затем проверяет по DOM и холсту '
             'только то, что прямо сказано в задаче: есть ли нужные элементы, текст, реакция на клик или клавишу. '
             'Каждую проверку оберни в try; при несоответствии вызывай console.error("{fail}: что не так"). '
-            'Не проверяй цвета, размеры и тексты, которых нет в задаче. Без внешних библиотек. Ответь только кодом.',name=ACCEPT_JS,fail=ACCEPT_FAIL)
-    text=fence(ask([{'role':'user','content':prompt+'\n\n# '+tr('Проект')+'\n'+context+'\n\n# '+tr('Задача')+'\n'+task}],1800))
+            'Не проверяй цвета, размеры и тексты, которых нет в задаче. Без внешних библиотек. Не длиннее 60 строк. Ответь только кодом.',name=ACCEPT_JS,fail=ACCEPT_FAIL)
+    text=fence(ask([{'role':'user','content':prompt+'\n\n# '+tr('Проект')+'\n'+context+'\n\n# '+tr('Задача')+'\n'+task}],3000))
     if which=='python':
         try:tree=ast.parse(text)
         except SyntaxError:return ''
@@ -58,7 +73,7 @@ def write_accept(folder,task,ask=None):
         if 'unittest' not in text or not tests:return ''
         name=ACCEPT_PY
     else:
-        if ACCEPT_FAIL not in text or len(text)>12000:return ''
+        if ACCEPT_FAIL not in text or len(text)>12000 or not script_ok(text):return ''
         name=ACCEPT_JS
     (folder/name).write_text(text.rstrip()+'\n',encoding='utf8')
     return name

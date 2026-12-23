@@ -707,6 +707,9 @@ def page_errors(root,report):
     try:checked=preview.exercise(root/'project',preview.browser(),script)
     except subprocess.TimeoutExpired:return 1,HANG
     except (OSError,ValueError,subprocess.SubprocessError):return 0,''
+    # The page itself loaded without a SyntaxError just before: one now is in the acceptance script, which the agent
+    # cannot fix, so it is left out rather than failing every attempt.
+    if any('SyntaxError' in m for m in checked):return 0,''
     errors=list(dict.fromkeys(m for m in checked if 'ACCEPT FAIL' in m or PAGE_ERROR.search(m)))
     if not errors:return 0,''
     return 1,tr('Страница не выполняет требования задания: так говорит приёмочная проверка {name}, написанная до начала работы. Её менять нельзя. Что не так:',name=ACCEPT_JS)+'\n'+'\n'.join(errors[:20])
