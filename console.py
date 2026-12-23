@@ -4,6 +4,7 @@ isolated copy of a folder in this same console, and its edits go into the folder
 Text can be copied and pasted as anywhere in the console. imurd --tui opens the window with tabs."""
 
 import json
+import re
 import signal
 import subprocess
 import sys
@@ -157,34 +158,67 @@ def choose_model(hw, backend, current):
     return None
 
 
+def pick(answer, rows, state):
+    """Applies an answer of the checklist. Several numbers switch on exactly those options, one number toggles it,
+    "64K" sets the window. Returns None when done, "start", "quit", "model", or a message for a wrong answer."""
+    answer = answer.strip().lower().replace(",", " ")
+    n = len(rows)
+    if answer == "":
+        return "start"
+    if answer in QUIT:
+        return "quit"
+    window = re.fullmatch(r"(\d+)\s*[k\u043a]", answer)  # 64K, or 64к with the Russian keyboard
+    if window:
+        ctx = int(window[1]) * 1024
+        if not 4096 <= ctx <= 262144:
+            return tr("Окно от 4K до 256K.")
+        state["ctx"] = ctx
+        return None
+    numbers = answer.split()
+    if not all(x.isdigit() for x in numbers) or not all(1 <= int(x) <= n + 2 for x in numbers):
+        return tr("Не понял. Введите номера через пробел, например: 1 2 4. Или Enter, или q.")
+    numbers = [int(x) for x in numbers]
+    if len(numbers) == 1:
+        k = numbers[0]
+        if k <= n:
+            state[rows[k - 1][0]] = not state[rows[k - 1][0]]
+        elif k == n + 1:
+            state["ctx"] = next((c for c in CONTEXTS if c > state["ctx"]), CONTEXTS[0])
+        else:
+            return "model"
+        return None
+    if any(k > n for k in numbers):
+        return tr("Окно и модель выбираются отдельно: одним номером или, для окна, например 64K.")
+    for i, (key, _, _) in enumerate(rows, 1):
+        state[key] = i in numbers
+    return None
+
+
 def checklist(options):
     """Shows the options until Enter. Returns False to quit, 'model' to pick another model."""
     while True:
         rows = options.rows()
         say()
-        say(tr("Модель: {name}", name=core.model_label(options.model)))
-        say(tr("Параметры — Enter запускает, номер переключает, q — выход:"))
+        say(tr("Модель: {name}", name=router.short_name(options.model)))
         for i, (key, title, gain) in enumerate(rows, 1):
-            say(f" [{'x' if options.state[key] else ' '}] {i}  {title:<44} {gain}")
+            say(f" [{'x' if options.state[key] else ' '}] {i}  {title:<46}  {gain}")
         n = len(rows)
         say(f"     {n + 1}  " + tr("Окно контекста: {k}K", k=options.state["ctx"] // 1024))
         say(f"     {n + 2}  " + tr("Сменить модель…"))
-        answer = ask("> ").lower()
-        if answer == "":
+        say(
+            tr(
+                "Enter — запуск · номера через пробел включают только их, например 1 2 4 · один номер переключает · 64K — окно · q — выход"
+            )
+        )
+        result = pick(ask("> "), rows, options.state)
+        if result == "start":
             return True
-        if answer in QUIT:
+        if result == "quit":
             return False
-        if not answer.isdigit() or not 1 <= int(answer) <= n + 2:
-            say(tr("Введите номер, Enter или q."))
-            continue
-        k = int(answer)
-        if k <= n:
-            key = rows[k - 1][0]
-            options.state[key] = not options.state[key]
-        elif k == n + 1:
-            options.state["ctx"] = next((c for c in CONTEXTS if c > options.state["ctx"]), CONTEXTS[0])
-        else:
+        if result == "model":
             return "model"
+        if result:
+            say(result)
 
 
 def progress(text):
@@ -214,7 +248,7 @@ def start_router(server, exe, entries, name):
         if router.ready():
             break
         time.sleep(0.5)
-    say(tr("Загружаю {name}…", name=name))
+    say(tr("Загружаю {name}…", name=router.short_name(entries[0][1])))
 
     def report(s):
         if s and s % 10 == 0:

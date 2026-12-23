@@ -1109,7 +1109,6 @@
 " · {gib:.1f} ГиБ": " · {gib:.1f} GiB",
 "  путь к своему файлу .gguf; Enter — ": "  path to your own .gguf file; Enter — ",
 "Модель: {name}": "Model: {name}",
-"Параметры — Enter запускает, номер переключает, q — выход:": "Options — Enter starts, a number toggles, q quits:",
 "Для проектов нужны Git и OpenCode. Ставлю их в папку программы…": "Projects need Git and OpenCode. Installing them into the program folder…",
 "Правок нет. Папка проекта не изменилась.": "No edits. The project folder did not change.",
 "n-gram: повторы уже написанного текста": "n-gram: repeats of text already written",
@@ -1120,7 +1119,6 @@
 "рекомендуемая": "the recommended one",
 "Окно контекста: {k}K": "Context window: {k}K",
 "Сменить модель…": "Change the model…",
-"Введите номер, Enter или q.": "Type a number, Enter or q.",
 "  загрузка… {s} с": "  loading… {s} s",
 "Папка проекта (вставьте путь; Enter — новая страница; q — выход): ": "Project folder (paste a path; Enter — a new page; q — quit): ",
 "Новый проект: ": "New project: ",
@@ -1157,5 +1155,9 @@
 "дата знаний не указана, выпуск {m}": "knowledge cutoff not published, released {m}",
 "Агент читает страницы в интернете": "The agent reads web pages",
 "свежая документация; код может уйти в запросе": "fresh documentation; code may leave in a request",
-"Чтение страниц разрешено: OpenCode спросит перед каждой страницей. Не соглашайтесь, если в адресе есть код или данные проекта.": "Reading pages is allowed: OpenCode asks before each page. Say no if the address holds code or data of the project."
+"Чтение страниц разрешено: OpenCode спросит перед каждой страницей. Не соглашайтесь, если в адресе есть код или данные проекта.": "Reading pages is allowed: OpenCode asks before each page. Say no if the address holds code or data of the project.",
+"Окно от 4K до 256K.": "The window is 4K to 256K.",
+"Не понял. Введите номера через пробел, например: 1 2 4. Или Enter, или q.": "Did not understand. Type numbers separated by spaces, for example: 1 2 4. Or Enter, or q.",
+"Окно и модель выбираются отдельно: одним номером или, для окна, например 64K.": "The window and the model are chosen separately: with one number or, for the window, e.g. 64K.",
+"Enter — запуск · номера через пробел включают только их, например 1 2 4 · один номер переключает · 64K — окно · q — выход": "Enter — start · numbers separated by spaces switch on only those, e.g. 1 2 4 · one number toggles · 64K — window · q — quit"
 }

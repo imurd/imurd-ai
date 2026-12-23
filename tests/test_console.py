@@ -180,3 +180,35 @@ def test_web_reading_only_when_allowed_and_asked(web, mode, rule):
     rules = console.work.settings("m", "http://x", 8192, mode, web=web)["permissions"]
     assert [r["effect"] for r in rules if r["action"] == "webfetch"] == [rule]
     assert [r["effect"] for r in rules if r["action"] == "websearch"] == ["deny"]
+
+
+ROWS = [(k, k, "") for k in ("moe", "mtp", "ngram", "q8", "disk", "web")]
+
+
+@pytest.mark.parametrize(
+    "answer, on, ctx, result",
+    [
+        ("1 2 4", {"moe", "mtp", "q8"}, 32768, None),
+        ("1,3, 6", {"moe", "ngram", "web"}, 32768, None),
+        ("6", {"moe", "mtp", "ngram", "q8", "web"}, 32768, None),
+        ("64K", {"moe", "mtp", "ngram", "q8"}, 65536, None),
+        ("16к", {"moe", "mtp", "ngram", "q8"}, 16384, None),
+        ("7", {"moe", "mtp", "ngram", "q8"}, 65536, None),
+        ("8", {"moe", "mtp", "ngram", "q8"}, 32768, "model"),
+        ("", {"moe", "mtp", "ngram", "q8"}, 32768, "start"),
+        ("Q", {"moe", "mtp", "ngram", "q8"}, 32768, "quit"),
+    ],
+)
+def test_pick(answer, on, ctx, result):
+    state = {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "web": False, "ctx": 32768}
+    assert console.pick(answer, ROWS, state) == result
+    assert {k for k, v in state.items() if v is True} == on and state["ctx"] == ctx
+
+
+@pytest.mark.parametrize("answer", ["выбрал модель, проставил галочки", "1 9", "1 7", "2K", "999K"])
+def test_pick_explains_a_wrong_answer(answer):
+    state = {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "web": False, "ctx": 32768}
+    before = dict(state)
+    message = console.pick(answer, ROWS, state)
+    assert isinstance(message, str) and message not in ("start", "quit", "model")
+    assert state == before
