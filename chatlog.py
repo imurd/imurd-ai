@@ -8,7 +8,7 @@ from pathlib import Path
 import core
 import work
 
-PATH = core.ROOT / "chat.json"
+PATH = core.HOME / "chat.json"
 KEEP = 200  # messages kept in the file; the model sees the last few
 MAX_FILES = 3000
 MAX_PICK = 10  # files of one question

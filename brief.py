@@ -10,7 +10,7 @@ from pathlib import Path
 import core
 import work
 
-BRIEFS = core.ROOT / "briefs"
+BRIEFS = core.HOME / "briefs"
 # (name, text with <placeholders>, mode). A filled template gives the agent goal, limits and a check.
 TEMPLATES = [
     (

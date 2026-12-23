@@ -22,7 +22,8 @@ import sandbox
 
 BASE = Path(__file__).resolve().parent
 RUNS = BASE / "jobs"
-PREF = BASE / "projects.json"
+# Personal like settings.json: in IMURD_HOME when it is set (core.HOME).
+PREF = Path(os.environ.get("IMURD_HOME") or BASE) / "projects.json"
 MODES = {
     "read": tr("Анализ"),
     "assist": tr("Интерактивно"),
