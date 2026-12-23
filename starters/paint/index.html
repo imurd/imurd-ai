@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рисовалка</title>
+<style>
+  body { margin: 0; padding: 16px; background: #f4f4f4; font-family: system-ui, sans-serif; }
+  #tools { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .color { width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; cursor: pointer; }
+  .color.chosen { border-color: #333; }
+  canvas { background: #fff; border: 2px solid #333; border-radius: 8px; touch-action: none; }
+</style>
+</head>
+<body>
+<div id="tools">
+  <!-- One working colour. Each colour: a button with the class "color" and its colour in data-color. -->
+  <button class="color chosen" data-color="#000000" style="background:#000000"></button>
+</div>
+<canvas id="board" width="800" height="500"></canvas>
+<script>
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+let color = '#000000';
+let size = 6;
+let last = null;   // the previous point of the stroke, null when the mouse is up
+
+// The point of a mouse event in canvas pixels, also when the canvas is shown smaller.
+function point(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height };
+}
+
+// A piece of the stroke from a to b. A line of zero length draws nothing, so a dot moves its end a hair.
+function stroke(a, b) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = size;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x === a.x && b.y === a.y ? b.x + 0.01 : b.x, b.y);
+  ctx.stroke();
+}
+
+canvas.addEventListener('mousedown', (e) => { last = point(e); stroke(last, last); });
+canvas.addEventListener('mousemove', (e) => {
+  if (!last) return;
+  const p = point(e);
+  stroke(last, p);
+  last = p;
+});
+window.addEventListener('mouseup', () => { last = null; });
+
+document.querySelectorAll('.color').forEach((button) => button.addEventListener('click', () => {
+  color = button.dataset.color;
+  document.querySelectorAll('.color').forEach((b) => b.classList.toggle('chosen', b === button));
+}));
+</script>
+</body>
+</html>

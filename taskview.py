@@ -3,6 +3,7 @@ import projects
 import brief
 import desktop
 import jobs
+import starters
 from textual.widgets import Button, Static, Select, Input, TextArea, Checkbox, RichLog, Collapsible, TabbedContent, ProgressBar
 from textual.containers import Vertical, VerticalScroll, Horizontal
 from textual.widget import Widget
@@ -21,6 +22,7 @@ def task_view():
             yield text(tr('1   Выберите проект'),classes='heading')
             with Vertical(id='custom'):
                 yield Select([],id='projects',prompt=tr('Сохранённые проекты'))
+                yield Select([(name,str(i)) for i,(name,_,_) in enumerate(starters.STARTERS)],id='starter',prompt=tr('Новый проект из заготовки'))
                 with Horizontal():
                     yield Input(id='src',placeholder=tr('Полный путь к папке проекта'))
                     yield Button(tr('Обзор…'),id='browse')
@@ -193,6 +195,9 @@ class Layout(jobs.Jobs,Extras):
         k=event.select.id
         val=event.value
         if not isinstance(val,str):return
+        if k=='starter':
+            self.w('starter').clear()
+            self.run_worker(self.new_from_starter(int(val)),group='starter',exclusive=True)
         if k=='template':
             name,body,mode=brief.TEMPLATES[int(val)]
             editor=self.w('jobtext')
@@ -300,6 +305,19 @@ class Layout(jobs.Jobs,Extras):
         try:checks=work.project_checks(src)
         except OSError:checks=[]
         return (tr(' Проверки проекта: ')+'; '.join(checks)+'.') if checks else tr(' В проекте не найдено проверок: задайте их разделом «Проверка» в AGENTS.md.')
+    async def new_from_starter(self,index):
+        """A new project folder whose page already works in part, with the starter's task, ready to run with the page check."""
+        import i18n
+        try:folder,task=await asyncio.to_thread(starters.create,index,None,i18n.LANG)
+        except OSError as e:
+            self.note(tr('Не удалось создать проект: ')+str(e))
+            return
+        self.w('src').value=str(folder)
+        self.w('jobtext').load_text(task)
+        self.w('access').value='dev'
+        self.w('checks').value='project'
+        self.note(tr('Создан проект {folder}. В его index.html уже работает часть задания, модель достраивает остальное. '
+            'Допишите задание и поставьте галочку «Разрешаю запуск тестов»: программа откроет страницу в браузере без окна и проверит её.',folder=folder))
     async def browse_folder(self):
         path=await asyncio.to_thread(desktop.pick_folder,tr('Выберите папку проекта'),self.w('src').value.strip())
         if path:

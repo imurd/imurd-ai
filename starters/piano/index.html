@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пианино</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #222; font-family: system-ui, sans-serif; }
+  #piano { display: flex; gap: 10px; }
+  .key { width: 90px; height: 260px; border: none; border-radius: 12px; font-size: 32px; font-weight: bold; color: #fff; cursor: pointer; }
+  .key.active { filter: brightness(1.6); transform: translateY(6px); }
+</style>
+</head>
+<body>
+<div id="piano">
+  <!-- One working key. Each key: a button with the class "key", its letter and the frequency of its note. -->
+  <button class="key" data-key="a" data-freq="261.63" style="background:#ff3b30">A</button>
+</div>
+<script>
+// Web Audio: one context for the page, made at the first press (browsers allow sound only after a press).
+let audio = null;
+function playNote(freq) {
+  audio = audio || new AudioContext();
+  const osc = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, t);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);   // the ...AtTime functions take a time; there are no others
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t);
+  osc.stop(t + 0.65);
+}
+
+// Plays the key and lights it up for a moment.
+function press(key) {
+  playNote(Number(key.dataset.freq));
+  key.classList.add('active');
+  setTimeout(() => key.classList.remove('active'), 200);
+}
+
+document.querySelectorAll('.key').forEach((key) => key.addEventListener('mousedown', () => press(key)));
+document.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  const key = document.querySelector(`.key[data-key="${e.key.toLowerCase()}"]`);
+  if (key) press(key);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Страница</title>
+<style>
+  body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; font-size: 20px; }
+  button { font-size: 22px; padding: 12px 24px; border-radius: 10px; border: none; background: #007aff; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1 id="title">@@HELLO@@</h1>
+<button id="go">@@PRESS@@</button>
+<script>
+// A working example: the button changes the heading. Replace it with the page of the task.
+let presses = 0;
+document.getElementById('go').addEventListener('click', () => {
+  presses += 1;
+  document.getElementById('title').textContent = '@@COUNT@@' + presses;
+});
+</script>
+</body>
+</html>
