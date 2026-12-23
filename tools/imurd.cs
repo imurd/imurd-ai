@@ -34,8 +34,13 @@ static class Imurd
         }
         if (!File.Exists(python) || !File.Exists(script))
         {
-            return Fail(Russian ? "Не найдены python\\python.exe или manager.py рядом с imurd.exe. Распакуйте архив целиком и запускайте imurd.exe из его папки."
-                : "python\\python.exe or manager.py is missing next to imurd.exe. Unpack the whole archive and run imurd.exe from its folder.");
+            // Python comes inside the archive; nobody has to install it. Missing files almost always mean imurd.exe was
+            // opened inside the zip: Explorer then extracts only this file to a temporary folder.
+            if (InsideArchive(root))
+                return Fail(Russian ? "Программа запущена прямо из архива, так она не работает. Закройте это окно, нажмите на архив правой кнопкой, выберите «Извлечь всё…» и запустите imurd.exe из распакованной папки. Устанавливать Python не нужно: он уже в архиве."
+                    : "The program was started from inside the archive, which does not work. Close this window, right-click the archive, choose \"Extract All…\" and run imurd.exe from the extracted folder. There is no need to install Python: it comes in the archive.");
+            return Fail(Russian ? "Папка программы неполная: рядом с imurd.exe нет папки python или файла manager.py. Распакуйте архив заново целиком (правая кнопка → «Извлечь всё…»). Устанавливать Python не нужно: он уже в архиве."
+                : "The program folder is incomplete: the python folder or manager.py is missing next to imurd.exe. Extract the whole archive again (right-click, \"Extract All…\"). There is no need to install Python: it comes in the archive.");
         }
         var start = new ProcessStartInfo(python)
         {
@@ -59,6 +64,17 @@ static class Imurd
         {
             return Fail((Russian ? "Не удалось запустить Python: " : "Could not start Python: ") + e.Message);
         }
+    }
+
+    // Explorer opens a zip in place and extracts a started file to %TEMP%\Temp1_<name>.zip\; 7-Zip and WinRAR use
+    // %TEMP%\7z* and %TEMP%\Rar$*.
+    static bool InsideArchive(string root)
+    {
+        string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\') + "\\";
+        if (!root.StartsWith(temp, StringComparison.OrdinalIgnoreCase)) return false;
+        string rest = root.Substring(temp.Length);
+        return rest.StartsWith("Temp", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("7z", StringComparison.OrdinalIgnoreCase)
+            || rest.StartsWith("Rar$", StringComparison.OrdinalIgnoreCase) || rest.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     static bool Russian
