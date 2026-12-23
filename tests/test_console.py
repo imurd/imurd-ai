@@ -34,8 +34,16 @@ def feed(monkeypatch, *answers):
 
 
 def test_defaults_follow_the_model_and_pc(options):
-    assert [k for k, _, _ in options.rows()] == ["moe", "mtp", "ngram", "q8", "disk"]
-    assert options.state == {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "ctx": 24576}
+    assert [k for k, _, _ in options.rows()] == ["moe", "mtp", "ngram", "q8", "disk", "web"]
+    assert options.state == {
+        "moe": True,
+        "mtp": True,
+        "ngram": True,
+        "q8": True,
+        "disk": False,
+        "web": False,
+        "ctx": 24576,
+    }
     assert options.args() == [
         "--fit",
         "on",
@@ -57,8 +65,8 @@ def test_defaults_follow_the_model_and_pc(options):
         (["1", ""], [], ["--moe-cache-fit"]),
         (["4", ""], [], ["-ctk", "q8_0"]),
         (["5", ""], ["--cache-disk", "--cache-disk-min-tokens"], []),
-        (["6", ""], ["32768"], ["24576"]),
-        (["6", "6", ""], ["65536"], []),
+        (["7", ""], ["32768"], ["24576"]),
+        (["7", "7", ""], ["65536"], []),
     ],
     ids=["moe-off", "q8-off", "disk-on", "ctx-up", "ctx-up-twice"],
 )
@@ -70,7 +78,7 @@ def test_checklist_changes_the_profile(monkeypatch, options, answers, has, lacks
     assert all(a not in args for a in lacks), args
 
 
-@pytest.mark.parametrize("answer, result", [("q", False), ("7", "model"), ("x", None)])
+@pytest.mark.parametrize("answer, result", [("q", False), ("8", "model"), ("x", None)])
 def test_checklist_quit_and_model(monkeypatch, options, answer, result):
     feed(monkeypatch, answer, "")
     assert console.checklist(options) == (True if result is None else result)
@@ -81,7 +89,7 @@ def test_options_hidden_when_build_or_model_lacks_them(monkeypatch, options):
     monkeypatch.setattr(core, "drafter", lambda m: None)
     monkeypatch.setattr(console, "help_text", lambda exe: "")
     plain = console.Options(HW, options.exe, options.model, "cuda")
-    assert [k for k, _, _ in plain.rows()] == ["ngram", "q8"]
+    assert [k for k, _, _ in plain.rows()] == ["ngram", "q8", "web"]
     assert "--moe-cache-fit" not in plain.args() and "--cache-disk" not in plain.args()
 
 
@@ -117,7 +125,7 @@ def test_project_applies_only_after_yes(monkeypatch, tmp_path, answer, applied):
     copy = tmp_path / "job" / "project"
     calls = []
     monkeypatch.setattr(console.companions, "missing", lambda: [])
-    monkeypatch.setattr(console.work, "prepare", lambda *a: copy)
+    monkeypatch.setattr(console.work, "prepare", lambda *a, **k: copy)
     monkeypatch.setattr(console.work, "command", lambda interactive: ["opencode"])
     monkeypatch.setattr(console.work, "environment", lambda folder: {})
     monkeypatch.setattr(console.work, "changes", lambda folder: " index.html | 3 ++-")
@@ -162,3 +170,13 @@ def test_chat_list_puts_the_chosen_model_first(monkeypatch, options, tmp_path):
     # The chosen model keeps the window of the checklist; another one the window this PC has room for with it.
     assert "24576" in entries[0][2] and "--moe-cache-fit" in entries[0][2]
     assert "16384" in entries[1][2] and "--moe-cache-fit" not in entries[1][2]
+
+
+@pytest.mark.parametrize(
+    "web, mode, rule",
+    [(False, "assist", "deny"), (True, "assist", "ask"), (True, "dev", "deny"), (True, "read", "deny")],
+)
+def test_web_reading_only_when_allowed_and_asked(web, mode, rule):
+    rules = console.work.settings("m", "http://x", 8192, mode, web=web)["permissions"]
+    assert [r["effect"] for r in rules if r["action"] == "webfetch"] == [rule]
+    assert [r["effect"] for r in rules if r["action"] == "websearch"] == ["deny"]

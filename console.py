@@ -69,6 +69,7 @@ class Options:
             "ngram": core.CFG.get("ngram", True),
             "q8": saved.get("q8", "q8_0" in base),
             "disk": saved.get("disk", False),
+            "web": core.CFG.get("console", {}).get("web", False),
             "ctx": saved.get("ctx", ctx),
         }
 
@@ -85,6 +86,9 @@ class Options:
         rows.append(("q8", tr("Сжатый кеш q8_0"), tr("окно в 2 раза больше в той же памяти")))
         if "--cache-disk" in self.flags:
             rows.append(("disk", tr("Кеш запросов на диске"), tr("повторный запуск 0.2 с вместо 15 с на Qwen4")))
+        rows.append(
+            ("web", tr("Агент читает страницы в интернете"), tr("свежая документация; код может уйти в запросе"))
+        )
         return rows
 
     def args(self, model=None):
@@ -116,7 +120,9 @@ class Options:
 
     def save(self):
         core.CFG["mtp"], core.CFG["ngram"] = self.state["mtp"], self.state["ngram"]
-        core.CFG["console"] = {k: self.state[k] for k in ("moe", "q8", "disk", "ctx")} | {"model": str(self.model)}
+        core.CFG["console"] = {k: self.state[k] for k in ("moe", "q8", "disk", "ctx", "web")} | {
+            "model": str(self.model)
+        }
         core.PROFILES[PROFILE] = self.args()
         core.save_settings()
 
@@ -224,7 +230,7 @@ def tail(server):
     return "\n".join(server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:]) if server.log else ""
 
 
-def project(model_id, ctx):
+def project(model_id, ctx, web=False):
     """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes."""
     say()
     answer = ask(tr("Папка проекта (вставьте путь; Enter — новая страница; q — выход): ")).strip('"')
@@ -245,7 +251,13 @@ def project(model_id, ctx):
     task = tr(
         "Работа с проектом вместе с человеком. Выполняй его просьбы правками файлов этой папки и объясняй, что сделал."
     )
-    folder = work.prepare(source, model_id, core.URL, ctx, "assist", task, progress)
+    folder = work.prepare(source, model_id, core.URL, ctx, "assist", task, progress, web=web)
+    if web:
+        say(
+            tr(
+                "Чтение страниц разрешено: OpenCode спросит перед каждой страницей. Не соглашайтесь, если в адресе есть код или данные проекта."
+            )
+        )
     say(tr("OpenCode открывается в копии проекта. Ваша папка не меняется, пока вы не согласитесь."))
     say(tr("Пишите, что сделать. Выход из OpenCode: Ctrl+C."))
     time.sleep(1)
@@ -315,7 +327,7 @@ def main(argv=()):
         say(tr("Модель меняется в списке над чатом: остальные модели загружаются по выбору."))
         webbrowser.open(core.URL)
         ctx = router.context(model_id)
-        while project(model_id, ctx):
+        while project(model_id, ctx, options.state["web"]):
             pass
         return 0
     except KeyboardInterrupt:

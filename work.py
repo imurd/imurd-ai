@@ -337,7 +337,7 @@ def config_written(folder):
     ]
 
 
-def settings(model, url, ctx, mode, test="no", locked=(), checks=()):
+def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
     access = "ask" if mode == "assist" else "deny" if mode == "read" else "allow"
     rules = [
         dict(action=k, resource="*", effect=v)
@@ -345,7 +345,9 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=()):
             ("external_directory", "deny"),
             ("edit", access),
             ("shell", "ask" if mode == "assist" else "deny"),
-            ("webfetch", "deny"),
+            # Reading a web page sends its address, and whatever the model puts in it, to the site: only in the
+            # interactive mode, when the person allowed it, and each page is asked for.
+            ("webfetch", "ask" if web and mode == "assist" else "deny"),
             ("websearch", "deny"),
             ("subagent", "deny"),
             # execute runs scripts with fetch: network access past the two rules above. It also costs 10K characters per
@@ -465,6 +467,7 @@ def prepare(
     facts=False,
     harness="opencode",
     accept=False,
+    web=False,
 ):
     if not shutil.which("git"):
         raise ValueError(tr("Не найден Git. Его можно установить кнопкой на вкладке «Задача»."))
@@ -505,7 +508,8 @@ def prepare(
             (root / "accept.txt").write_text(rescue.summary(folder), encoding="utf8")
     # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
     (root / "opencode.json").write_text(
-        json.dumps(settings(model, url, ctx, mode, test, locked, checks), ensure_ascii=False, indent=2), encoding="utf8"
+        json.dumps(settings(model, url, ctx, mode, test, locked, checks, web), ensure_ascii=False, indent=2),
+        encoding="utf8",
     )
     (folder / "LOCALAI_JOB.md").write_text(task, encoding="utf8")
     git(folder, "init", "-q", "-b", "baseline")

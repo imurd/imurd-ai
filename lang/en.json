@@ -1154,5 +1154,8 @@
 "Порт {port} занят другой программой.": "Port {port} is taken by another program.",
 "Модель не загрузилась: ": "The model did not load: ",
 "знания до {m}": "knowledge up to {m}",
-"дата знаний не указана, выпуск {m}": "knowledge cutoff not published, released {m}"
+"дата знаний не указана, выпуск {m}": "knowledge cutoff not published, released {m}",
+"Агент читает страницы в интернете": "The agent reads web pages",
+"свежая документация; код может уйти в запросе": "fresh documentation; code may leave in a request",
+"Чтение страниц разрешено: OpenCode спросит перед каждой страницей. Не соглашайтесь, если в адресе есть код или данные проекта.": "Reading pages is allowed: OpenCode asks before each page. Say no if the address holds code or data of the project."
 }
