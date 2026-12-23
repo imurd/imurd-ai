@@ -1,0 +1,187 @@
+"""Several models behind one llama-server (router mode): its web chat gets a list of models, each named with what it is
+good for, and loads the chosen one on demand, one at a time. The launch options of the console apply to every model
+that can use them. Only the models of this program are listed: the shared cache of llama.cpp is left out."""
+
+import json
+import re
+import socket
+import subprocess
+import time
+import urllib.parse
+from datetime import datetime
+from pathlib import Path
+
+import children
+import core
+import hardware
+from i18n import tr
+
+PRESET = "models.ini"
+# Short llama-server options of the profiles and their long names, which a preset uses as keys.
+LONG = {
+    "-c": "ctx-size",
+    "-ctk": "cache-type-k",
+    "-ctv": "cache-type-v",
+    "-fa": "flash-attn",
+    "-t": "threads",
+    "-tb": "threads-batch",
+    "-np": "parallel",
+    "-ngl": "gpu-layers",
+    "-b": "batch-size",
+    "-ub": "ubatch-size",
+    "-md": "model-draft",
+    "-mm": "mmproj",
+    "-dev": "device",
+}
+
+
+def short_name(path):
+    """Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf → Qwen4 35B A3B · Q4_K_M."""
+    stem = core.PART.sub("", Path(path).name)
+    stem = re.sub(r"\.gguf$", "", stem, flags=re.I)
+    quant = re.search(r"[-_.]((?:I?Q\d[\w]*)|F16|BF16|F32)$", stem, re.I)
+    base = stem[: quant.start()] if quant else stem
+    return base.replace("-", " ").replace("_", " ").strip() + (" · " + quant[1] if quant else "")
+
+
+def entry_of(path):
+    """The catalog entry of a downloaded model, or None for a model of another source."""
+    name = core.PART.sub("", Path(path).name)
+    return next((e for e in hardware.CATALOG if core.PART.sub("", e["file"]) == name), None)
+
+
+def title(path):
+    """The name in the chat's list: the model, what it is good for and the computer it needs."""
+    entry = entry_of(path)
+    suits = hardware.suits(Path(path).name)
+    parts = [suits[0]] if suits else []
+    if entry:
+        parts.append(entry["note"])
+    text = short_name(path) + (" — " + " · ".join(parts) if parts else "")
+    # A section name of the preset ends at "]" and a line break.
+    return re.sub(r"[\]\[\r\n]", " ", text)
+
+
+def options(args):
+    """A profile as preset lines: -c 32768 → ctx-size = 32768, a flag without a value → name = true."""
+    lines, i = [], 0
+    while i < len(args):
+        key = args[i]
+        nxt = args[i + 1] if i + 1 < len(args) else None
+        # A value follows unless the next item is an option; -1 is a value.
+        value = nxt if nxt is not None and (not nxt.startswith("-") or re.fullmatch(r"-\d+(\.\d+)?", nxt)) else None
+        name = LONG.get(key, key.lstrip("-"))
+        lines.append(f"{name} = {value if value is not None else 'true'}")
+        i += 2 if value is not None else 1
+    return lines
+
+
+def preset(entries):
+    """The text of models.ini for [(title, model path, llama-server arguments)]."""
+    blocks = []
+    for name, path, args in entries:
+        blocks.append("\n".join([f"[{name}]", f"model = {path}", *options(args)]))
+    return "\n\n".join(blocks) + "\n"
+
+
+def model_args(model, profile):
+    """Arguments of one model as core.Server would start it: its profile, MTP and n-gram, the picture projector."""
+    proj = core.projector(model) if not {"--mmproj", "-mm", "--no-mmproj"} & set(profile) else None
+    return [
+        "-np",
+        "1",
+        *(["--mmproj", str(proj)] if proj else []),
+        *core.speculation(model, profile),
+        *([] if "-fa" in profile or "--flash-attn" in profile else ["-fa", "auto"]),
+        *profile,
+    ]
+
+
+class Router:
+    """llama-server in router mode, started and stopped like core.Server."""
+
+    proc = None
+    log = None
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self, exe, entries):
+        with socket.socket() as s:
+            s.settimeout(0.35)
+            if s.connect_ex(("127.0.0.1", core.PORT)) == 0:
+                raise ValueError(tr("Порт {port} занят другой программой.", port=core.PORT))
+        path = core.HOME / PRESET
+        path.write_text(preset(entries), encoding="utf8")
+        # An empty folder as the cache of llama.cpp: its list holds only the models of this program.
+        cache = core.HOME / "router-cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        args = [
+            str(exe),
+            "--models-preset",
+            str(path),
+            "--models-max",
+            "1",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(core.PORT),
+        ]
+        core.LOGS.mkdir(parents=True, exist_ok=True)
+        self.log = core.LOGS / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-router.log")
+        env = dict(__import__("os").environ, LLAMA_CACHE=str(cache))
+        with self.log.open("wb") as f:
+            self.proc = subprocess.Popen(
+                args,
+                cwd=Path(exe).parent,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=f,
+                stderr=subprocess.STDOUT,
+                **children.options(),
+            )
+        children.bind(self.proc)
+
+    def stop(self):
+        if self.alive():
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        self.proc = None
+
+
+def listed():
+    """{name: status} of the models the router knows."""
+    return {m["id"]: m.get("status", {}).get("value") for m in core.api("/v1/models", None, 5)["data"]}
+
+
+def load(name, wait=300, report=lambda text: None, alive=lambda: True):
+    """Loads a model of the list and waits until it answers."""
+    core.api("/models/load", {"model": name}, 30)
+    start = time.monotonic()
+    while time.monotonic() - start < wait:
+        if not alive():
+            raise RuntimeError(tr("Сервер остановился"))
+        state = listed().get(name)
+        if state == "loaded":
+            return
+        if state in ("failed", "error"):
+            raise RuntimeError(tr("Модель не загрузилась: ") + name)
+        report(int(time.monotonic() - start))
+        time.sleep(1)
+    raise TimeoutError(tr("Модель не загрузилась за {s} с: ", s=wait) + name)
+
+
+def context(name):
+    props = core.api("/props?model=" + urllib.parse.quote(name), None, 10)
+    return int(props.get("default_generation_settings", {}).get("n_ctx") or props.get("n_ctx") or 0)
+
+
+def ready():
+    try:
+        return isinstance(core.api("/v1/models", None, 2).get("data"), list)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return False

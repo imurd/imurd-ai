@@ -16,6 +16,7 @@ import core
 import hardware
 import i18n
 import provision
+import router
 import starters
 import work
 from i18n import tr
@@ -86,21 +87,28 @@ class Options:
             rows.append(("disk", tr("Кеш запросов на диске"), tr("повторный запуск 0.2 с вместо 15 с на Qwen4")))
         return rows
 
-    def args(self):
-        """The profile of the console from the profile of this PC and the checklist."""
+    def args(self, model=None):
+        """The profile from the profile of this PC and the checklist: of the chosen model, or of another model of the
+        chat's list, which keeps the window this PC has room for with it."""
+        other = model is not None and Path(model) != Path(self.model)
+        base = (
+            hardware.profile(self.hw, self.backend, core.resident_size(model) / hardware.GIB)[1] if other else self.base
+        )
+        ctx = int(base[base.index("-c") + 1]) if other and "-c" in base else self.state["ctx"]
+        moe = provision.is_moe(model) if other else self.moe
         # The profile of this PC without the window and the cache type: the checklist sets them.
-        args, it = [], iter(self.base)
+        args, it = [], iter(base)
         for a in it:
             if a in ("-c", "-ctk", "-ctv"):
                 next(it, None)
             else:
                 args.append(a)
-        args += ["-c", str(self.state["ctx"])]
+        args += ["-c", str(ctx)]
         if self.state["q8"]:
             args += ["-ctk", "q8_0", "-ctv", "q8_0"]
             if "-fa" not in args:
                 args += ["-fa", "on"]
-        if self.state["moe"] and any(k == "moe" for k, _, _ in self.rows()):
+        if self.state["moe"] and moe and "--moe-cache-fit" in self.flags:
             args.append("--moe-cache-fit")
         if self.state["disk"] and any(k == "disk" for k, _, _ in self.rows()):
             args += ["--cache-disk", str(core.HOME / "prompt-cache"), "--cache-disk-min-tokens", "512"]
@@ -176,19 +184,43 @@ def progress(text):
     say("  " + str(text))
 
 
-def start_server(server, selection):
-    say(tr("Запускаю модель…"))
-    server.start(selection)
-    for i in range(360):
+def chat_list(options, model):
+    """(title, path, arguments) of every model of this program for the chat's list, the chosen one first."""
+    paths = [model, *[p for p in core.models() if p != model]]
+    entries, seen = [], set()
+    for p in paths:
+        name = router.title(p)
+        n = 2
+        while name in seen:
+            name, n = f"{router.title(p)} ({n})", n + 1
+        seen.add(name)
+        entries.append((name, p, router.model_args(p, options.args(p))))
+    return entries
+
+
+def start_router(server, exe, entries, name):
+    say(tr("Запускаю сервер…"))
+    server.start(exe, entries)
+    for _ in range(60):
         if not server.alive():
-            tail = server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:] if server.log else []
-            raise RuntimeError(tr("Сервер остановился:\n") + "\n".join(tail))
-        if core.ready():
-            return
-        if i and i % 10 == 0:
-            say(tr("  загрузка… {s} с", s=i // 2))
+            raise RuntimeError(tr("Сервер остановился:\n") + tail(server))
+        if router.ready():
+            break
         time.sleep(0.5)
-    raise TimeoutError(tr("Модель не загрузилась за 3 минуты. Лог: ") + str(server.log))
+    say(tr("Загружаю {name}…", name=name))
+
+    def report(s):
+        if s and s % 10 == 0:
+            say(tr("  загрузка… {s} с", s=s))
+
+    try:
+        router.load(name, report=report, alive=server.alive)
+    except (RuntimeError, TimeoutError) as e:
+        raise RuntimeError(str(e) + "\n" + tail(server)) from None
+
+
+def tail(server):
+    return "\n".join(server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:]) if server.log else ""
 
 
 def project(model_id, ctx):
@@ -251,7 +283,7 @@ def main(argv=()):
     exe = Path(prefs["exe"]) if prefs.get("exe") and Path(prefs["exe"]).is_file() else next(iter(core.servers()), None)
     backend = (hardware.build_backend(exe.parent) if exe else None) or hardware.choose(hw)[0]
     model = Path(prefs["model"]) if prefs.get("model") and Path(prefs["model"]).is_file() else None
-    server = core.Server()
+    server = router.Router()
 
     def get(picked):
         if isinstance(picked, dict):
@@ -275,12 +307,13 @@ def main(argv=()):
             model = get(choose_model(hw, backend, model)) or model
         options.save()
         core.save(core.STATE, dict(prefs, exe=str(exe), model=str(model), profile=PROFILE))
-        start_server(server, (exe, model, PROFILE))
-        say(tr("Сервер готов · чат открыт в браузере: ") + core.URL)
+        entries = chat_list(options, model)
+        model_id = entries[0][0]
+        start_router(server, exe, entries, model_id)
+        say(tr("Чат открыт в браузере: ") + core.URL)
+        say(tr("Модель меняется в списке над чатом: остальные модели загружаются по выбору."))
         webbrowser.open(core.URL)
-        model_id = core.api("/v1/models", None, 8)["data"][0]["id"]
-        props = core.api("/props", timeout=8)
-        ctx = int(props.get("default_generation_settings", {}).get("n_ctx") or props.get("n_ctx") or 0)
+        ctx = router.context(model_id)
         while project(model_id, ctx):
             pass
         return 0

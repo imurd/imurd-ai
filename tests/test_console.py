@@ -146,3 +146,19 @@ def test_missing_folder_is_reported(monkeypatch, tmp_path):
     feed(monkeypatch, str(tmp_path / "nope"))
     assert console.project("model", 32768) is True
     assert not Path(tmp_path / "nope").exists()
+
+
+def test_chat_list_puts_the_chosen_model_first(monkeypatch, options, tmp_path):
+    other = tmp_path / "a" / "m.gguf"
+    third = tmp_path / "b" / "m.gguf"
+    monkeypatch.setattr(core, "models", lambda: [other, options.model, third])
+    monkeypatch.setattr(console.router, "model_args", lambda path, args: args)
+    monkeypatch.setattr(console.provision, "is_moe", lambda m: Path(m) == options.model)
+    monkeypatch.setattr(console.hardware, "profile", lambda hw, b, gib: ("PC", ["--fit", "on", "-c", "16384"]))
+    entries = console.chat_list(options, options.model)
+    assert [p for _, p, _ in entries] == [options.model, other, third]
+    names = [n for n, _, _ in entries]
+    assert len(set(names)) == 3 and names[2].endswith("(3)"), names
+    # The chosen model keeps the window of the checklist; another one the window this PC has room for with it.
+    assert "24576" in entries[0][2] and "--moe-cache-fit" in entries[0][2]
+    assert "16384" in entries[1][2] and "--moe-cache-fit" not in entries[1][2]
