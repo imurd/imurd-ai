@@ -93,3 +93,22 @@ def test_load_stops_waiting_when_the_model_failed(monkeypatch):
     monkeypatch.setattr(router.time, "sleep", lambda s: pytest.fail("waited"))
     with pytest.raises(RuntimeError, match="M$"):
         router.load("M — note")
+
+
+@pytest.mark.parametrize(
+    "args, text",
+    [
+        (["llama-server.exe", "--models-preset", "{home}/models.ini"], "другом окне"),
+        (["C:/x/llama-server.exe", "-m", "a.gguf"], "другим llama-server"),
+        (["nginx.exe"], "другой программой"),
+    ],
+)
+def test_busy_says_who_holds_the_port(monkeypatch, tmp_path, args, text):
+    import psutil
+
+    monkeypatch.setattr(router.core, "HOME", tmp_path)
+    conn = type("C", (), {"laddr": type("A", (), {"port": 8080})(), "status": psutil.CONN_LISTEN, "pid": 7})()
+    monkeypatch.setattr(psutil, "net_connections", lambda kind: [conn])
+    proc = type("P", (), {"cmdline": lambda self: [a.format(home=tmp_path) for a in args]})()
+    monkeypatch.setattr(psutil, "Process", lambda pid: proc)
+    assert text in router.busy(8080)
