@@ -69,12 +69,15 @@ def mtp():
         assert core.drafter(plain) is None and core.drafter(d/'missing.gguf') is None
         saved=dict(core.CFG)
         try:
-            core.CFG['mtp']=False
+            core.CFG['mtp']=False;core.CFG['ngram']=False
             assert core.speculation(inside,[])==[]
+            core.CFG.pop('ngram')
+            # N-gram drafting needs no layer: every model gets it, alone or after MTP.
+            assert core.speculation(inside,[])==['--spec-type','ngram-mod']==core.speculation(plain,[])
             # On by default: no "mtp" in settings.json drafts too.
             core.CFG.pop('mtp',None)
-            assert core.speculation(inside,['-c','4096'])==['--spec-type','draft-mtp','--spec-draft-n-max','3']
-            core.CFG['mtp_draft']=2
+            assert core.speculation(inside,['-c','4096'])==['--spec-type','draft-mtp,ngram-mod','--spec-draft-n-max','3']
+            core.CFG['mtp_draft']=2;core.CFG['ngram']=False
             assert core.speculation(beside,[])==['--spec-type','draft-mtp','--spec-draft-n-max','2','--model-draft',str(d/'b'/'mtp-Beside-Q8_0.gguf')]
             assert core.speculation(plain,[])==[] and core.speculation(inside,['--spec-type','none'])==[]
         finally:

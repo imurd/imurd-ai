@@ -42,7 +42,7 @@ async def main(t):
         w('prompt').value='Привет'
         await app.chat()
         assert app.dialog[-1]=={'role':'assistant','content':'Привет'},app.dialog
-        assert seen[-1]['chat_template_kwargs']=={'enable_thinking':True} and seen[-1]['max_tokens']==8192,seen[-1]
+        assert seen[-1]['chat_template_kwargs']=={'enable_thinking':True} and seen[-1]['max_tokens']==8192 and seen[-1]['thinking_budget_tokens']==6144,seen[-1]
         assert all('хм' not in m['content'] for m in app.dialog)
         script['mode']='think'
         w('prompt').value='Сложный вопрос'
@@ -53,11 +53,16 @@ async def main(t):
         w('nothink').value=True
         w('prompt').value='Быстро'
         await app.chat()
-        assert seen[-1]['chat_template_kwargs']=={'enable_thinking':False} and seen[-1]['max_tokens']==1024
+        assert seen[-1]['chat_template_kwargs']=={'enable_thinking':False} and seen[-1]['max_tokens']==1024 and 'thinking_budget_tokens' not in seen[-1]
         assert app.dialog[-1]['content']=='Привет' and len(app.dialog)==4
         print('chat PASS')
         # The dialog is in chat.json; the next start shows it and the model sees it.
         assert len(chatlog.load())==4
+        # The window keeps its start for three questions in a row (five at first), then moves by six messages: the server's cache stays valid.
+        d=[{'role':('user','assistant')[i%2],'content':str(i)} for i in range(30)]
+        starts=[chatlog.window(d[:n])[0]['content'] for n in range(2,31,2)]
+        assert starts==['0']*5+['6']*3+['12']*3+['18']*3+['24'],starts
+        assert all(6<=len(chatlog.window(d[:n]))<=11 for n in range(6,31)) and chatlog.window(d[:4])==d[:4]
     app=manager.Manager()
     proj=t/'proj';(proj/'src').mkdir(parents=True);(proj/'node_modules').mkdir()
     (proj/'src'/'calc.py').write_text('def add(a,b):\n    return a-b\n',encoding='utf8')

@@ -119,15 +119,19 @@ def drafter(p):
     return None
 
 def speculation(model,profile):
-    """llama-server arguments for MTP drafting when the model has the layer, unless settings.json says "mtp": false.
-    On by default since the ISTA Q3_K bench: 28/30 with it against 26/30 without, tasks 11-13 % faster.
-    A profile with its own speculative settings is left alone. Every drafted token is checked by the model itself, so
-    the quality is the same; the wording may differ a little, since checking a batch of tokens rounds differently."""
-    if not CFG.get('mtp',True) or SPEC_FLAGS&set(profile):return []
-    found=drafter(model)
-    if not found:return []
-    n=str(int(CFG.get('mtp_draft',3)))
-    return ['--spec-type','draft-mtp','--spec-draft-n-max',n,*(['--model-draft',str(found[1])] if found[0]=='sidecar' else [])]
+    """llama-server arguments for drafting: MTP when the model has the layer, unless settings.json says "mtp": false,
+    and n-gram drafting from the text already in the conversation, unless it says "ngram": false.
+    MTP is on by default since the ISTA Q3_K bench: 28/30 with it against 26/30 without, tasks 11-13 % faster.
+    N-gram drafting (bench/spec_speed.py): a file given back with a small change came 6.1 times faster on gemma-4-E4B
+    and 2 times on ISTA Q3_K, 1.33 times on top of MTP; new text kept its speed. That is what an agent does when it
+    rewrites a file. A profile with its own speculative settings is left alone. Every drafted token is checked by the
+    model itself, so the quality is the same; the wording may differ a little, since a checked batch rounds differently."""
+    if SPEC_FLAGS&set(profile):return []
+    found=drafter(model) if CFG.get('mtp',True) else None
+    kinds=(['draft-mtp'] if found else [])+(['ngram-mod'] if CFG.get('ngram',True) else [])
+    if not kinds:return []
+    return ['--spec-type',','.join(kinds),*(['--spec-draft-n-max',str(int(CFG.get('mtp_draft',3)))] if found else []),
+        *(['--model-draft',str(found[1])] if found and found[0]=='sidecar' else [])]
 
 def models():
     # Models of LM Studio and Ollama are run in place: no copy, no second download.

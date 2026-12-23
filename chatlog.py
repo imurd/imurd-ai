@@ -25,6 +25,13 @@ def save(dialog,path=None):
     tmp.write_text(json.dumps(dialog[-KEEP:],ensure_ascii=False,indent=1),encoding='utf8')
     tmp.replace(path)
 
+def window(dialog,least=6,step=6):
+    """The part of the dialog the model sees: from least to least+step-1 newest messages. The start moves in steps,
+    not with every question, so the server finds the same beginning as last time and reads only the new part.
+    A window that slid by one question each time made it read the whole dialog again for every answer."""
+    start=max(0,(len(dialog)-least)//step*step)
+    return dialog[start:]
+
 def sendable(dialog):
     """Only what the server accepts. The text of a file goes only with the newest question that names one: earlier
     files are named, so the window is not spent on them twice."""

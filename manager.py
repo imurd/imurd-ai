@@ -30,6 +30,9 @@ import system
 def bar(*items):
     return Horizontal(*(Button(label,id=key,variant='success' if key in ('start','send','save','bench') else 'default') for key,label in items))
 
+# Put before the end of thinking when its budget is spent, so the answer follows on from it.
+BUDGET_NOTE='\n\nTime is up for thinking: I write the answer now.\n'
+
 class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,storage.Storage,Layout,App):
     CSS="""
     Screen {background:#0c1523}
@@ -718,7 +721,7 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
             # The files stay in the dialog: follow-up questions see them without attaching them again.
             self.pick_chat_files([])
         else:message={'role':'user','content':text}
-        convo=self.dialog[-8:]+[message]
+        convo=chatlog.window(self.dialog)+[message]
         box.write(chatlog.shown(message))
         output=[]
         thinking=[]
@@ -744,6 +747,9 @@ class Manager(brief.Brief,firstrun.Wizard,profiles.Editor,projects.Projects,stor
         request={'model':self.s.active[1].stem,'messages':chatlog.sendable(convo),'stream':True,
             'max_tokens':max(1024,min(8192,(self.limit or 4096)//4)) if think else 1024,
             'chat_template_kwargs':{'enable_thinking':think}}
+        # Thinking may take three quarters of the limit; then llama.cpp closes it and the model answers with the rest,
+        # instead of spending the whole limit on thoughts and giving no answer.
+        if think:request.update(thinking_budget_tokens=request['max_tokens']*3//4,reasoning_budget_message=BUDGET_NOTE)
         await asyncio.to_thread(api,'/v1/chat/completions',request,600,receive)
         if output:
             self.dialog=self.dialog+[message,{'role':'assistant','content':''.join(output)}]
