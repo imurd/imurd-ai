@@ -45,6 +45,18 @@ def script_ok(text):
     bare=re.sub(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`|//[^\n]*','',text)
     return all(bare.count(a)==bare.count(b) for a,b in ('{}','()','[]'))
 
+def requirements(task,ask,limit=12):
+    """Every requirement of the task that can be checked on the result, one short phrase each; [] when the answer is
+    not a list. The bench showed why: a check written straight from the task left out «the form hides»."""
+    prompt=tr('Выпиши все требования задачи, которые можно проверить у готового результата, по одному на строку: что должно быть '
+        'и как оно должно себя вести, включая то, что должно исчезнуть, скрыться или не происходить. Каждое требование — одна короткая фраза '
+        'словами задачи. Не пропускай ни одного и не добавляй того, чего в задаче нет. Ответь только JSON-массивом строк.')
+    text=ask([{'role':'user','content':prompt+'\n\n# '+tr('Задача')+'\n'+task}],800,0.1)
+    m=re.search(r'\[.*\]',text,re.S)
+    try:items=json.loads(m[0]) if m else []
+    except ValueError:items=[]
+    return [str(x).strip()[:200] for x in items if isinstance(x,str) and x.strip()][:limit] if isinstance(items,list) else []
+
 def write_accept(folder,task,ask=None):
     """Writes the acceptance check into the copy and returns its file name, or '' when none fits or the model's
     answer is not usable. ask: the chat call, brief.ask unless a test replaces it."""
@@ -53,6 +65,9 @@ def write_accept(folder,task,ask=None):
     which=kind(folder,task)
     if which is None:return ''
     context=brief.digest(folder,6000)
+    listed=requirements(task,ask)
+    # Kept beside the copy, for the job card: what the work is judged by.
+    (folder.parent/'requirements.json').write_text(json.dumps(listed,ensure_ascii=False),encoding='utf8')
     if which=='python':
         prompt=tr('Ниже обзор проекта и задача для ИИ-агента. Агент ещё не начал работу. Напиши файл {name} на unittest: '
             'от 2 до 6 коротких тестов, которые проверяют только то, что прямо сказано в задаче (имена функций и файлов, '
@@ -65,7 +80,11 @@ def write_accept(folder,task,ask=None):
             'только то, что прямо сказано в задаче: есть ли нужные элементы, текст, реакция на клик или клавишу. '
             'Каждую проверку оберни в try; при несоответствии вызывай console.error("{fail}: что не так"). '
             'Не проверяй цвета, размеры и тексты, которых нет в задаче. Без внешних библиотек. Не длиннее 60 строк. Ответь только кодом.',name=ACCEPT_JS,fail=ACCEPT_FAIL)
-    text=fence(ask([{'role':'user','content':prompt+'\n\n# '+tr('Проект')+'\n'+context+'\n\n# '+tr('Задача')+'\n'+task}],3000))
+    if listed:
+        prompt+=tr(' Проверь каждое требование из списка ниже, ни одного не пропусти: это важнее ограничения на число тестов, '
+            'можно до 100 строк. Сообщение об ошибке начинай с номера требования.')
+    block=('\n\n# '+tr('Требования')+'\n'+'\n'.join(f'{i}. {r}' for i,r in enumerate(listed,1))) if listed else ''
+    text=fence(ask([{'role':'user','content':prompt+'\n\n# '+tr('Проект')+'\n'+context+'\n\n# '+tr('Задача')+'\n'+task+block}],3000))
     if which=='python':
         try:tree=ast.parse(text)
         except SyntaxError:return ''
@@ -73,13 +92,18 @@ def write_accept(folder,task,ask=None):
         if 'unittest' not in text or not tests:return ''
         name=ACCEPT_PY
     else:
-        if ACCEPT_FAIL not in text or len(text)>12000 or not script_ok(text):return ''
+        if ACCEPT_FAIL not in text or len(text)>16000 or not script_ok(text):return ''
         name=ACCEPT_JS
     (folder/name).write_text(text.rstrip()+'\n',encoding='utf8')
     return name
 
 def summary(folder):
     """One line for the job status: which acceptance checks the agent works against."""
+    try:listed=json.loads((folder.parent/'requirements.json').read_text(encoding='utf8'))
+    except (OSError,ValueError):listed=[]
+    name=ACCEPT_PY if (folder/ACCEPT_PY).is_file() else ACCEPT_JS if (folder/ACCEPT_JS).is_file() else ''
+    if name and listed:
+        return tr('Приёмочная проверка {name} · требований {n}: ',name=name,n=len(listed))+' · '.join(f'{i}) {r}' for i,r in enumerate(listed,1))
     if (folder/ACCEPT_PY).is_file():
         names=re.findall(r'def (test\w+)',(folder/ACCEPT_PY).read_text(encoding='utf8',errors='replace'))
         return tr('Приёмочные тесты {name}: ',name=ACCEPT_PY)+', '.join(names)

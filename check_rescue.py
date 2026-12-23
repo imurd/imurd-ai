@@ -28,13 +28,17 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     asked=[]
     def fake(messages,*a):
         asked.append(messages[0]['content'])
+        if 'Выпиши все требования' in messages[0]['content']:return '["add складывает два числа","add(2,3) возвращает 5"]'
         return ANALYSIS if 'три раза' in messages[0]['content'] else ACCEPT
     brief.ask=fake
 
     folder=work.prepare(src,'m','http://x',16384,'dev','Сделай add в calc.py, которая складывает два числа',log,test='project',accept=True)
     assert (folder/rescue.ACCEPT_PY).is_file() and 'def test_add' in (folder/rescue.ACCEPT_PY).read_text(encoding='utf8')
-    assert 'calc.py' in asked[0] and 'складывает' in asked[0],'the model sees the project and the task'
-    assert 'test_add' in (folder.parent/'accept.txt').read_text(encoding='utf8')
+    # First the requirements from the task alone, then a check for each of them with the project in view.
+    assert 'складывает' in asked[0] and 'calc.py' in asked[1] and '2. add(2,3) возвращает 5' in asked[1],asked[:2]
+    card=(folder.parent/'accept.txt').read_text(encoding='utf8')
+    assert 'требований 2' in card and '1) add складывает два числа' in card,card
+    assert rescue.requirements('t',lambda m,*a:'не список')==[] and rescue.requirements('t',lambda m,*a:'["a",3,""]')==['a']
     rules=json.loads((folder.parent/'opencode.json').read_text(encoding='utf8'))['permissions']
     assert dict(action='edit',resource=rescue.ACCEPT_PY,effect='deny') in rules,'the agent may not change the acceptance check'
     print('acceptance written PASS')

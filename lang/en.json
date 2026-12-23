@@ -1070,5 +1070,9 @@
 "подшаг шага {i} · ": "substep of step {i} · ",
 "разбор и шаги": "analysis and steps",
 "чистая копия": "clean copy",
-"шаг {i} из {n} · ": "step {i} of {n} · "
+"шаг {i} из {n} · ": "step {i} of {n} · ",
+"Выпиши все требования задачи, которые можно проверить у готового результата, по одному на строку: что должно быть и как оно должно себя вести, включая то, что должно исчезнуть, скрыться или не происходить. Каждое требование — одна короткая фраза словами задачи. Не пропускай ни одного и не добавляй того, чего в задаче нет. Ответь только JSON-массивом строк.": "List every requirement of the task that can be checked on the finished result, one per line: what must be there and how it must behave, including what must disappear, hide or not happen. Each requirement is one short phrase in the words of the task. Leave none out and add nothing the task does not say. Answer only with a JSON array of strings.",
+" Проверь каждое требование из списка ниже, ни одного не пропусти: это важнее ограничения на число тестов, можно до 100 строк. Сообщение об ошибке начинай с номера требования.": " Check every requirement of the list below, leave none out: this matters more than the limit on the number of tests, up to 100 lines are fine. Start each error message with the number of the requirement.",
+"Требования": "Requirements",
+"Приёмочная проверка {name} · требований {n}: ": "Acceptance check {name} · {n} requirements: "
 }
