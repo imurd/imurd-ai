@@ -2,7 +2,7 @@
 cd /d "%~dp0"
 rem Portable build: embedded Python next to the app, nothing to install.
 if exist python\python.exe (
- python\python.exe manager.py || goto fail
+ python\python.exe manager.py %* || goto fail
  exit /b 0
 )
 if not exist .venv\Scripts\python.exe (
@@ -13,7 +13,7 @@ fc /b requirements.txt .venv\requirements.txt >nul 2>&1 || (
  .venv\Scripts\python.exe -m pip install -r requirements.txt || goto fail
  copy /y requirements.txt .venv\requirements.txt >nul
 )
-.venv\Scripts\python.exe manager.py || goto fail
+.venv\Scripts\python.exe manager.py %* || goto fail
 exit /b 0
 :fail
 pause

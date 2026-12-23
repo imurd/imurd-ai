@@ -1,0 +1,148 @@
+"""The console start: the checklist, the profile it gives, the choice of a model and one project."""
+
+import signal
+from pathlib import Path
+
+import pytest
+
+import console
+import core
+
+HW = {"ram_gib": 32, "cores": 8, "threads": 16, "gpus": [], "cuda": None}
+FLAGS = "--moe-cache-fit  ...\n--cache-disk PATH ..."
+
+
+@pytest.fixture
+def options(monkeypatch, tmp_path):
+    monkeypatch.setattr(core, "CFG", {"profiles": {}})
+    monkeypatch.setattr(core, "PROFILES", {})
+    monkeypatch.setattr(core, "save_settings", lambda: None)
+    monkeypatch.setattr(console, "help_text", lambda exe: FLAGS)
+    monkeypatch.setattr(console.provision, "is_moe", lambda m: True)
+    monkeypatch.setattr(core, "drafter", lambda m: ("embedded", None))
+    monkeypatch.setattr(core, "resident_size", lambda m: 20 * 2**30)
+    monkeypatch.setattr(
+        console.hardware, "profile", lambda hw, b, gib: ("PC", ["--fit", "on", "-c", "24576", "-ctk", "q8_0"])
+    )
+    return console.Options(HW, tmp_path / "llama-server", tmp_path / "m.gguf", "cuda")
+
+
+def feed(monkeypatch, *answers):
+    it = iter(answers)
+    monkeypatch.setattr(console, "ask", lambda prompt: next(it))
+    monkeypatch.setattr(console, "say", lambda text="": None)
+
+
+def test_defaults_follow_the_model_and_pc(options):
+    assert [k for k, _, _ in options.rows()] == ["moe", "mtp", "ngram", "q8", "disk"]
+    assert options.state == {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "ctx": 24576}
+    assert options.args() == [
+        "--fit",
+        "on",
+        "-c",
+        "24576",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-fa",
+        "on",
+        "--moe-cache-fit",
+    ]
+
+
+@pytest.mark.parametrize(
+    "answers, has, lacks",
+    [
+        (["1", ""], [], ["--moe-cache-fit"]),
+        (["4", ""], [], ["-ctk", "q8_0"]),
+        (["5", ""], ["--cache-disk", "--cache-disk-min-tokens"], []),
+        (["6", ""], ["32768"], ["24576"]),
+        (["6", "6", ""], ["65536"], []),
+    ],
+    ids=["moe-off", "q8-off", "disk-on", "ctx-up", "ctx-up-twice"],
+)
+def test_checklist_changes_the_profile(monkeypatch, options, answers, has, lacks):
+    feed(monkeypatch, *answers)
+    assert console.checklist(options) is True
+    args = options.args()
+    assert all(a in args for a in has), args
+    assert all(a not in args for a in lacks), args
+
+
+@pytest.mark.parametrize("answer, result", [("q", False), ("7", "model"), ("x", None)])
+def test_checklist_quit_and_model(monkeypatch, options, answer, result):
+    feed(monkeypatch, answer, "")
+    assert console.checklist(options) == (True if result is None else result)
+
+
+def test_options_hidden_when_build_or_model_lacks_them(monkeypatch, options):
+    monkeypatch.setattr(console.provision, "is_moe", lambda m: False)
+    monkeypatch.setattr(core, "drafter", lambda m: None)
+    monkeypatch.setattr(console, "help_text", lambda exe: "")
+    plain = console.Options(HW, options.exe, options.model, "cuda")
+    assert [k for k, _, _ in plain.rows()] == ["ngram", "q8"]
+    assert "--moe-cache-fit" not in plain.args() and "--cache-disk" not in plain.args()
+
+
+def test_choices_are_kept_per_model(monkeypatch, options):
+    options.state["moe"] = False
+    options.save()
+    assert core.PROFILES[console.PROFILE] == options.args()
+    again = console.Options(HW, options.exe, options.model, "cuda")
+    assert again.state["moe"] is False
+    other = console.Options(HW, options.exe, options.model.with_name("other.gguf"), "cuda")
+    assert other.state["moe"] is True
+
+
+def test_choose_model(monkeypatch, tmp_path):
+    entries = [{"file": f"m{i}.gguf", "gib": i, "note": "n", "repo": "r/r"} for i in range(1, 4)]
+    rated = [(e, True, True, "") for e in entries]
+    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: (rated, entries[0]))
+    monkeypatch.setattr(console.provision, "local_model", lambda e: None)
+    own = tmp_path / "own.gguf"
+    own.write_bytes(b"GGUF")
+    monkeypatch.setattr(core, "models", lambda: [])
+    for answer, expected in [("", entries[0]), ("2", entries[2]), (str(own), own), ("nonsense", None)]:
+        feed(monkeypatch, answer)
+        assert console.choose_model(HW, "cuda", None) == expected, answer
+    feed(monkeypatch, "")
+    assert console.choose_model(HW, "cuda", own) is None
+
+
+@pytest.mark.parametrize("answer, applied", [("д", True), ("", False), ("n", False)])
+def test_project_applies_only_after_yes(monkeypatch, tmp_path, answer, applied):
+    source = tmp_path / "proj"
+    source.mkdir()
+    copy = tmp_path / "job" / "project"
+    calls = []
+    monkeypatch.setattr(console.companions, "missing", lambda: [])
+    monkeypatch.setattr(console.work, "prepare", lambda *a: copy)
+    monkeypatch.setattr(console.work, "command", lambda interactive: ["opencode"])
+    monkeypatch.setattr(console.work, "environment", lambda folder: {})
+    monkeypatch.setattr(console.work, "changes", lambda folder: " index.html | 3 ++-")
+    monkeypatch.setattr(console.work, "apply_patch", lambda root: calls.append(root) or (source, ""))
+    monkeypatch.setattr(console.time, "sleep", lambda s: None)
+
+    def run(args, cwd, env):
+        # OpenCode runs while Ctrl+C is left to it.
+        assert signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+        assert cwd == copy
+
+    monkeypatch.setattr(console.subprocess, "run", run)
+    feed(monkeypatch, str(source), answer, "n")
+    before = signal.getsignal(signal.SIGINT)
+    assert console.project("model", 32768) is True
+    assert signal.getsignal(signal.SIGINT) is before
+    assert calls == ([copy.parent] if applied else [])
+
+
+def test_project_quit(monkeypatch):
+    feed(monkeypatch, "q")
+    assert console.project("model", 32768) is False
+
+
+def test_missing_folder_is_reported(monkeypatch, tmp_path):
+    feed(monkeypatch, str(tmp_path / "nope"))
+    assert console.project("model", 32768) is True
+    assert not Path(tmp_path / "nope").exists()

@@ -1,0 +1,302 @@
+"""imurd in a plain console: the default start of imurd.exe, start.bat and start.sh. A checklist of the launch
+options this computer gains from, llama-server with its chat in the browser, then projects: OpenCode opens in an
+isolated copy of a folder in this same console, and its edits go into the folder only after a yes.
+Text can be copied and pasted as anywhere in the console. imurd --tui opens the window with tabs."""
+
+import json
+import signal
+import subprocess
+import sys
+import time
+import webbrowser
+from pathlib import Path
+
+import companions
+import core
+import hardware
+import i18n
+import provision
+import starters
+import work
+from i18n import tr
+
+PROFILE = "Console"
+CONTEXTS = (8192, 16384, 24576, 32768, 65536)
+OWN_PAGE = len(starters.STARTERS) - 1
+# Answers in both languages: a Russian keyboard left on gives й for q.
+QUIT = {"q", "exit", tr("й"), tr("выход")}
+YES = {"y", "yes", tr("д"), tr("да")}
+NO = {"n", "no", tr("н"), tr("нет")}
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def ask(prompt):
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return "q"
+
+
+def help_text(exe):
+    """llama-server --help of this build, to offer only the options it has."""
+    try:
+        return subprocess.run([str(exe), "--help"], capture_output=True, text=True, errors="replace", timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+class Options:
+    """The checklist. Choices are kept in settings.json "console"; MTP and n-gram in the keys the server reads."""
+
+    def __init__(self, hw, exe, model, backend):
+        self.hw, self.exe, self.model, self.backend = hw, exe, model, backend
+        self.flags = help_text(exe)
+        self.moe = provision.is_moe(model)
+        self.mtp = core.drafter(model) is not None
+        base = hardware.profile(hw, backend, core.resident_size(model) / hardware.GIB)[1]
+        self.base = base
+        # Choices are remembered for the model they were made with; another model starts from its own defaults.
+        saved = core.CFG.get("console", {})
+        saved = saved if saved.get("model") == str(model) else {}
+        ctx = int(base[base.index("-c") + 1]) if "-c" in base else 16384
+        self.state = {
+            "moe": saved.get("moe", self.moe and backend != "cpu"),
+            "mtp": core.CFG.get("mtp", True),
+            "ngram": core.CFG.get("ngram", True),
+            "q8": saved.get("q8", "q8_0" in base),
+            "disk": saved.get("disk", False),
+            "ctx": saved.get("ctx", ctx),
+        }
+
+    def rows(self):
+        """(key, title, gain) of the options this model and this build can use."""
+        rows = []
+        if self.moe and "--moe-cache-fit" in self.flags:
+            rows.append(
+                ("moe", tr("MoE: эксперты в ОЗУ, остальное в видеопамяти"), tr("обработка запроса ×2.5 на Qwen4"))
+            )
+        if self.mtp:
+            rows.append(("mtp", tr("MTP: модель угадывает следующие токены"), tr("+11–13 %, качество то же")))
+        rows.append(("ngram", tr("n-gram: повторы уже написанного текста"), tr("чтение файлов агентом ×2–6")))
+        rows.append(("q8", tr("Сжатый кеш q8_0"), tr("окно в 2 раза больше в той же памяти")))
+        if "--cache-disk" in self.flags:
+            rows.append(("disk", tr("Кеш запросов на диске"), tr("повторный запуск 0.2 с вместо 15 с на Qwen4")))
+        return rows
+
+    def args(self):
+        """The profile of the console from the profile of this PC and the checklist."""
+        # The profile of this PC without the window and the cache type: the checklist sets them.
+        args, it = [], iter(self.base)
+        for a in it:
+            if a in ("-c", "-ctk", "-ctv"):
+                next(it, None)
+            else:
+                args.append(a)
+        args += ["-c", str(self.state["ctx"])]
+        if self.state["q8"]:
+            args += ["-ctk", "q8_0", "-ctv", "q8_0"]
+            if "-fa" not in args:
+                args += ["-fa", "on"]
+        if self.state["moe"] and any(k == "moe" for k, _, _ in self.rows()):
+            args.append("--moe-cache-fit")
+        if self.state["disk"] and any(k == "disk" for k, _, _ in self.rows()):
+            args += ["--cache-disk", str(core.HOME / "prompt-cache"), "--cache-disk-min-tokens", "512"]
+        return args
+
+    def save(self):
+        core.CFG["mtp"], core.CFG["ngram"] = self.state["mtp"], self.state["ngram"]
+        core.CFG["console"] = {k: self.state[k] for k in ("moe", "q8", "disk", "ctx")} | {"model": str(self.model)}
+        core.PROFILES[PROFILE] = self.args()
+        core.save_settings()
+
+
+def choose_model(hw, backend, current):
+    """The catalog for this PC (recommended first) and the models already on the disk. Returns a path or an entry."""
+    rated, best = hardware.recommend(hw, backend)
+    fits = [e for e, ok, fast, _ in rated if ok and fast and e is not best]
+    offer = [best, *sorted(fits, key=lambda e: -e["gib"])[:3]]
+    here = [p for p in core.models() if p != current][:6]
+    say()
+    say(tr("Модели для этого компьютера:"))
+    for i, e in enumerate(offer, 1):
+        mark = tr(" · рекомендуется") if e is best else ""
+        local = tr(" · скачана") if provision.local_model(e) else tr(" · {gib:.1f} ГиБ", gib=e["gib"])
+        say(f"  {i}  {e['file']}{local}{mark}")
+        say(f"     {e['note']}")
+    for i, p in enumerate(here, len(offer) + 1):
+        say(f"  {i}  {core.model_label(p)}")
+    say(tr("  путь к своему файлу .gguf; Enter — ") + (tr("оставить как есть") if current else tr("рекомендуемая")))
+    answer = ask("> ").strip('"')
+    if not answer:
+        return None if current else best
+    if answer.isdigit() and 1 <= int(answer) <= len(offer) + len(here):
+        n = int(answer) - 1
+        return offer[n] if n < len(offer) else here[n - len(offer)]
+    path = Path(answer).expanduser()
+    if path.suffix.lower() == ".gguf" and path.is_file():
+        return path
+    say(tr("Не понял выбор."))
+    return None
+
+
+def checklist(options):
+    """Shows the options until Enter. Returns False to quit, 'model' to pick another model."""
+    while True:
+        rows = options.rows()
+        say()
+        say(tr("Модель: {name}", name=core.model_label(options.model)))
+        say(tr("Параметры — Enter запускает, номер переключает, q — выход:"))
+        for i, (key, title, gain) in enumerate(rows, 1):
+            say(f" [{'x' if options.state[key] else ' '}] {i}  {title:<44} {gain}")
+        n = len(rows)
+        say(f"     {n + 1}  " + tr("Окно контекста: {k}K", k=options.state["ctx"] // 1024))
+        say(f"     {n + 2}  " + tr("Сменить модель…"))
+        answer = ask("> ").lower()
+        if answer == "":
+            return True
+        if answer in QUIT:
+            return False
+        if not answer.isdigit() or not 1 <= int(answer) <= n + 2:
+            say(tr("Введите номер, Enter или q."))
+            continue
+        k = int(answer)
+        if k <= n:
+            key = rows[k - 1][0]
+            options.state[key] = not options.state[key]
+        elif k == n + 1:
+            options.state["ctx"] = next((c for c in CONTEXTS if c > options.state["ctx"]), CONTEXTS[0])
+        else:
+            return "model"
+
+
+def progress(text):
+    say("  " + str(text))
+
+
+def start_server(server, selection):
+    say(tr("Запускаю модель…"))
+    server.start(selection)
+    for i in range(360):
+        if not server.alive():
+            tail = server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:] if server.log else []
+            raise RuntimeError(tr("Сервер остановился:\n") + "\n".join(tail))
+        if core.ready():
+            return
+        if i and i % 10 == 0:
+            say(tr("  загрузка… {s} с", s=i // 2))
+        time.sleep(0.5)
+    raise TimeoutError(tr("Модель не загрузилась за 3 минуты. Лог: ") + str(server.log))
+
+
+def project(model_id, ctx):
+    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes."""
+    say()
+    answer = ask(tr("Папка проекта (вставьте путь; Enter — новая страница; q — выход): ")).strip('"')
+    if answer.lower() in QUIT:
+        return False
+    if answer:
+        source = Path(answer).expanduser()
+        if not source.is_dir():
+            say(tr("Нет такой папки: ") + str(source))
+            return True
+    else:
+        source, _ = starters.create(OWN_PAGE, None, i18n.LANG)
+        say(tr("Новый проект: ") + str(source))
+    if companions.missing():
+        say(tr("Для проектов нужны Git и OpenCode. Ставлю их в папку программы…"))
+        companions.install(progress)
+        companions.activate()
+    task = tr(
+        "Работа с проектом вместе с человеком. Выполняй его просьбы правками файлов этой папки и объясняй, что сделал."
+    )
+    folder = work.prepare(source, model_id, core.URL, ctx, "assist", task, progress)
+    say(tr("OpenCode открывается в копии проекта. Ваша папка не меняется, пока вы не согласитесь."))
+    say(tr("Пишите, что сделать. Выход из OpenCode: Ctrl+C."))
+    time.sleep(1)
+    # Ctrl+C reaches every program of the console: it closes OpenCode, not imurd.
+    old = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        subprocess.run(work.command(True), cwd=folder, env=work.environment(folder))
+    finally:
+        signal.signal(signal.SIGINT, old)
+    stats = work.changes(folder).strip()
+    if not stats:
+        say(tr("Правок нет. Папка проекта не изменилась."))
+        return True
+    say()
+    say(tr("Правки:"))
+    say(stats)
+    if ask(tr("Перенести правки в {source}? [д/Н] ", source=source)).lower() in YES:
+        target, _ = work.apply_patch(folder.parent)
+        say(tr("Перенесено в ") + str(target))
+        page = Path(target) / "index.html"
+        if page.is_file() and ask(tr("Открыть страницу в браузере? [Д/н] ")).lower() not in NO:
+            webbrowser.open(page.as_uri())
+    else:
+        say(tr("Не перенесено. Копия с правками: ") + str(folder))
+    return True
+
+
+def main(argv=()):
+    core.init()
+    companions.activate()
+    say(f"{core.NAME} {core.VERSION}")
+    say(tr("Определяю оборудование…"))
+    hw = hardware.detect()
+    say(hardware.describe(hw))
+    prefs = json.loads(core.STATE.read_text(encoding="utf8")) if core.STATE.exists() else {}
+    exe = Path(prefs["exe"]) if prefs.get("exe") and Path(prefs["exe"]).is_file() else next(iter(core.servers()), None)
+    backend = (hardware.build_backend(exe.parent) if exe else None) or hardware.choose(hw)[0]
+    model = Path(prefs["model"]) if prefs.get("model") and Path(prefs["model"]).is_file() else None
+    server = core.Server()
+
+    def get(picked):
+        if isinstance(picked, dict):
+            say(tr("Готовлю {file}. Один раз, нужен интернет.", file=picked["file"]))
+            return provision.model(picked, progress)
+        return picked
+
+    try:
+        if exe is None:
+            exe = provision.build(None, backend, progress)
+            backend = hardware.build_backend(exe.parent) or backend
+        if model is None:
+            model = get(choose_model(hw, backend, None))
+        while True:
+            options = Options(hw, exe, model, backend)
+            result = checklist(options)
+            if result is False:
+                return 0
+            if result != "model":
+                break
+            model = get(choose_model(hw, backend, model)) or model
+        options.save()
+        core.save(core.STATE, dict(prefs, exe=str(exe), model=str(model), profile=PROFILE))
+        start_server(server, (exe, model, PROFILE))
+        say(tr("Сервер готов · чат открыт в браузере: ") + core.URL)
+        webbrowser.open(core.URL)
+        model_id = core.api("/v1/models", None, 8)["data"][0]["id"]
+        props = core.api("/props", timeout=8)
+        ctx = int(props.get("default_generation_settings", {}).get("n_ctx") or props.get("n_ctx") or 0)
+        while project(model_id, ctx):
+            pass
+        return 0
+    except KeyboardInterrupt:
+        say()
+        return 0
+    except (OSError, ValueError, RuntimeError, TimeoutError) as e:
+        say()
+        say(tr("Ошибка: ") + str(e))
+        ask(tr("Нажмите Enter, чтобы закрыть."))
+        return 1
+    finally:
+        if server.alive():
+            say(tr("Останавливаю модель…"))
+            server.stop()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -16,14 +16,15 @@ The interface is in English or Russian: it follows the language of your system, 
 
 ## Getting started
 
-1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases) and unpack it into any folder.
+1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases). Right-click it → **Extract All…**: the program does not start from inside the archive.
 2. Run `imurd.exe`. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**.
-3. Open **Model** → **Setup for this computer** → **Download and set up**. The program installs llama.cpp, downloads a model that fits and sets it up. To pick another one, open **Other models…** and search Hugging Face.
-4. Ask something on the **Chat** tab. Or open **Task**, choose your project folder, describe the task in your own words and run it.
+3. The first time, the program offers models for this computer: Enter takes the recommended one. It installs llama.cpp and downloads the model.
+4. A list of options shows what each one gives: MoE, MTP, n-gram, compressed cache, disk cache, context window. They are already chosen for your computer. A number toggles an option, Enter starts the model.
+5. The chat with the model opens in the browser. For a project, paste a folder path into the console, or press Enter for a new page. OpenCode opens in a copy of the project right in this console. The edits reach your folder only when you answer "y".
 
-The chat is kept between runs, and a question can carry up to ten files of the chosen project (secrets and passwords are never offered). A model with a multi-token-prediction layer answers faster: the **MTP speed-up** on the **Model** tab is on by default and gave ×1.35–1.46 in generation here.
+Copy and paste work as anywhere in the console. Your choices are remembered: next time Enter is enough. The window with tabs, with the laboratory, profiles and checked jobs, opens with `imurd.exe --tui`.
 
-When a new version comes out, the **Updates** tab offers **Update to …**: the program downloads it, checks its SHA-256, moves your settings, models, builds and jobs over and starts it. The old folder stays until you delete it.
+When a new version comes out, the **Updates** tab of the window with tabs offers **Update to …**: the program downloads it, checks its SHA-256, moves your settings, models, builds and jobs over and starts it. The old folder stays until you delete it.
 
 ## What it looks like
 

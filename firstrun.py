@@ -9,11 +9,11 @@ from pathlib import Path
 from textual.widgets import Static, Select, Button, Collapsible, Input, Checkbox
 from textual.containers import Horizontal
 import core
-import updates
 import hardware
 import companions
 import system
 import hub
+import provision
 
 
 def view():
@@ -142,15 +142,7 @@ class Wizard:
         )
 
     def local_model(self, entry):
-        folder = "models--" + entry["repo"].replace("/", "--")
-        # The file may sit in a folder of the repository (Q4_K_M/…gguf): compare the end of the path, not the name.
-        found = next(
-            (p for p in core.models() if p.as_posix().endswith("/" + entry["file"]) and folder in p.parts), None
-        )
-        # A split model with a part missing, or a projector not there yet, is fetched again: done files are only checked.
-        if found and (not core.complete(found) or (entry.get("mmproj") and core.projector(found) is None)):
-            return None
-        return found
+        return provision.local_model(entry)
 
     async def wizard_action(self, key):
         if self.hw is None:
@@ -185,37 +177,10 @@ class Wizard:
     async def setup_entry(self, entry, report):
         """Build if needed, the model of entry (catalog or Hugging Face), a profile for it and a speed measurement."""
         current = self.w("exe").value
-        exe = Path(current) if isinstance(current, str) else None
-        if exe is None or hardware.build_backend(exe.parent) is None:
-            backend = self.target_backend()
-            self.note(tr("Ищу сборку llama.cpp · ") + hardware.BACKENDS[backend])
-            offer = await asyncio.to_thread(updates.engine_meta, backend)
-            exe = await asyncio.to_thread(updates.engine, core.ROOT / "versions", report, offer)
-        model = self.local_model(entry)
-        if model is None:
-            self.note(tr("Скачиваю ") + entry["file"])
-            model = await asyncio.to_thread(
-                updates.fetch_model, core.ROOT / "models", entry["repo"], entry["file"], report
-            )
-            parts = entry.get("parts") or []
-            # A part kept once for all files of the repository is saved under the name llama.cpp looks for.
-            saved = entry.get("saved") or parts
-            for extra, name in [
-                *zip(parts[1:], saved[1:], strict=False),
-                *([(entry["mmproj"], None)] if entry.get("mmproj") else []),
-            ]:
-                self.note(tr("Скачиваю ") + extra)
-                got = await asyncio.to_thread(
-                    updates.fetch_model,
-                    core.ROOT / "models",
-                    entry["repo"],
-                    extra,
-                    report,
-                    *([name] if name and name != extra else []),
-                )
-                # Parts and the projector must lie beside the model: a newer revision of the repository would split them.
-                if core.snapshot(got) != core.snapshot(model):
-                    raise ValueError(tr("Репозиторий обновился во время загрузки. Запустите скачивание ещё раз."))
+        exe = await asyncio.to_thread(
+            provision.build, Path(current) if isinstance(current, str) else None, self.target_backend(), report
+        )
+        model = await asyncio.to_thread(provision.model, entry, report)
         backend = hardware.build_backend(exe.parent) or "cpu"
         name, args = hardware.profile(self.hw, backend, core.resident_size(model) / hardware.GIB)
         self.commit_profile(name, args)

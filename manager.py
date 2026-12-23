@@ -1662,6 +1662,13 @@ class Manager(
 
 
 if __name__ == "__main__":
+    import sys
+
+    # The console is the default; the window with tabs opens with --tui.
+    if "--tui" not in sys.argv[1:]:
+        import console
+
+        sys.exit(console.main(sys.argv[1:]))
     core.init()
     companions.activate()
     new = Manager().run()
