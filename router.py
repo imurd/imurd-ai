@@ -39,7 +39,7 @@ def short_name(path):
     """Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf → Qwen4 35B A3B · Q4_K_M."""
     stem = core.PART.sub("", Path(path).name)
     stem = re.sub(r"\.gguf$", "", stem, flags=re.I)
-    quant = re.search(r"[-_.]((?:I?Q\d[\w]*)|F16|BF16|F32)$", stem, re.I)
+    quant = re.search(r"[-_.]((?:I?Q\d[\w]*)|MXFP\d+|F16|BF16|F32)$", stem, re.I)
     base = stem[: quant.start()] if quant else stem
     return base.replace("-", " ").replace("_", " ").strip() + (" · " + quant[1] if quant else "")
 

@@ -147,6 +147,9 @@ def guard(app, p):
         try:
             args = proc.cmdline()
             models = [args[i + 1] for i, x in enumerate(args[:-1]) if x in ("-m", "--model")]
+            # A router (several models) runs each model as a child llama-server with --model: those are checked.
+            if not models and {"--models-preset", "--models-dir"} & set(args):
+                continue
             if not models:
                 raise ValueError(tr("Неизвестная активная модель. Закройте внешний llama.cpp."))
             for m in models:

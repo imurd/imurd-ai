@@ -347,13 +347,22 @@ KNOWLEDGE = [
 ]
 
 
-def knowledge(name):
-    """How fresh the model's knowledge is, for its description; None for a model the table does not know."""
+def knowledge_dates(name):
+    """(cutoff, release) as "MM.YYYY" (cutoff None when not published), or None for a model the table does not know."""
     found = next((k for k in KNOWLEDGE if re.search(k[0], name, re.I)), None)
     if not found:
         return None
-    month = lambda ym: ym[5:] + "." + ym[:4]
-    _, cutoff, released = found
+    month = lambda ym: ym[5:] + "." + ym[:4] if ym else None
+    return month(found[1]), month(found[2])
+
+
+def knowledge(name):
+    """How fresh the model's knowledge is, for its description; None for a model the table does not know."""
+    dates = knowledge_dates(name)
+    if not dates:
+        return None
+    cutoff, released = dates
+    month = lambda m: m
     return (
         tr("знания до {m}", m=month(cutoff)) if cutoff else tr("дата знаний не указана, выпуск {m}", m=month(released))
     )

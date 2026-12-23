@@ -24,6 +24,10 @@ def options(monkeypatch, tmp_path):
     monkeypatch.setattr(
         console.hardware, "profile", lambda hw, b, gib: ("PC", ["--fit", "on", "-c", "24576", "-ctk", "q8_0"])
     )
+    # The best model of the catalog for this PC is already here: no hint above the checklist.
+    best = {"file": "m.gguf", "gib": 20, "note": "n", "repo": "r/r"}
+    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: ([], best))
+    monkeypatch.setattr(console.provision, "local_model", lambda e: tmp_path / "m.gguf")
     return console.Options(HW, tmp_path / "llama-server", tmp_path / "m.gguf", "cuda")
 
 
@@ -104,18 +108,48 @@ def test_choices_are_kept_per_model(monkeypatch, options):
 
 
 def test_choose_model(monkeypatch, tmp_path):
-    entries = [{"file": f"m{i}.gguf", "gib": i, "note": "n", "repo": "r/r"} for i in range(1, 4)]
+    # Catalog: the best is 8 GiB; 1 GiB is far below it and not offered; 4 GiB and 12 GiB are; 12 GiB is downloaded.
+    entries = [{"file": f"m{g}.gguf", "gib": g, "note": "n", "repo": "r/r"} for g in (1, 4, 8, 12)]
+    best = entries[2]
     rated = [(e, True, True, "") for e in entries]
-    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: (rated, entries[0]))
-    monkeypatch.setattr(console.provision, "local_model", lambda e: None)
+    have = tmp_path / "m12.gguf"
+    have.write_bytes(b"GGUF")
     own = tmp_path / "own.gguf"
     own.write_bytes(b"GGUF")
-    monkeypatch.setattr(core, "models", lambda: [])
-    for answer, expected in [("", entries[0]), ("2", entries[2]), (str(own), own), ("nonsense", None)]:
+    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: (rated, best))
+    monkeypatch.setattr(console.provision, "local_model", lambda e: have if e is entries[3] else None)
+    monkeypatch.setattr(core, "models", lambda: [have])
+    lines = []
+    # Rows: 1 the model on the disk, then downloads: 2 the best, 3 the 4 GiB one; the 1 GiB one is left out.
+    for answer, expected in [("", best), ("1", have), ("2", best), ("3", entries[1]), ("4", None), (str(own), own)]:
         feed(monkeypatch, answer)
+        monkeypatch.setattr(console, "say", lambda text="": lines.append(text))
         assert console.choose_model(HW, "cuda", None) == expected, answer
+    assert any("★" in l and "m8" in l for l in lines) and not any("m1 " in l for l in lines)
     feed(monkeypatch, "")
-    assert console.choose_model(HW, "cuda", own) is None
+    assert console.choose_model(HW, "cuda", have) is None
+
+
+def test_better_model_is_named_once(monkeypatch, options):
+    assert options.better is None
+    entry = {"file": "Big-Q4_K_M.gguf", "gib": 20, "note": "n", "repo": "r/r"}
+    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: ([], entry))
+    monkeypatch.setattr(console.provision, "local_model", lambda e: None)
+    fresh = console.Options(HW, options.exe, options.model, "cuda")
+    assert fresh.better is entry
+    lines = []
+    feed(monkeypatch, "q")
+    monkeypatch.setattr(console, "say", lambda text="": lines.append(text))
+    console.checklist(fresh)
+    assert sum("Big" in l and "↓" in l for l in lines) == 1
+
+
+@pytest.mark.parametrize(
+    "name, column",
+    [("gemma-4-E4B-it-Q4_0.gguf", "01.2025"), ("Qwen4-35B-A3B-Q4_K_M.gguf", "≤ 12.2026"), ("x.gguf", "")],
+)
+def test_knowledge_column(name, column):
+    assert console.fresh(Path(name)) == column
 
 
 @pytest.mark.parametrize("answer, applied", [("д", True), ("", False), ("n", False)])

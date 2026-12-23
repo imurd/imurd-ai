@@ -18,6 +18,7 @@ import hardware
 import i18n
 import provision
 import router
+import style
 import starters
 import work
 from i18n import tr
@@ -56,6 +57,9 @@ class Options:
     def __init__(self, hw, exe, model, backend):
         self.hw, self.exe, self.model, self.backend = hw, exe, model, backend
         self.flags = help_text(exe)
+        # A better model of the catalog for this PC that is not downloaded yet: named once above the checklist.
+        best = hardware.recommend(hw, backend)[1]
+        self.better = best if not provision.local_model(best) else None
         self.moe = provision.is_moe(model)
         self.mtp = core.drafter(model) is not None
         base = hardware.profile(hw, backend, core.resident_size(model) / hardware.GIB)[1]
@@ -128,29 +132,67 @@ class Options:
         core.save_settings()
 
 
-def choose_model(hw, backend, current):
-    """The catalog for this PC (recommended first) and the models already on the disk. Returns a path or an entry."""
+def purpose(path):
+    """What a model is for, short: the catalog note, else what its size suits."""
+    entry = router.entry_of(path)
+    suits = hardware.suits(Path(path).name)
+    return entry["note"] if entry else suits[0] if suits else ""
+
+
+def fresh(path):
+    """The knowledge column: the cutoff the vendor states, "≤ release" when it states none, "" when unknown."""
+    dates = hardware.knowledge_dates(Path(path).name)
+    if not dates:
+        return ""
+    return dates[0] or "≤ " + dates[1]
+
+
+def catalog_offer(hw, backend):
+    """(best entry, catalog entries for this PC not downloaded yet): the best first, then the larger ones. Models far
+    below the best are left out: this PC can do better."""
     rated, best = hardware.recommend(hw, backend)
-    fits = [e for e, ok, fast, _ in rated if ok and fast and e is not best]
-    offer = [best, *sorted(fits, key=lambda e: -e["gib"])[:3]]
-    here = [p for p in core.models() if p != current][:6]
+    fits = [e for e, ok, fast, _ in rated if ok and fast and e["gib"] >= best["gib"] / 4]
+    missing = [e for e in sorted(fits, key=lambda e: (e is not best, -e["gib"])) if not provision.local_model(e)]
+    return best, missing[:3]
+
+
+def choose_model(hw, backend, current):
+    """Models on the disk, then models of the catalog to download for this PC; the recommended one is marked.
+    Returns a path, a catalog entry to download, or None to keep the current one."""
+    best, missing = catalog_offer(hw, backend)
+    best_path = provision.local_model(best)
+    here = sorted(core.models(), key=lambda p: (p != best_path, p != current, router.short_name(p).lower()))
+    rows = [*here, *missing]
+    names = [router.short_name(p) for p in here] + [router.short_name(e["file"]) for e in missing]
+    width = max(len(n) for n in [*names, tr("Модель")])
     say()
-    say(tr("Модели для этого компьютера:"))
-    for i, e in enumerate(offer, 1):
-        mark = tr(" · рекомендуется") if e is best else ""
-        local = tr(" · скачана") if provision.local_model(e) else tr(" · {gib:.1f} ГиБ", gib=e["gib"])
-        say(f"  {i}  {e['file']}{local}{mark}")
-        fresh = hardware.knowledge(e["file"])
-        say(f"     {e['note']}" + (f" · {fresh}" if fresh else ""))
-    for i, p in enumerate(here, len(offer) + 1):
-        say(f"  {i}  {core.model_label(p)}")
-    say(tr("  путь к своему файлу .gguf; Enter — ") + (tr("оставить как есть") if current else tr("рекомендуемая")))
+    say(tr("Модели для этого компьютера"))
+    say(style.dim(f"        {tr('Модель'):<{width}}  {tr('Размер'):<10}  {tr('Знания'):<10}  {tr('Для чего')}"))
+    number = 0
+    for group, items in ((tr("На диске"), here), (tr("Можно скачать"), missing)):
+        if not items:
+            continue
+        say(style.dim("  " + group))
+        for item in items:
+            number += 1
+            path = item if isinstance(item, Path) else Path(item["file"])
+            recommended = item is best or (best_path is not None and item == best_path)
+            if isinstance(item, Path):
+                size = tr("выбрана") if item == current else tr("{gib:.1f} ГБ", gib=core.model_size(item) / 2**30)
+            else:
+                size = "↓ " + tr("{gib:.1f} ГБ", gib=item["gib"])
+            star = "★" if recommended else " "
+            line = f"  {star} {number:>2}  {names[number - 1]:<{width}}  {size:<10}  {fresh(path):<10}  {purpose(path)}"
+            say(style.good(line) if recommended else line)
+    say()
+    keep = tr("оставить выбранную") if current else tr("рекомендуемая ★")
+    say(style.dim(tr("★ — лучшая для этого компьютера · ↓ — скачать · ≤ — дата знаний не указана, не новее выпуска")))
+    say(style.dim(tr("Enter — {keep} · номер — выбрать · путь к файлу .gguf — свой файл", keep=keep)))
     answer = ask("> ").strip('"')
     if not answer:
-        return None if current else best
-    if answer.isdigit() and 1 <= int(answer) <= len(offer) + len(here):
-        n = int(answer) - 1
-        return offer[n] if n < len(offer) else here[n - len(offer)]
+        return None if current else (best_path or best)
+    if answer.isdigit() and 1 <= int(answer) <= len(rows):
+        return rows[int(answer) - 1]
     path = Path(answer).expanduser()
     if path.suffix.lower() == ".gguf" and path.is_file():
         return path
@@ -200,6 +242,16 @@ def checklist(options):
         rows = options.rows()
         say()
         say(tr("Модель: {name}", name=router.short_name(options.model)))
+        if options.better:
+            say(
+                style.dim(
+                    tr(
+                        "Для этого компьютера рекомендуется {name} (↓ {gib:.1f} ГБ): «Сменить модель…»",
+                        name=router.short_name(options.better["file"]),
+                        gib=options.better["gib"],
+                    )
+                )
+            )
         for i, (key, title, gain) in enumerate(rows, 1):
             say(f" [{'x' if options.state[key] else ' '}] {i}  {title:<46}  {gain}")
         n = len(rows)
