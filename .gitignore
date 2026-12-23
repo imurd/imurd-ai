@@ -26,3 +26,6 @@ harness/pi/
 release-check.json
 chat.json
 reports/
+models.ini
+router-cache/
+prompt-cache/
