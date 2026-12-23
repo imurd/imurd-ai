@@ -1,3 +1,4 @@
+import check_support  # noqa: F401  (own data folder before the app is imported)
 import asyncio
 import json
 import sys

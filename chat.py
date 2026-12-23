@@ -27,6 +27,7 @@ def selection():
 
 
 def main(argv):
+    core.init()
     browser = "--no-browser" not in argv
     if core.ready():
         print(tr("Сервер уже работает ·"), core.URL)

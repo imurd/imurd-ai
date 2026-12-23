@@ -57,6 +57,8 @@ def versions():
 
 if __name__ == "__main__":
     log(f"{core.NAME} {core.VERSION} · " + core.datetime.now().isoformat(timespec="seconds"))
+    if core.SETTINGS_ERROR:
+        log(core.SETTINGS_ERROR)
     log("Python " + sys.version.split()[0])
     companions.activate()
     for tool in ["git", "docker", "opencode", "nvidia-smi"]:

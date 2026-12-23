@@ -7,6 +7,12 @@ import subprocess
 
 # The checks compare Russian texts; the interface language of the computer must not matter.
 os.environ.setdefault("IMURD_LANG", "ru")
+# Settings, logs and results of the checks go to a folder of their own: the checks start from settings.example.json
+# on every computer and never touch the settings of the person.
+if not os.environ.get("IMURD_HOME"):
+    import tempfile
+
+    os.environ["IMURD_HOME"] = tempfile.mkdtemp(prefix="imurd-home-")
 
 SCRIPTS = set()
 _Popen = subprocess.Popen

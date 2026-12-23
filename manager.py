@@ -1636,6 +1636,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
 
 
 if __name__ == "__main__":
+    core.init()
     companions.activate()
     new = Manager().run()
     if isinstance(new, Path) and upgrade.kind() == "linux-x64":

@@ -32,6 +32,7 @@ HW = dict(
 async def main(t):
     shutil.copy(Path(__file__).resolve().parent / "settings.example.json", t / "settings.json")
     core.ROOT = t
+    core.SETTINGS = t / "settings.json"
     manager.STATE = core.STATE = t / "state.json"
     core.DB = t / "db"
     work.PREF = t / "prefs"

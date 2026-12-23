@@ -1,5 +1,6 @@
 from i18n import tr
 import json
+import os
 import re
 import time
 import socket
@@ -17,24 +18,43 @@ import share
 NAME = "imurd AI"
 VERSION = "2.7-beta.3"
 ROOT = Path(__file__).resolve().parent
-# settings.json is personal and not in the repository. The first start copies the example.
-if not (ROOT / "settings.json").exists():
-    (ROOT / "settings.json").write_bytes((ROOT / "settings.example.json").read_bytes())
+# Personal data: settings.json, logs, the results database and the saved selection. The program folder by
+# default; IMURD_HOME moves them, so the self-checks never read or change the settings of the person.
+HOME = Path(os.environ.get("IMURD_HOME") or ROOT)
+SETTINGS = HOME / "settings.json"
+EXAMPLE = ROOT / "settings.example.json"
+
+
+class SettingsError(ValueError):
+    """settings.json cannot be read. The program must not start and must not overwrite it."""
+
+
+def load_settings(path=SETTINGS):
+    """Settings of the person, or the example before the first start. Reads only: init() writes the file."""
+    try:
+        return json.loads((path if path.exists() else EXAMPLE).read_text(encoding="utf-8-sig"))
+    except ValueError as e:
+        raise SettingsError(
+            tr(
+                "settings.json повреждён ({e}). Исправьте его или удалите: при запуске он будет создан заново из settings.example.json, свои профили придётся добавить снова.",
+                e=e,
+            )
+        ) from None
+
+
+# Importing this module reads settings and creates nothing. A broken settings.json does not stop the import: the
+# example stands in, SETTINGS_ERROR keeps the reason, init() reports it and save_settings() refuses to write.
+SETTINGS_ERROR = None
 try:
-    CFG = json.loads((ROOT / "settings.json").read_text(encoding="utf-8-sig"))
-except ValueError as e:
-    raise SystemExit(
-        tr(
-            "settings.json повреждён ({e}). Исправьте его или удалите: при запуске он будет создан заново из settings.example.json, свои профили придётся добавить снова.",
-            e=e,
-        )
-    ) from None
+    CFG = load_settings()
+except SettingsError as e:
+    SETTINGS_ERROR = str(e)
+    CFG = load_settings(EXAMPLE)
 PORT = CFG["port"]
 URL = f"http://127.0.0.1:{PORT}"
-LOGS = ROOT / "logs"
-LOGS.mkdir(exist_ok=True)
-DB = ROOT / "results.db"
-STATE = ROOT / "state.json"
+LOGS = HOME / "logs"
+DB = HOME / "results.db"
+STATE = HOME / "state.json"
 PROFILES = CFG["profiles"]
 # Profiles defined in code. They are not written to settings.json unless the user changed them.
 TEMPLATES = {}
@@ -64,8 +84,20 @@ def save(path, obj):
     tmp.replace(path)
 
 
+def init():
+    """Start of a program: stop on a broken settings.json, else create it from the example and the logs folder."""
+    if SETTINGS_ERROR:
+        raise SystemExit(SETTINGS_ERROR)
+    HOME.mkdir(parents=True, exist_ok=True)
+    if not SETTINGS.exists():
+        SETTINGS.write_bytes(EXAMPLE.read_bytes())
+    LOGS.mkdir(exist_ok=True)
+
+
 def save_settings():
-    save(ROOT / "settings.json", dict(CFG, profiles={k: v for k, v in PROFILES.items() if TEMPLATES.get(k) != v}))
+    if SETTINGS_ERROR:
+        raise SettingsError(SETTINGS_ERROR)
+    save(SETTINGS, dict(CFG, profiles={k: v for k, v in PROFILES.items() if TEMPLATES.get(k) != v}))
 
 
 # Projectors and draft heads for speculative decoding are published next to models but are not chat models.
@@ -332,6 +364,7 @@ class Server:
             *([] if "-fa" in profile or "--flash-attn" in profile else ["-fa", "auto"]),
             *profile,
         ]
+        LOGS.mkdir(parents=True, exist_ok=True)
         self.log = LOGS / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".log")
         with self.log.open("wb") as f:
             self.proc = subprocess.Popen(

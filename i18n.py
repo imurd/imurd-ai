@@ -39,7 +39,9 @@ def start():
     if os.environ.get("IMURD_LANG") in LANGUAGES:
         return os.environ["IMURD_LANG"]
     try:
-        settings = json.loads((FOLDER / "settings.json").read_text(encoding="utf-8-sig"))
+        settings = json.loads(
+            (Path(os.environ.get("IMURD_HOME") or FOLDER) / "settings.json").read_text(encoding="utf-8-sig")
+        )
     except (OSError, ValueError):
         settings = {}
     return choose(settings)
