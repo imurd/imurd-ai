@@ -1,22 +1,28 @@
-import check_support;check_support.isolate()
+import check_support
+
+check_support.isolate()
 from manager import *
-import manager,core,tempfile,sys
+import manager, core, tempfile, sys
+
+
 async def test(root):
     with socket.socket() as sock:
-        sock.bind(('127.0.0.1',0))
-        core.PORT=sock.getsockname()[1]
-    core.URL=f'http://127.0.0.1:{core.PORT}'
-    manager.STATE=root/'state.json'
-    manager.ROOT=core.ROOT=root
-    core.LOGS=root
-    core.DB=root/'test.db'
-    CFG['cache']=str(root)
-    model=root/'models--a--b/snapshots/abc'
+        sock.bind(("127.0.0.1", 0))
+        core.PORT = sock.getsockname()[1]
+    core.URL = f"http://127.0.0.1:{core.PORT}"
+    manager.STATE = root / "state.json"
+    manager.ROOT = core.ROOT = root
+    core.LOGS = root
+    core.DB = root / "test.db"
+    CFG["cache"] = str(root)
+    model = root / "models--a--b/snapshots/abc"
     model.mkdir(parents=True)
-    (model/'a.gguf').touch()
-    (model/'mmproj-a.gguf').touch()
-    exe=root/'mock'
-    check_support.script(exe,"""#!/usr/bin/env python3
+    (model / "a.gguf").touch()
+    (model / "mmproj-a.gguf").touch()
+    exe = root / "mock"
+    check_support.script(
+        exe,
+        """#!/usr/bin/env python3
 from http.server import HTTPServer,BaseHTTPRequestHandler
 import sys,json
 class Handler(BaseHTTPRequestHandler):
@@ -45,44 +51,47 @@ class Handler(BaseHTTPRequestHandler):
             x['timings']['prompt_n']=1
         self.wfile.write(('data: '+json.dumps(x)+chr(10)).encode())
 HTTPServer(('127.0.0.1',int(sys.argv[sys.argv.index('--port')+1])),Handler).serve_forever()
-""")
-    CFG['server']=str(exe)
-    app=Manager()
-    async with app.run_test(size=(140,44)) as p:
+""",
+    )
+    CFG["server"] = str(exe)
+    app = Manager()
+    async with app.run_test(size=(140, 44)) as p:
         await p.pause()
-        print('log',app.w('log').size)
-        assert len(models())==1
-        await app.dispatch('start')
-        await p.pause(.5)
+        print("log", app.w("log").size)
+        assert len(models()) == 1
+        await app.dispatch("start")
+        await p.pause(0.5)
         assert app.s.alive() and ready()
-        (model/'b.gguf').write_bytes(b'GGUF')
+        (model / "b.gguf").write_bytes(b"GGUF")
         app.action_rescan()
-        app.w('section').value='laboratory'
-        app.query_one(manager.TabbedContent).active='more'
-        await p.pause(.5)
-        assert app.w('matrix').size.height>0
-        app.w('reps').value='1'
-        app.w('preset').value='Быстрый'
-        await p.pause(.2)
-        assert app.w('inlen').value=='512'
-        for kind in ('run','quality','soak','cache','ctx','agent','compare','tune'):
-            app.w('mode').value=kind
-            await p.pause(.2)
-            if kind=='compare':
-                app.w('othermodel').value=str(model/'b.gguf')
-            await app.handle('experiment')
-            print(kind,app.w('note').content,flush=True)
-            assert 'Ошибок' not in str(app.w('note').content)
-            assert any(r['mode']==kind for r in exp.store())
+        app.w("section").value = "laboratory"
+        app.query_one(manager.TabbedContent).active = "more"
+        await p.pause(0.5)
+        assert app.w("matrix").size.height > 0
+        app.w("reps").value = "1"
+        app.w("preset").value = "Быстрый"
+        await p.pause(0.2)
+        assert app.w("inlen").value == "512"
+        for kind in ("run", "quality", "soak", "cache", "ctx", "agent", "compare", "tune"):
+            app.w("mode").value = kind
+            await p.pause(0.2)
+            if kind == "compare":
+                app.w("othermodel").value = str(model / "b.gguf")
+            await app.handle("experiment")
+            print(kind, app.w("note").content, flush=True)
+            assert "Ошибок" not in str(app.w("note").content)
+            assert any(r["mode"] == kind for r in exp.store())
             await app.wait_ready()
         assert exp.export(root).is_file()
-        await app.handle('toolsout')
-        assert list(root.glob('Export-*/opencode.json'))
+        await app.handle("toolsout")
+        assert list(root.glob("Export-*/opencode.json"))
         app.choose_lab(app.selected_lab())
-        assert any(r.get('cache_pct',0)>90 for r in exp.store())
-        assert any(r.get('passed')==3 for r in exp.store())
-        await app.handle('stop')
-    print('PASS')
-if __name__=='__main__':
+        assert any(r.get("cache_pct", 0) > 90 for r in exp.store())
+        assert any(r.get("passed") == 3 for r in exp.store())
+        await app.handle("stop")
+    print("PASS")
+
+
+if __name__ == "__main__":
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         asyncio.run(test(Path(d)))

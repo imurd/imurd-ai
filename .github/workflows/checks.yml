@@ -1,6 +1,15 @@
 name: checks
 on: [push, pull_request]
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+        with:
+          version: '0.17.8'
+          args: format --check
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
