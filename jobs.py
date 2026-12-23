@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static,Button,DataTable,RichLog,Collapsible
 from textual.containers import Vertical,Horizontal
-import core,lab,work,desktop,projects,preview,brief,facts,packages,outcome,system,hardware,sandbox
+import core,lab,work,rescue,taskstats,desktop,projects,preview,brief,facts,packages,outcome,system,hardware,sandbox
 
 STATES={'queued':tr('в очереди'),'preparing':tr('подготовка'),'running':tr('работает'),'testing':tr('проверка'),'done':tr('готово'),
     'nochange':tr('без правок'),'failed':tr('ошибка'),'stopped':tr('остановлено'),'interactive':tr('в окне OpenCode'),'unknown':'—'}
@@ -62,6 +62,13 @@ class Job:
     facts:bool=field(default_factory=lambda:bool(core.CFG.get('facts',True)))
     # 'opencode' or the experimental 'pi' (settings.json 'harness'); see bench/harness_ab.py.
     harness:str=field(default_factory=lambda:core.CFG.get('harness','opencode') if core.CFG.get('harness') in work.HARNESSES else 'opencode')
+    # Acceptance checks before the code and the analysis of a failure (rescue.py): settings.json "accept" and "rescue";
+    # off until measured on the bench (bench/harness_ab.py --accept --rescue).
+    accept:bool=field(default_factory=lambda:bool(core.CFG.get('accept',False)))
+    rescue:bool=field(default_factory=lambda:bool(core.CFG.get('rescue',False)))
+    # The ladder after a failure (rescue.ladder: retry, clean copy, analysis and steps, the other agent) under one
+    # budget; settings.json "ladder", off until measured (bench/harness_ab.py --ladder). It includes the analysis.
+    ladder:bool=field(default_factory=lambda:bool(core.CFG.get('ladder',False)))
     key:str=field(default_factory=lambda:'q'+datetime.now().strftime('%H%M%S%f'))
     root:Path|None=None
     abort:threading.Event=field(default_factory=threading.Event)
@@ -159,6 +166,9 @@ class Jobs:
             return
         lines=[f'{Path(s.get("source","")).name} · {STATES.get(state,state)}'+(tr(' · попытка {attempt}',attempt=s["attempt"]) if s.get('attempt') else '')]
         if s.get('plan'):lines.append(tr('План: ')+' · '.join(f'{i}) {p[:60]}' for i,p in enumerate(s['plan'],1)))
+        if s.get('accept'):lines.append(s['accept'][:300])
+        if s.get('rungs'):lines.append(tr('Лестница: ')+' → '.join(rescue.RUNGS.get(r,r) for r in s['rungs'])+(tr(' · решено на «{name}»',name=rescue.RUNGS.get(s['rung'],s['rung'])) if s.get('rung') else '')+tr(' · запусков агента: {n}',n=s.get('runs') or 0))
+        if s.get('why'):lines.append(tr('Разбор неудачи: ')+s['why']+' · '+' · '.join(f'{i}) {p[:60]}' for i,p in enumerate(s.get('rescue') or [],1)))
         if finished:lines+=outcome.describe(root,s)
         elif s.get('phase'):lines.append(tr('Сейчас: ')+s['phase'])
         if s.get('hint'):lines.append(tr('Что дальше: ')+s['hint'])
@@ -199,6 +209,10 @@ class Jobs:
                 else:self.note(tr('Задание не запущено · {e}',e=e))
             finally:
                 self.job=None
+                # Weekly and monthly statistics in reports/: numbers only, kept on this computer.
+                if job.root:
+                    try:await asyncio.to_thread(taskstats.write,work.RUNS,core.ROOT/'reports')
+                    except (OSError,ValueError):pass
                 if self.is_running:
                     self.refresh_jobs()
                     s=read_status(job.root) if job.root else {}
@@ -234,12 +248,13 @@ class Jobs:
         if previous:
             done=(previous/'1-task.md').read_text(encoding='utf8',errors='replace').strip()[:1500] if (previous/'1-task.md').exists() else ''
             task=tr('Это продолжение работы. Изменения прошлого задания уже есть в коде.\nПрошлое задание:\n')+done+tr('\n\nНовое задание:\n')+task
-        folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous,job.facts,job.harness)
+        folder=await asyncio.to_thread(work.prepare,job.source,model,url,ctx,job.mode,task,report,job.test,job.agents,previous,job.facts,job.harness,job.accept)
         job.root=folder.parent
         write_status(job.root,state='running',source=str(job.source),task=job.task,mode=job.mode,test=job.test,
             continued=previous.name if previous else '',started=datetime.now().isoformat(timespec='seconds'),
             model=model,context=ctx,profile=self.s.active[2] if self.s.active else '',
-            advice=await asyncio.to_thread(facts.window_advice,folder,ctx,job.harness))
+            advice=await asyncio.to_thread(facts.window_advice,folder,ctx,job.harness),
+            accept=(job.root/'accept.txt').read_text(encoding='utf8') if (job.root/'accept.txt').is_file() else '')
         projects.remember_last(job.source)
         self.selected_job=job.root.name
         self.refresh_jobs()
@@ -254,6 +269,10 @@ class Jobs:
                 steps=await asyncio.to_thread(brief.plan,task,work.baseline_agents(folder),folder)
                 write_status(job.root,plan=steps)
                 result=await asyncio.to_thread(work.run_steps,folder,task,steps,job.mode,job.test,job.abort,report,metrics)
+            elif job.ladder:
+                result=await asyncio.to_thread(rescue.ladder,folder,task,job.mode,job.test,job.abort,report,metrics)
+            elif job.rescue:
+                result=await asyncio.to_thread(rescue.recover,folder,task,job.mode,job.test,job.abort,report,metrics)
             else:
                 result=await asyncio.to_thread(work.run_job,folder,task,1,job.mode,job.test,job.abort,report,metrics)
         finally:
@@ -264,6 +283,7 @@ class Jobs:
             write_status(job.root,changes=stats.strip().splitlines()[-1:] or [],seconds=round(time.monotonic()-clock,1),
                 attempts=metrics.get('attempts'),tests_passed=metrics.get('tests'),prompt_tokens=prompt,generated_tokens=generated,
                 steps=metrics.get('steps'),done_steps=metrics.get('done_steps'),isolated=metrics.get('isolated'),
+                why=metrics.get('why',''),rescue=metrics.get('rescue',[]),rung=metrics.get('rung'),rungs=metrics.get('rungs',[]),runs=metrics.get('runs'),
                 patch_bytes=(job.root/'changes.patch').stat().st_size if (job.root/'changes.patch').exists() else 0)
         nochange=result.startswith(work.NOCHANGE)
         if nochange:hint=tr('Агент не изменил файлы. Откройте «Ответ агента»: возможно, он только описал решение. Уточните задание и запустите снова.')

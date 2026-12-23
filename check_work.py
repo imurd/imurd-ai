@@ -259,7 +259,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     folder=work.prepare(checked,'m','http://x',16384,'dev','task',log,test='project')
     stats={}
     try:work.run_job(folder,'task',1,'dev','project',abort,log,stats);raise AssertionError('failing check passed')
-    except ValueError as e:assert 'трёх попыток' in str(e) and {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':3,'tests':False},(e,stats)
+    except ValueError as e:assert 'трёх попыток' in str(e) and {k:v for k,v in stats.items() if k not in ('isolated','output')}=={'attempts':3,'tests':False} and 'SystemExit' in stats['output'],(e,stats)
     print('checks run PASS')
 
     # step mode: each step runs in the same copy with its own attempts; a failed step stops the rest
@@ -312,7 +312,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         folder=work.prepare(page,'m','http://x',16384,'dev','task',log,test='project')
         stats={}
         try:work.run_job(folder,'task',1,'dev','project',abort,log,stats);raise AssertionError('page errors ignored')
-        except ValueError as e:assert {k:v for k,v in stats.items() if k!='isolated'}=={'attempts':3,'tests':False},(e,stats)
+        except ValueError as e:assert {k:v for k,v in stats.items() if k not in ('isolated','output')}=={'attempts':3,'tests':False},(e,stats)
         assert 'notDefinedFunction' in (folder/'LOCALAI_JOB.md').read_text(encoding='utf8'),'the agent gets the console errors'
         (page/'index.html').write_text('<html><body><h1>ok</h1></body></html>')
         folder=work.prepare(page,'m','http://x',16384,'dev','task',log,test='project')

@@ -28,7 +28,11 @@ NOWRITE=tr('\n\nВ прошлый раз ты не изменил ни одно�
 # would change its rights or behaviour. They never leave the copy, the agent may not write them, and AGENTS.md keeps
 # the list of protected files.
 CONFIG=['opencode.json','opencode.jsonc','.opencode/','.claude/','.agents/','.pi/']
-GUARDED=[*CONFIG,'AGENTS.md']
+# Acceptance checks written before the agent starts (rescue.py): in the baseline, never in a patch, not for the agent to change.
+ACCEPT_PY='imurd_accept.py'
+ACCEPT_JS='imurd_accept.js'
+ACCEPT_CHECK='python -B -m unittest -v imurd_accept'
+GUARDED=[*CONFIG,'AGENTS.md',ACCEPT_PY,ACCEPT_JS]
 NOPATCH=[':!'+p.rstrip('/') for p in [*CONFIG,'LOCALAI_JOB.md']]
 BINARY={'.log','.db','.sqlite','.sqlite3','.pem','.key','.pfx','.gguf','.safetensors','.pt','.pth','.onnx','.dll','.exe','.zip','.pyc'}
 def private(f):
@@ -246,7 +250,7 @@ def prune(applied_days=7,any_days=30):
         except OSError:continue
     return removed
 
-def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False,harness='opencode'):
+def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=None,facts=False,harness='opencode',accept=False):
     if not shutil.which('git'):
         raise ValueError(tr('Не найден Git. Его можно установить кнопкой на вкладке «Задача».'))
     if not shutil.which('opencode'):
@@ -267,6 +271,13 @@ def prepare(source,model,url,ctx,mode,task,report,test='no',agents='',previous=N
     if facts and mode!='read':
         import facts as collected
         (root/'facts.md').write_text(collected.collect(folder),encoding='utf8')
+    if accept and mode=='dev' and test=='project':
+        import rescue
+        report(tr('Модель пишет приёмочные проверки по тексту задания…'))
+        # A failed request leaves the job as it was without them.
+        try:name=rescue.write_accept(folder,task)
+        except (OSError,ValueError,KeyError) as e:name='';report(tr('Приёмочные проверки не написаны: ')+str(e)[:200])
+        if name:(root/'accept.txt').write_text(rescue.summary(folder),encoding='utf8')
     # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
     (root/'opencode.json').write_text(json.dumps(settings(model,url,ctx,mode,test,locked,checks),ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'LOCALAI_JOB.md').write_text(task,encoding='utf8')
@@ -519,9 +530,11 @@ def execute(args,folder,log,abort,report,timeout=1800,extra=None,repeats=False,i
                     return 0,log.read_bytes()[-4500:].decode(errors='replace')
     return proc.returncode,log.read_bytes()[-4500:].decode(errors='replace')
 
-def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
-    """stats, when given, receives the number of attempts and whether the tests passed (missing: not run).
-    only: the project checks to run, when not all of them."""
+def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=(),tries=3,stop=None):
+    """stats, when given, receives the number of attempts, whether the tests passed (missing: not run) and the output
+    of the last failed check. only: the project checks to run, when not all of them. stop: called before each attempt
+    with the output of the checks the attempt before failed (None after any other outcome); a text it returns ends
+    the job with that text and stats['halt'] (rescue.ladder keeps its budget and its loop guard so)."""
     stats={} if stats is None else stats
     if mode=='read':
         test='no'
@@ -538,6 +551,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
     locked=guarded(folder)
     checks=project_checks(folder,baseline_agents(folder)) if test=='project' else []
     checks=[c for c in checks if c in only] or checks
+    if test=='project' and (folder/ACCEPT_PY).is_file() and ACCEPT_CHECK not in checks:checks.append(ACCEPT_CHECK)
     if any(c.startswith(NODE) for c in checks) and not link_modules_possible(root):
         raise ValueError(tr('Для проверок ')+', '.join(c for c in checks if c.startswith(NODE))+tr(' в исходном проекте нужны установленные пакеты: '
             'выполните там npm install (или pnpm/yarn) и запустите задание снова.'))
@@ -553,15 +567,21 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
     agent=HARNESSES[harness_of(root)].split()[0]
     safe=test in LOCAL_TESTS and isolated(root)
     if test in LOCAL_TESTS:stats['isolated']=safe
-    for attempt in range(1,4):
+    failed=None
+    for attempt in range(1,tries+1):
         if abort.is_set():
             raise InterruptedError(tr('Остановлено'))
+        halt=stop(failed) if stop else ''
+        if halt:
+            stats['halt']=halt
+            raise ValueError(halt)
+        failed=None
         stats['attempts']=attempt
         job=folder/'LOCALAI_JOB.md'
         if job.is_symlink():
             raise ValueError(tr('Неожиданная ссылка на задание'))
         job.write_text(message,encoding='utf8')
-        report(tr('Задача {idx} · попытка {attempt}/3 · ',idx=idx,attempt=attempt)+agent)
+        report(tr('Задача {idx} · попытка {attempt}/{tries} · ',idx=idx,attempt=attempt,tries=tries)+agent)
         if harness_of(root)=='pi':
             # The guard of pi gets the same rules as opencode.json: protected paths and the allowed commands.
             rules=dict(IMURD_LANG=i18n.LANG,IMURD_LOCKED=json.dumps([*locked,'LOCALAI_JOB.md','.git/']),IMURD_ALLOWED=json.dumps(allowed),
@@ -582,7 +602,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
             raise ValueError(tr('Агент изменил файлы из раздела «Нельзя» AGENTS.md: ')+', '.join(broken[:8]))
         if looped and mode=='read':
             raise ValueError(LOOP_NOTE+tr(' Ответа нет.'))
-        if cut and attempt<3:
+        if cut and attempt<tries:
             message=task+CONTINUE
             continue
         silent=not answer.strip()
@@ -612,6 +632,7 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
                 stats['tests']=True
                 return tr('Проверки прошли · ')+'; '.join(checks or [tr('страница без ошибок консоли')])
             stats['tests']=False
+            stats['output']=failed=output
             message=task+tr('\n\nПоправь реализацию с учётом вывода проверок. Не изменяй проверки и их настройки.')+(LOOP_ADVICE if looped else '')+'\n'+output
             continue
         if test=='docker':
@@ -637,7 +658,9 @@ def run_job(folder,task,idx,mode,test,abort,report,stats=None,only=()):
             stats['tests']=True
             return tr('Тесты прошли · ')+tests_summary(output)
         stats['tests']=False
+        stats['output']=failed=output
         message=task+tr('\n\nПоправь реализацию с учётом вывода тестов. Не изменяй проверки.')+(LOOP_ADVICE if looped else '')+'\n'+output
+    if tries!=3:raise ValueError(tr('Попытки ({n}) не прошли проверки.',n=tries))
     raise ValueError(tr('После трёх попыток проверки не прошли. Задание остановлено, следующие задания очереди продолжатся.'))
 
 def tests_summary(output):
@@ -676,8 +699,17 @@ def page_errors(root,report):
     except subprocess.TimeoutExpired:return 1,HANG
     except (OSError,ValueError,subprocess.SubprocessError):return 0,''
     errors=list(dict.fromkeys(m for m in played if PAGE_ERROR.search(m)))
+    if errors:return 1,tr('Страница открывается без ошибок, но ломается, когда на неё нажимают (клик по центру, стрелки, пробел, буквы, рисование на холсте, кнопки). Ошибки в консоли браузера:')+'\n'+'\n'.join(errors[:20])
+    accept=root/'project'/ACCEPT_JS
+    if not accept.is_file():return 0,''
+    report(tr('Приёмочная проверка страницы'))
+    script="window.addEventListener('load',()=>setTimeout(()=>{try{\n"+accept.read_text(encoding='utf8',errors='replace')+"\n}catch(e){console.error('ACCEPT FAIL: '+e)}},0));"
+    try:checked=preview.exercise(root/'project',preview.browser(),script)
+    except subprocess.TimeoutExpired:return 1,HANG
+    except (OSError,ValueError,subprocess.SubprocessError):return 0,''
+    errors=list(dict.fromkeys(m for m in checked if 'ACCEPT FAIL' in m or PAGE_ERROR.search(m)))
     if not errors:return 0,''
-    return 1,tr('Страница открывается без ошибок, но ломается, когда на неё нажимают (клик по центру, стрелки, пробел, буквы, рисование на холсте, кнопки). Ошибки в консоли браузера:')+'\n'+'\n'.join(errors[:20])
+    return 1,tr('Страница не выполняет требования задания: так говорит приёмочная проверка {name}, написанная до начала работы. Её менять нельзя. Что не так:',name=ACCEPT_JS)+'\n'+'\n'.join(errors[:20])
 
 def baseline_agents(folder):
     try:return git(folder,'show','baseline:AGENTS.md').decode('utf8',errors='replace')

@@ -25,3 +25,4 @@ dist/
 harness/pi/
 release-check.json
 chat.json
+reports/

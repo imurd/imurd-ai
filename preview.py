@@ -106,17 +106,17 @@ if(canvas){const r=canvas.getBoundingClientRect();mouse(canvas,'mousedown',r.lef
  .forEach(b=>{const r=b.getBoundingClientRect();['mousedown','mouseup'].forEach(t=>mouse(b,t,r.left+2,r.top+2));tryit(()=>b.click());});
 },300));"""
 
-def exercise(folder,exe):
-    """Console messages of a static page while EXERCISE plays with a copy of it; [] for other projects."""
+def exercise(folder,exe,script=EXERCISE):
+    """Console messages of a static page while script (EXERCISE: plays with it) runs in a copy of it; [] for other projects."""
     kind=target(folder)
     if not kind or kind[0]!='static':return []
     with tempfile.TemporaryDirectory(prefix='imurd-exercise-') as tmp:
         site=Path(tmp)/'site'
         shutil.copytree(kind[1],site,ignore=shutil.ignore_patterns('.git','node_modules'))
-        (site/'zz_imurd_exercise.js').write_text(EXERCISE,encoding='utf8')
+        (site/'zz_imurd_exercise.js').write_text(script,encoding='utf8')
         index=site/'index.html'
         html=index.read_text(encoding='utf8',errors='replace')
-        tag='<script src="zz_imurd_exercise.js"></script>'
+        tag='<script src="zz_imurd_exercise.js" charset="utf-8"></script>'
         index.write_text(html.replace('</body>',tag+'</body>',1) if '</body>' in html else html+tag,encoding='utf8')
         url,server=serve(site)
         try:return shoot(exe,url,Path(tmp)/'exercise.png',1280,800)

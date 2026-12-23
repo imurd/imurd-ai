@@ -8,7 +8,7 @@ RUSSIAN=re.compile('[а-яёА-ЯЁ]')
 # Texts that are keys or patterns in the code. Keys are translated where they are shown.
 KEYS={'16K · потоки','Контекст · 16T','KV и FA · 16K','Все серии','Текущий профиль','Резерв 1536','Быстрый','Чат','Код','Модуль',
     'Рефакторинг','Агент','Стресс','Длинный ответ','Холодный','Повтор','Правка 50%','Цикл','Запрос'}
-PATTERNS=('Правка','Checks?','Do not','Убедись','Русский','Перезапустите программу')
+PATTERNS=('html|страниц','Правка','Checks?','Do not','Убедись','Русский','Перезапустите программу')
 
 def fields(text):
     return sorted((n,s) for _,n,s,_ in string.Formatter().parse(text) if n is not None)

@@ -13,7 +13,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/'bench'))
-import core,lab,work,judge,jobs,paths
+import core,lab,work,judge,jobs,paths,rescue
 
 SETS=[ROOT/'bench'/'tasks',ROOT/'bench'/'tasks2',ROOT/'bench'/'tasks_new']
 OUT=paths.results()
@@ -22,12 +22,13 @@ HARNESS={'O':'opencode','P':'pi'}
 def tasks():
     return sorted((p for base in SETS if base.is_dir() for p in [base,*base.iterdir()] if (p/'task.txt').is_file()),key=lambda p:p.name)
 
-def one(task_dir,variant,model,ctx,runs,log,stepwise=False):
+def one(task_dir,variant,model,ctx,runs,log,stepwise=False,accept=False,recover=False,ladder=False):
     task=(task_dir/'task.txt').read_text(encoding='utf8').strip()
     row=dict(task=task_dir.name,variant=variant,started=datetime.now().isoformat(timespec='seconds'))
     work.RUNS=runs
     judge.setup(task_dir)
-    folder=work.prepare(task_dir/'project',model,core.URL,ctx,'dev',task,lambda m:None,'project',harness=HARNESS[variant])
+    folder=work.prepare(task_dir/'project',model,core.URL,ctx,'dev',task,lambda m:None,'project',harness=HARNESS[variant],accept=accept)
+    row['accept']=rescue.summary(folder)
     stats={}
     offset=log.stat().st_size if log and log.exists() else 0
     t=time.perf_counter()
@@ -35,9 +36,12 @@ def one(task_dir,variant,model,ctx,runs,log,stepwise=False):
         if stepwise:
             steps=json.loads((task_dir/'steps.json').read_text(encoding='utf8'))
             row['result']=work.run_steps(folder,task,steps,'dev','project',threading.Event(),lambda m:None,stats)
+        elif ladder:row['result']=rescue.ladder(folder,task,'dev','project',threading.Event(),lambda m:None,stats)
+        elif recover:row['result']=rescue.recover(folder,task,'dev','project',threading.Event(),lambda m:None,stats)
         else:row['result']=work.run_job(folder,task,1,'dev','project',threading.Event(),lambda m:None,stats)
     except Exception as e:row['result']='error: '+str(e)[:300]
-    row.update(seconds=round(time.perf_counter()-t,1),attempts=stats.get('attempts'),checks_passed=stats.get('tests'),done_steps=stats.get('done_steps'))
+    row.update(seconds=round(time.perf_counter()-t,1),attempts=stats.get('attempts'),checks_passed=stats.get('tests'),done_steps=stats.get('done_steps'),
+        why=stats.get('why'),rescue=stats.get('rescue'),rung=stats.get('rung'),rungs=stats.get('rungs'),runs=stats.get('runs'))
     row['prompt_tokens'],row['generated_tokens']=jobs.tokens(log,offset)
     row['changed']=work.changes(folder).strip().splitlines()[-1:] or ['0 files']
     row['folder']=str(folder)
@@ -74,6 +78,9 @@ def main():
     ap.add_argument('--tasks',type=Path)
     ap.add_argument('--no-judge',action='store_true')
     ap.add_argument('--steps',action='store_true')
+    ap.add_argument('--accept',action='store_true',help='acceptance checks written by the model before the agent starts')
+    ap.add_argument('--rescue',action='store_true',help='after three failed attempts: analysis and steps (rescue.py)')
+    ap.add_argument('--ladder',action='store_true',help='the whole ladder after a failure under one budget (rescue.ladder)')
     ap.add_argument('--grade',type=Path)
     args=ap.parse_args()
     if args.tasks:SETS[:]=[args.tasks.resolve()]
@@ -92,7 +99,7 @@ def main():
     data=json.loads(out.read_text(encoding='utf8')) if out.exists() else dict(rows=[])
     exe=core.servers()[0]
     model=next(p for p in core.models() if args.model.lower() in p.name.lower())
-    data.update(model=model.name,profile=args.profile)
+    data.update(model=model.name,profile=args.profile,accept=args.accept,rescue=args.rescue,ladder=args.ladder)
     core.LOGS=OUT
     server=core.Server()
     server.start((exe,model,args.profile))
@@ -108,7 +115,7 @@ def main():
                 # Alternate the order so drift (heat, cache) does not favour one variant.
                 for variant in (args.variants if (i+rep)%2==0 else args.variants[::-1]):
                     if (task_dir.name,variant,rep) in done:continue
-                    row=one(task_dir,variant,model_id,ctx,OUT/'runs',server.log,args.steps)
+                    row=one(task_dir,variant,model_id,ctx,OUT/"runs",server.log,args.steps,args.accept,args.rescue,args.ladder)
                     row['rep']=rep
                     if not args.no_judge:grade(row,task_dir)
                     data['rows'].append(row)
