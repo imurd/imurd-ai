@@ -67,3 +67,11 @@ def test_preset():
 def test_knowledge(name, text):
     assert router.hardware.knowledge(name) == text
     assert (text in router.title(Path(name))) if text else " — " not in router.title(Path(name))
+
+
+def test_load_stops_waiting_when_the_model_failed(monkeypatch):
+    data = {"data": [{"id": "M — note", "status": {"value": "unloaded", "failed": True, "exit_code": 1}}]}
+    monkeypatch.setattr(router.core, "api", lambda path, body, timeout: data)
+    monkeypatch.setattr(router.time, "sleep", lambda s: pytest.fail("waited"))
+    with pytest.raises(RuntimeError, match="M$"):
+        router.load("M — note")

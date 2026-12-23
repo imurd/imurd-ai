@@ -107,27 +107,58 @@ def test_choices_are_kept_per_model(monkeypatch, options):
     assert other.state["moe"] is True
 
 
+def screen(monkeypatch, tmp_path, here=(), missing=(), outdated=None):
+    """The models screen with what shelf.offer would give: the disk models, the downloads; the first entry is best."""
+    best = (missing or [{"file": "best.gguf", "gib": 8, "repo": "r/r"}])[0]
+    monkeypatch.setattr(console.shelf, "offer", lambda hw, b: (best, None, list(here), outdated or {}, list(missing)))
+    return best
+
+
 def test_choose_model(monkeypatch, tmp_path):
-    # Catalog: the best is 8 GiB; 1 GiB is far below it and not offered; 4 GiB and 12 GiB are; 12 GiB is downloaded.
-    entries = [{"file": f"m{g}.gguf", "gib": g, "note": "n", "repo": "r/r"} for g in (1, 4, 8, 12)]
-    best = entries[2]
-    rated = [(e, True, True, "") for e in entries]
-    have = tmp_path / "m12.gguf"
+    have = tmp_path / "have.gguf"
     have.write_bytes(b"GGUF")
     own = tmp_path / "own.gguf"
     own.write_bytes(b"GGUF")
-    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: (rated, best))
-    monkeypatch.setattr(console.provision, "local_model", lambda e: have if e is entries[3] else None)
-    monkeypatch.setattr(core, "models", lambda: [have])
+    entries = [{"file": f"m{g}.gguf", "gib": g, "note": "n", "repo": "r/r"} for g in (8, 4)]
+    best = screen(monkeypatch, tmp_path, [have], entries)
     lines = []
-    # Rows: 1 the model on the disk, then downloads: 2 the best, 3 the 4 GiB one; the 1 GiB one is left out.
     for answer, expected in [("", best), ("1", have), ("2", best), ("3", entries[1]), ("4", None), (str(own), own)]:
         feed(monkeypatch, answer)
         monkeypatch.setattr(console, "say", lambda text="": lines.append(text))
         assert console.choose_model(HW, "cuda", None) == expected, answer
-    assert any("★" in l and "m8" in l for l in lines) and not any("m1 " in l for l in lines)
+    assert any("★" in l and "m8" in l for l in lines) and any("↓" in l for l in lines)
     feed(monkeypatch, "")
     assert console.choose_model(HW, "cuda", have) is None
+
+
+@pytest.mark.parametrize("answer, removed", [("д", True), ("", False), ("н", False)])
+def test_delete_models_after_yes(monkeypatch, tmp_path, answer, removed):
+    old = tmp_path / "Qwen3.8-35B-A3B-Q4_K_M.gguf"
+    new = tmp_path / "Qwen4-35B-A3B-Q4_K_M.gguf"
+    for f in (old, new):
+        f.write_bytes(b"GGUF" * 256)
+    screen(monkeypatch, tmp_path, [new, old], outdated={old: new})
+    monkeypatch.setattr(core, "models", lambda: [f for f in (new, old) if f.exists()])
+    monkeypatch.setattr(console.storage, "removable", lambda p: None)
+    stopped = []
+    lines = []
+    feed(monkeypatch, "у 2", answer, "")
+    monkeypatch.setattr(console, "say", lambda text="": lines.append(str(text)))
+    assert console.choose_model(HW, "cuda", new, lambda: stopped.append(1)) is None
+    assert old.exists() is not removed and new.exists()
+    assert stopped == ([1] if removed else [])
+    assert any("есть новее" in l and "Qwen4" in l for l in lines)
+
+
+@pytest.mark.parametrize("answer", ["у 1", "у 9", "у"])
+def test_delete_refuses_the_chosen_and_wrong_numbers(monkeypatch, tmp_path, answer):
+    chosen = tmp_path / "a.gguf"
+    chosen.write_bytes(b"GGUF")
+    screen(monkeypatch, tmp_path, [chosen])
+    monkeypatch.setattr(console.storage, "remove", lambda p: pytest.fail("removed"))
+    feed(monkeypatch, answer, "")
+    assert console.choose_model(HW, "cuda", chosen) is None
+    assert chosen.exists()
 
 
 def test_better_model_is_named_once(monkeypatch, options):
@@ -246,3 +277,41 @@ def test_pick_explains_a_wrong_answer(answer):
     message = console.pick(answer, ROWS, state)
     assert isinstance(message, str) and message not in ("start", "quit", "model")
     assert state == before
+
+
+class FakeServer:
+    def __init__(self):
+        self.running, self.stops = False, 0
+
+    def alive(self):
+        return self.running
+
+    def stop(self):
+        self.running, self.stops = False, self.stops + 1
+
+
+@pytest.mark.parametrize(
+    "answers, key", [(["1"], "chat"), (["2"], "project"), (["x", "4"], "models"), (["5"], "options"), (["q"], None)]
+)
+def test_menu(monkeypatch, options, answers, key):
+    session = type("S", (), {"model": options.model, "options": options, "status": lambda self: "-"})()
+    feed(monkeypatch, *answers)
+    assert console.menu(session) == key
+
+
+@pytest.mark.parametrize("answers, stopped", [(["2", ""], 1), ([""], 0), (["64K", ""], 1)])
+def test_options_restart_the_server_only_when_changed(monkeypatch, options, answers, stopped):
+    session = console.Session.__new__(console.Session)
+    session.options, session.server, session.model_id = options, FakeServer(), "m"
+    session.server.running = True
+    feed(monkeypatch, *answers)
+    assert console.options_screen(session) is None
+    assert session.server.stops == stopped
+
+
+def test_disk_cache_folder_is_made(monkeypatch, options, tmp_path):
+    monkeypatch.setattr(core, "HOME", tmp_path / "home")
+    options.state["disk"] = True
+    args = options.args()
+    folder = Path(args[args.index("--cache-disk") + 1])
+    assert folder.is_dir()

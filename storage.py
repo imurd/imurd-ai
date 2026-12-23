@@ -128,6 +128,17 @@ def duplicates(paths, cancel, report):
 
 
 def guard(app, p):
+    running = app.s.active[1] if app.s.alive() else None
+    return removable(p, running, app.projectdb)
+
+
+def removable(p, running=None, projectdb=None):
+    """Refuses (ValueError) to remove a model that is in use; returns a token that changes when the file does.
+    running: the model the program's own server has loaded. projectdb: the models saved for projects (work.PREF)."""
+    if projectdb is None:
+        import work
+
+        projectdb = json.loads(work.PREF.read_text(encoding="utf8")) if work.PREF.exists() else {}
     if p not in core.models():
         raise ValueError(tr("Файл отсутствует. Нажмите F6."))
     if share.owner(p):
@@ -135,11 +146,11 @@ def guard(app, p):
     m = core.PART.search(p.name)
     if m and m[1] != "00001":
         raise ValueError(tr("Удаление отдельной части модели отключено: удаляйте модель целиком, по первой части."))
-    if app.s.alive() and app.s.active[1].samefile(p):
+    if running and Path(running).samefile(p):
         raise ValueError(tr("Модель работает. Сначала остановите сервер."))
     if default().get("model") == str(p):
         raise ValueError(tr("Сначала снимите выбор по умолчанию или назначьте другую модель."))
-    if any(v.get("model") == str(p) for v in app.projectdb.values()):
+    if any(v.get("model") == str(p) for v in projectdb.values()):
         raise ValueError(tr("Модель сохранена для проекта. Сначала сохраните проект с другой моделью."))
     for proc in psutil.process_iter(["name"]):
         if (proc.info["name"] or "").lower() not in ("llama-server.exe", "llama-server", "llama-cli.exe", "llama-cli"):
@@ -305,6 +316,20 @@ class Storage:
             + p.name
             + (tr(" и ещё {files} файл(а): части модели и mmproj", files=len(files) - 1) if len(files) > 1 else "")
         )
+
+
+def remove(p):
+    """Removes the model p with its parts and, when no other model uses it, its projector. A file the person added
+    by path is only taken off the list. Returns the bytes freed."""
+    if added(p):
+        core.CFG["models"] = [m for m in core.CFG.get("models", []) if Path(m) != p]
+        core.save_settings()
+        return 0
+    files = erasable(p)
+    freed = sum(f.stat().st_size for f in files)
+    for f in files:
+        f.unlink()
+    return freed
 
 
 def erasable(p):

@@ -158,7 +158,12 @@ class Router:
 
 def listed():
     """{name: status} of the models the router knows."""
-    return {m["id"]: m.get("status", {}).get("value") for m in core.api("/v1/models", None, 5)["data"]}
+    out = {}
+    for m in core.api("/v1/models", None, 5)["data"]:
+        status = m.get("status", {})
+        # A model whose server exited (a wrong option, too little memory) stays "unloaded" with failed set.
+        out[m["id"]] = "failed" if status.get("failed") else status.get("value")
+    return out
 
 
 def load(name, wait=300, report=lambda text: None, alive=lambda: True):
@@ -172,10 +177,15 @@ def load(name, wait=300, report=lambda text: None, alive=lambda: True):
         if state == "loaded":
             return
         if state in ("failed", "error"):
-            raise RuntimeError(tr("Модель не загрузилась: ") + name)
+            raise RuntimeError(tr("Модель не запустилась: ") + short(name))
         report(int(time.monotonic() - start))
         time.sleep(1)
-    raise TimeoutError(tr("Модель не загрузилась за {s} с: ", s=wait) + name)
+    raise TimeoutError(tr("Модель не загрузилась за {s} с: ", s=wait) + short(name))
+
+
+def short(name):
+    """The model's name without its description, for messages."""
+    return name.split(" — ")[0]
 
 
 def context(name):

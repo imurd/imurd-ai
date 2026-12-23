@@ -18,6 +18,8 @@ import hardware
 import i18n
 import provision
 import router
+import shelf
+import storage
 import style
 import starters
 import work
@@ -28,6 +30,7 @@ CONTEXTS = (8192, 16384, 24576, 32768, 65536)
 OWN_PAGE = len(starters.STARTERS) - 1
 # Answers in both languages: a Russian keyboard left on gives й for q.
 QUIT = {"q", "exit", tr("й"), tr("выход")}
+DELETE = {"d", "del", tr("у"), tr("удалить")}
 YES = {"y", "yes", tr("д"), tr("да")}
 NO = {"n", "no", tr("н"), tr("нет")}
 
@@ -120,6 +123,8 @@ class Options:
         if self.state["moe"] and moe and "--moe-cache-fit" in self.flags:
             args.append("--moe-cache-fit")
         if self.state["disk"] and any(k == "disk" for k, _, _ in self.rows()):
+            # llama-server refuses a folder that is not there yet.
+            (core.HOME / "prompt-cache").mkdir(parents=True, exist_ok=True)
             args += ["--cache-disk", str(core.HOME / "prompt-cache"), "--cache-disk-min-tokens", "512"]
         return args
 
@@ -147,57 +152,107 @@ def fresh(path):
     return dates[0] or "≤ " + dates[1]
 
 
-def catalog_offer(hw, backend):
-    """(best entry, catalog entries for this PC not downloaded yet): the best first, then the larger ones. Models far
-    below the best are left out: this PC can do better."""
-    rated, best = hardware.recommend(hw, backend)
-    fits = [e for e, ok, fast, _ in rated if ok and fast and e["gib"] >= best["gib"] / 4]
-    missing = [e for e in sorted(fits, key=lambda e: (e is not best, -e["gib"])) if not provision.local_model(e)]
-    return best, missing[:3]
+def size_of(item, current):
+    if isinstance(item, Path):
+        return tr("выбрана") if item == current else tr("{gib:.1f} ГБ", gib=core.model_size(item) / 2**30)
+    return "↓ " + tr("{gib:.1f} ГБ", gib=item["gib"])
 
 
-def choose_model(hw, backend, current):
-    """Models on the disk, then models of the catalog to download for this PC; the recommended one is marked.
-    Returns a path, a catalog entry to download, or None to keep the current one."""
-    best, missing = catalog_offer(hw, backend)
-    best_path = provision.local_model(best)
-    here = sorted(core.models(), key=lambda p: (p != best_path, p != current, router.short_name(p).lower()))
-    rows = [*here, *missing]
-    names = [router.short_name(p) for p in here] + [router.short_name(e["file"]) for e in missing]
-    width = max(len(n) for n in [*names, tr("Модель")])
-    say()
-    say(tr("Модели для этого компьютера"))
-    say(style.dim(f"        {tr('Модель'):<{width}}  {tr('Размер'):<10}  {tr('Знания'):<10}  {tr('Для чего')}"))
-    number = 0
-    for group, items in ((tr("На диске"), here), (tr("Можно скачать"), missing)):
-        if not items:
+def choose_model(hw, backend, current, before_delete=lambda: None):
+    """The models screen: the models on the disk, ranked for this PC, the outdated ones last; then the models to
+    download, up to ten rows in all; the recommended one marked. "у 3 5" removes models from the disk.
+    Returns a path, an entry to download, or None to keep the current one."""
+    while True:
+        best, best_path, here, outdated, missing = shelf.offer(hw, backend)
+        rows = [*here, *missing]
+        names = [router.short_name(p) for p in here] + [router.short_name(e["file"]) for e in missing]
+        width = max(len(n) for n in [*names, tr("Модель")])
+        say()
+        say(tr("Модели для этого компьютера"))
+        say(style.dim(f"        {tr('Модель'):<{width}}  {tr('Размер'):<10}  {tr('Знания'):<10}  {tr('Для чего')}"))
+        number = 0
+        for group, items in ((tr("На диске"), here), (tr("Можно скачать"), missing)):
+            if not items:
+                continue
+            say(style.dim("  " + group))
+            for item in items:
+                number += 1
+                path = item if isinstance(item, Path) else Path(item["file"])
+                recommended = item is best or (best_path is not None and item == best_path)
+                old = outdated.get(item) if isinstance(item, Path) else None
+                what = tr("есть новее: {name}", name=router.short_name(old)) if old else purpose(path)
+                star = "★" if recommended else " "
+                line = f"  {star} {number:>2}  {names[number - 1]:<{width}}  {size_of(item, current):<10}  {fresh(path):<10}  {what}"
+                say(style.good(line) if recommended else style.dim(line) if old else line)
+        say()
+        keep = tr("оставить выбранную") if current else tr("рекомендуемая ★")
+        say(
+            style.dim(
+                tr("★ — лучшая для этого компьютера · ↓ — скачать · ≤ — дата знаний не указана, не новее выпуска")
+            )
+        )
+        say(
+            style.dim(
+                tr(
+                    "Номер — выбрать · у 6 7 — удалить с диска · путь к файлу .gguf — свой файл · Enter — {keep}",
+                    keep=keep,
+                )
+            )
+        )
+        answer = ask("> ").strip().strip('"')
+        if not answer:
+            return None if current else (best_path or best)
+        if answer.isdigit() and 1 <= int(answer) <= len(rows):
+            return rows[int(answer) - 1]
+        words = answer.lower().replace(",", " ").split()
+        if words and words[0] in DELETE:
+            numbers = words[1:]
+            if not numbers or not all(x.isdigit() and 1 <= int(x) <= len(here) for x in numbers):
+                say(tr("Удалить можно только модели с диска: у и их номера, например у 6 7."))
+                continue
+            delete_models([here[int(x) - 1] for x in dict.fromkeys(numbers)], current, before_delete)
             continue
-        say(style.dim("  " + group))
-        for item in items:
-            number += 1
-            path = item if isinstance(item, Path) else Path(item["file"])
-            recommended = item is best or (best_path is not None and item == best_path)
-            if isinstance(item, Path):
-                size = tr("выбрана") if item == current else tr("{gib:.1f} ГБ", gib=core.model_size(item) / 2**30)
-            else:
-                size = "↓ " + tr("{gib:.1f} ГБ", gib=item["gib"])
-            star = "★" if recommended else " "
-            line = f"  {star} {number:>2}  {names[number - 1]:<{width}}  {size:<10}  {fresh(path):<10}  {purpose(path)}"
-            say(style.good(line) if recommended else line)
+        path = Path(answer).expanduser()
+        if path.suffix.lower() == ".gguf" and path.is_file():
+            return path
+        say(tr("Не понял выбор."))
+        return None
+
+
+def delete_models(paths, current, before_delete):
+    """Removes the models after a yes, with the same refusals as the window (a model saved for a project…)."""
+    if current in paths:
+        say(tr("Выбранную модель удалить нельзя: сначала выберите другую."))
+        return
+    files = [(p, storage.erasable(p)) for p in paths]
+    total = sum(f.stat().st_size for _, fs in files for f in fs) / 2**30
     say()
-    keep = tr("оставить выбранную") if current else tr("рекомендуемая ★")
-    say(style.dim(tr("★ — лучшая для этого компьютера · ↓ — скачать · ≤ — дата знаний не указана, не новее выпуска")))
-    say(style.dim(tr("Enter — {keep} · номер — выбрать · путь к файлу .gguf — свой файл", keep=keep)))
-    answer = ask("> ").strip('"')
-    if not answer:
-        return None if current else (best_path or best)
-    if answer.isdigit() and 1 <= int(answer) <= len(rows):
-        return rows[int(answer) - 1]
-    path = Path(answer).expanduser()
-    if path.suffix.lower() == ".gguf" and path.is_file():
-        return path
-    say(tr("Не понял выбор."))
-    return None
+    for p, fs in files:
+        own = tr(" (ваш файл: только уйдёт из списка)") if storage.added(p) else ""
+        say(f"  {router.short_name(p)} · " + tr("{n} файл(а)", n=len(fs)) + own)
+    if (
+        ask(
+            tr(
+                "Удалить с диска {n} модел(и), {gib:.1f} ГБ? Скачать заново можно с этого же экрана. [д/Н] ",
+                n=len(paths),
+                gib=total,
+            )
+        ).lower()
+        not in YES
+    ):
+        say(tr("Ничего не удалено."))
+        return
+    # The router keeps the models it serves open: it is stopped first, and started again when needed.
+    before_delete()
+    freed = 0
+    for p in paths:
+        try:
+            storage.removable(p)
+            freed += storage.remove(p)
+            say(tr("Удалено: ") + router.short_name(p))
+        except (OSError, ValueError) as e:
+            say(tr("Не удалено {name}: {error}", name=router.short_name(p), error=e))
+    say(tr("Освобождено {gib:.1f} ГБ.", gib=freed / 2**30))
 
 
 def pick(answer, rows, state):
@@ -259,7 +314,7 @@ def checklist(options):
         say(f"     {n + 2}  " + tr("Сменить модель…"))
         say(
             tr(
-                "Enter — запуск · номера через пробел включают только их, например 1 2 4 · один номер переключает · 64K — окно · q — выход"
+                "Enter — готово · номера через пробел включают только их, например 1 2 4 · один номер переключает · 64K — окно"
             )
         )
         result = pick(ask("> "), rows, options.state)
@@ -319,7 +374,7 @@ def tail(server):
 def project(model_id, ctx, web=False):
     """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes."""
     say()
-    answer = ask(tr("Папка проекта (вставьте путь; Enter — новая страница; q — выход): ")).strip('"')
+    answer = ask(tr("Папка проекта (вставьте путь; Enter — новая страница; q — назад): ")).strip('"')
     if answer.lower() in QUIT:
         return False
     if answer:
@@ -353,10 +408,177 @@ def project(model_id, ctx, web=False):
         subprocess.run(work.command(True), cwd=folder, env=work.environment(folder))
     finally:
         signal.signal(signal.SIGINT, old)
+    offer_changes(folder, source)
+    return True
+
+
+class Session:
+    """The chosen build, model and options, and the router serving them, started when the chat or the agent needs it
+    and stopped when the model, the options or the models on the disk change."""
+
+    def __init__(self, hw, exe, backend, model, prefs):
+        self.hw, self.exe, self.backend, self.model, self.prefs = hw, exe, backend, model, prefs
+        self.options = Options(hw, exe, model, backend)
+        self.server = router.Router()
+        self.model_id = self.ctx = None
+
+    def status(self):
+        if self.model_id and self.server.alive():
+            return tr("работает · {url}", url=core.URL)
+        return tr("не запущен")
+
+    def ready(self):
+        if self.model_id and self.server.alive():
+            return
+        self.options.save()
+        entries = chat_list(self.options, self.model)
+        start_router(self.server, self.exe, entries, entries[0][0])
+        self.model_id = entries[0][0]
+        self.ctx = router.context(self.model_id)
+
+    def stop(self):
+        if self.server.alive():
+            say(tr("Останавливаю модель…"))
+            self.server.stop()
+        self.model_id = self.ctx = None
+
+    def use(self, model):
+        self.stop()
+        self.model = model
+        self.options = Options(self.hw, self.exe, model, self.backend)
+        self.options.save()
+        core.save(core.STATE, dict(self.prefs, exe=str(self.exe), model=str(model), profile=PROFILE))
+
+
+MENU = [
+    ("chat", tr("Чат в браузере"), tr("вопросы, тексты, объяснения; модели меняются в списке над чатом")),
+    ("project", tr("Проект"), tr("агент правит папку вместе с вами, правки — после вашего «да»")),
+    ("task", tr("Задача с проверкой"), tr("агент делает сам, программа запускает проверки")),
+    ("models", tr("Модели"), tr("выбрать, скачать, удалить")),
+    ("options", tr("Параметры"), tr("MoE, MTP, кеш, окно контекста, интернет")),
+]
+
+
+def menu(session):
+    """Shows the main menu and returns the key of the chosen item, or None to quit."""
+    while True:
+        say()
+        say(
+            style.good(core.NAME)
+            + "  "
+            + router.short_name(session.model)
+            + " · "
+            + tr("окно {k}K", k=session.options.state["ctx"] // 1024)
+            + " · "
+            + tr("сервер: ")
+            + session.status()
+        )
+        for i, (_, title, hint) in enumerate(MENU, 1):
+            say(f"  {i}  {title:<20}  " + style.dim(hint))
+        say(f"  q  {tr('Выход')}")
+        answer = ask("> ").strip().lower()
+        if answer in QUIT:
+            return None
+        if answer.isdigit() and 1 <= int(answer) <= len(MENU):
+            return MENU[int(answer) - 1][0]
+        say(tr("Введите номер пункта или q."))
+
+
+def choose_task(source):
+    """The task: typed, or a ready project with its task when no folder is given. Returns (source, task) or None."""
+    if source is None:
+        say(tr("Готовые проекты: страница уже частично работает, агент достраивает её по заданию."))
+        for i, (name, _, _) in enumerate(starters.STARTERS, 1):
+            say(f"  {i}  {name}")
+        answer = ask(tr("Номер проекта (Enter — пустая страница): ")).strip()
+        index = int(answer) - 1 if answer.isdigit() and 1 <= int(answer) <= len(starters.STARTERS) else OWN_PAGE
+        source, task = starters.create(index, None, i18n.LANG)
+        say(tr("Новый проект: ") + str(source))
+        say(tr("Задание: ") + task)
+        extra = ask(tr("Что добавить к заданию (Enter — ничего): ")).strip()
+        return source, (task + "\n\n" + extra if extra else task)
+    task = ask(tr("Задание одной строкой: ")).strip()
+    return (source, task) if task else None
+
+
+def run_task(session):
+    """A task without a person: the agent works in a copy, the program runs the project's checks and gives the agent
+    their output for up to 3 attempts; the edits go into the folder only after a yes."""
+    import threading
+
+    import packages
+    import rescue
+    import sandbox
+
+    say()
+    answer = ask(tr("Папка проекта (вставьте путь; Enter — новый проект): ")).strip().strip('"')
+    source = None
+    if answer:
+        source = Path(answer).expanduser()
+        if not source.is_dir():
+            say(tr("Нет такой папки: ") + str(source))
+            return
+        checks = work.project_checks(source)
+        say(
+            tr("Проверки проекта: ") + "; ".join(checks)
+            if checks
+            else tr(
+                "В проекте не найдено проверок: задайте их разделом «Проверка» в AGENTS.md. Страницу index.html программа проверит сама."
+            )
+        )
+    chosen = choose_task(source)
+    if not chosen:
+        return
+    source, task = chosen
+    if companions.missing():
+        say(tr("Для проектов нужны Git и OpenCode. Ставлю их в папку программы…"))
+        companions.install(progress)
+        companions.activate()
+    session.ready()
+    accept = bool(core.CFG.get("accept", False))
+    folder = work.prepare(
+        source, session.model_id, core.URL, session.ctx, "dev", task, progress, "project", accept=accept
+    )
+    root = folder.parent
+    say(tr("Агент работает в копии проекта. Остановить: Ctrl+C."))
+    abort, stats, result = threading.Event(), {}, {}
+
+    def job():
+        try:
+            if core.CFG.get("ladder", False):
+                result["text"] = rescue.ladder(folder, task, "dev", "project", abort, progress, stats)
+            else:
+                result["text"] = work.run_job(folder, task, 1, "dev", "project", abort, progress, stats)
+        except Exception as e:  # noqa: BLE001 the error is shown to the person, the copy stays for a look
+            result["error"] = e
+
+    thread = threading.Thread(target=job, daemon=True)
+    clock = time.monotonic()
+    thread.start()
+    try:
+        while thread.is_alive():
+            thread.join(0.5)
+    except KeyboardInterrupt:
+        abort.set()
+        say(tr("Останавливаю агента…"))
+        thread.join(60)
+    finally:
+        packages.drop(root)
+        sandbox.release(root)
+    say()
+    if "error" in result:
+        say(tr("Ошибка: ") + str(result["error"]))
+    else:
+        say(tr("Итог: ") + str(result.get("text", tr("остановлено"))))
+    say(tr("Время: {m} мин · попыток: {n}", m=round((time.monotonic() - clock) / 60, 1), n=stats.get("attempts", "?")))
+    offer_changes(folder, source)
+
+
+def offer_changes(folder, source):
     stats = work.changes(folder).strip()
     if not stats:
         say(tr("Правок нет. Папка проекта не изменилась."))
-        return True
+        return
     say()
     say(tr("Правки:"))
     say(stats)
@@ -368,7 +590,14 @@ def project(model_id, ctx, web=False):
             webbrowser.open(page.as_uri())
     else:
         say(tr("Не перенесено. Копия с правками: ") + str(folder))
-    return True
+
+
+def get(picked):
+    """A path as is; a catalog entry downloaded first."""
+    if isinstance(picked, dict):
+        say(tr("Готовлю {file}. Один раз, нужен интернет.", file=picked["file"]))
+        return provision.model(picked, progress)
+    return picked
 
 
 def main(argv=()):
@@ -378,44 +607,43 @@ def main(argv=()):
     say(tr("Определяю оборудование…"))
     hw = hardware.detect()
     say(hardware.describe(hw))
+    # The list of ggml-org on Hugging Face for the models screen: in the background, kept a day.
+    shelf.refresh_in_background()
     prefs = json.loads(core.STATE.read_text(encoding="utf8")) if core.STATE.exists() else {}
     exe = Path(prefs["exe"]) if prefs.get("exe") and Path(prefs["exe"]).is_file() else next(iter(core.servers()), None)
     backend = (hardware.build_backend(exe.parent) if exe else None) or hardware.choose(hw)[0]
     model = Path(prefs["model"]) if prefs.get("model") and Path(prefs["model"]).is_file() else None
-    server = router.Router()
-
-    def get(picked):
-        if isinstance(picked, dict):
-            say(tr("Готовлю {file}. Один раз, нужен интернет.", file=picked["file"]))
-            return provision.model(picked, progress)
-        return picked
-
+    session = None
     try:
         if exe is None:
             exe = provision.build(None, backend, progress)
             backend = hardware.build_backend(exe.parent) or backend
-        if model is None:
+        while model is None:
             model = get(choose_model(hw, backend, None))
+        session = Session(hw, exe, backend, model, prefs)
+        session.use(model)
         while True:
-            options = Options(hw, exe, model, backend)
-            result = checklist(options)
-            if result is False:
-                return 0
-            if result != "model":
-                break
-            model = get(choose_model(hw, backend, model)) or model
-        options.save()
-        core.save(core.STATE, dict(prefs, exe=str(exe), model=str(model), profile=PROFILE))
-        entries = chat_list(options, model)
-        model_id = entries[0][0]
-        start_router(server, exe, entries, model_id)
-        say(tr("Чат открыт в браузере: ") + core.URL)
-        say(tr("Модель меняется в списке над чатом: остальные модели загружаются по выбору."))
-        webbrowser.open(core.URL)
-        ctx = router.context(model_id)
-        while project(model_id, ctx, options.state["web"]):
-            pass
-        return 0
+            try:
+                choice = menu(session)
+                if choice is None:
+                    return 0
+                if choice == "chat":
+                    session.ready()
+                    say(tr("Чат открыт в браузере: ") + core.URL)
+                    say(tr("Модель меняется в списке над чатом: остальные модели загружаются по выбору."))
+                    webbrowser.open(core.URL)
+                elif choice == "project":
+                    session.ready()
+                    project(session.model_id, session.ctx, session.options.state["web"])
+                elif choice == "task":
+                    run_task(session)
+                elif choice == "models" or (choice == "options" and options_screen(session) == "model"):
+                    picked = get(choose_model(hw, backend, session.model, session.stop))
+                    if picked and picked != session.model:
+                        session.use(picked)
+            except (OSError, ValueError, RuntimeError, TimeoutError) as e:
+                say()
+                say(tr("Ошибка: ") + str(e))
     except KeyboardInterrupt:
         say()
         return 0
@@ -425,9 +653,21 @@ def main(argv=()):
         ask(tr("Нажмите Enter, чтобы закрыть."))
         return 1
     finally:
-        if server.alive():
-            say(tr("Останавливаю модель…"))
-            server.stop()
+        if session:
+            session.stop()
+
+
+def options_screen(session):
+    """The checklist; the server is started again with the new options only when they changed."""
+    before = (dict(session.options.state), session.options.args())
+    result = checklist(session.options)
+    if result == "model":
+        return "model"
+    session.options.save()
+    if (dict(session.options.state), session.options.args()) != before and session.model_id:
+        say(tr("Параметры изменились: сервер запустится с ними при следующем чате или задаче."))
+        session.stop()
+    return None
 
 
 if __name__ == "__main__":
