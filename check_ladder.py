@@ -29,7 +29,8 @@ Path('junk.txt').write_text('x')
 Path('calc.py').write_text('def add(a,b):return '+('a+b' if good else 'a-b'+('+%d'%n if os.environ.get('FAKE_VARY') else ''))+'\n')
 print('готово')
 """
-PI = r"""from pathlib import Path
+PI = r"""#!/usr/bin/env python3
+from pathlib import Path
 Path('calc.py').write_text('def add(a,b):return a+b\n')
 Path('pi-was-here.txt').write_text('1')
 print('done')
