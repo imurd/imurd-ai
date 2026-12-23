@@ -4,7 +4,15 @@ by hidden checks the model never sees. The result is one zip file: the hardware,
 was solved, how long it took and how many tokens it used. No user name, no paths, no files of yours, no logs.
 Run run-bench.bat (Windows) or run-bench.sh (Linux) from this folder, which lies inside the folder of the program."""
 
-import json, os, platform, re, secrets, shutil, sys, time, zipfile
+import json
+import os
+import platform
+import re
+import secrets
+import shutil
+import sys
+import time
+import zipfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
@@ -20,7 +28,8 @@ def say(text):
 def main():
     if not (APP / "core.py").is_file():
         sys.exit("Положите папку набора внутрь папки imurd AI (рядом с start.bat) и запустите снова.")
-    import core, hardware
+    import core
+    import hardware
 
     core.save_settings = lambda: None
     try:

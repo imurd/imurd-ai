@@ -1,9 +1,14 @@
 import check_support
 
 check_support.isolate()
-import asyncio, tempfile, socket
+import asyncio
+import tempfile
+import socket
 from pathlib import Path
-import manager, core, work, profiles
+import manager
+import core
+import work
+import profiles
 from textual.widgets import TabbedContent
 
 

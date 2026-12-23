@@ -2,7 +2,9 @@
 nvidia-smi and psutil."""
 
 from i18n import tr
-import re, subprocess, platform
+import re
+import subprocess
+import platform
 from pathlib import Path
 import psutil
 import system

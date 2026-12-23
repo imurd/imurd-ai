@@ -1,12 +1,20 @@
 import check_support
 
 check_support.isolate()
-import asyncio, json, os, sys, tempfile
+import asyncio
+import json
+import os
+import sys
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import manager, core, work, projects, jobs
+import manager
+import core
+import work
+import projects
+import jobs
 
 
 async def wait(p, app, cond, steps=200):
@@ -61,7 +69,7 @@ print('agent reply')
             patch("lab.context", return_value=32768),
             patch("core.api", return_value={"data": [{"id": "qwen"}]}),
         ):
-            for project, sleep in zip(folders, ("6", "0.2", "0.2")):
+            for project, sleep in zip(folders, ("6", "0.2", "0.2"), strict=False):
                 w("src").value = str(project)
                 w("jobtext").load_text(f"task {project.name} sleep={sleep}")
                 await p.pause(0.7)
@@ -82,7 +90,7 @@ print('agent reply')
                 if (r / "status.json").exists()
             }
             assert sorted(Path(s).name for s in runs) == ["alpha", "beta"], runs
-            for s, root in runs.items():
+            for _s, root in runs.items():
                 status = json.loads((root / "status.json").read_text(encoding="utf8"))
                 assert (
                     status["state"] == "done" and (root / "project/result.txt").exists() and status.get("finished")
@@ -154,7 +162,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     print("tokens PASS")
 
 # a crash of the program must not leave the model server running: children are tied to a job object
-import subprocess, children, psutil
+import subprocess
+import children
+import psutil
 
 if os.name == "nt":
     p = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(30)"])

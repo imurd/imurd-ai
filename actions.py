@@ -1,11 +1,21 @@
 from i18n import tr
 import projects
 import replace
-import asyncio, json, time, os, subprocess, re
+import asyncio
+import json
+import time
+import re
 from pathlib import Path
-from textual.widgets import Static, Button, Input, Select, TextArea, Checkbox, RichLog
-from textual.containers import Horizontal, VerticalScroll
-import work, core, updates, lab, hardware, desktop, system, preview, packages
+from textual.widgets import Button
+from textual.containers import Horizontal
+import work
+import core
+import updates
+import hardware
+import desktop
+import system
+import preview
+import packages
 
 
 def buttons(*rows):
@@ -29,7 +39,7 @@ class Extras:
             self.w("activity").update(
                 f"{'◐◓◑◒'[int(time.monotonic() * 4) % 4]}  {self.activity} · {secs // 60:02}:{secs % 60:02}  ·  {self.lastmsg}"
             )
-        if self.interactive is not None and self.interactive.poll() != None:
+        if self.interactive is not None and self.interactive.poll() is not None:
             self.interactive = None
             self.note(tr("Окно OpenCode закрыто · нажмите «Посмотреть правки» для проверки"))
 

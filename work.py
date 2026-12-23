@@ -2,12 +2,23 @@
 
 import i18n
 from i18n import tr
-import fnmatch, json, os, re, shutil, subprocess, sys, threading, time, uuid
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
 from pathlib import Path
 from datetime import datetime
 import psutil
 import children
-import system, packages, sandbox
+import system
+import packages
+import sandbox
 
 BASE = Path(__file__).resolve().parent
 RUNS = BASE / "jobs"

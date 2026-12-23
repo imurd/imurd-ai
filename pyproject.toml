@@ -19,6 +19,7 @@ ignore = [
     "E501",  # long strings stay; the formatter wraps code
     "E402",  # checks isolate the environment before importing the app
     "E701", "E702", "E731",
+    "E741",  # short names such as l in comprehensions
 ]
 
 [tool.ruff.lint.per-file-ignores]

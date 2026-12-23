@@ -1,7 +1,9 @@
 import check_support
 
 check_support.isolate()
-import json, sys, tempfile
+import json
+import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 

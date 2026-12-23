@@ -7,7 +7,12 @@ at the first step after which all checks pass.
 Ladder: the rungs from cheap to costly after a failure, under one budget of agent runs and time (docs/escalation.md)."""
 
 from i18n import tr
-import ast, functools, json, re, shutil, time
+import ast
+import functools
+import json
+import re
+import shutil
+import time
 from pathlib import Path
 import work
 
@@ -45,7 +50,8 @@ def fence(text):
 
 def script_ok(text):
     """A page script that parses: node --check when node is there, else balanced brackets (a cut answer fails)."""
-    import subprocess, tempfile
+    import subprocess
+    import tempfile
 
     node = shutil.which("node")
     if node:

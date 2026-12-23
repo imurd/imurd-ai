@@ -1,10 +1,15 @@
 import check_support
 
 check_support.isolate()
-import asyncio, tempfile, threading
+import asyncio
+import tempfile
+import threading
 from pathlib import Path
 from unittest.mock import patch
-import manager, core, storage as st, work
+import manager
+import core
+import storage as st
+import work
 
 
 async def test(t):

@@ -2,7 +2,11 @@
 LM Studio keeps plain .gguf files. Ollama keeps a GGUF blob named sha256-<hash> described by a manifest."""
 
 from i18n import tr
-import json, os, shutil, subprocess, time
+import json
+import os
+import shutil
+import subprocess
+import time
 from pathlib import Path
 
 AUXILIARY = ("mmproj", "mtp-", "dflash-", "dspark-", "eagle3-")

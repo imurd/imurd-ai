@@ -4,7 +4,13 @@ check_support.isolate()
 from unittest.mock import patch
 from pathlib import Path
 from io import BytesIO
-import tempfile, tarfile, zipfile, hashlib, updates, system, hardware
+import tempfile
+import tarfile
+import zipfile
+import hashlib
+import updates
+import system
+import hardware
 
 
 def asset(key, files):
@@ -150,7 +156,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     print("Replacement PASS")
 
 # A newer release of the program: at most one request a day, a beta only above the version in use.
-import tempfile, time
+import tempfile
 from unittest.mock import patch
 import importlib
 

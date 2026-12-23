@@ -1,8 +1,13 @@
 """Every Russian text of the interface is translated, with the same placeholders, and a program started in English shows no Russian."""
 
-import ast, asyncio, json, os, re, string, subprocess, sys, tempfile
+import ast
+import json
+import os
+import re
+import string
+import subprocess
+import sys
 from pathlib import Path
-import check_support
 import i18n
 
 ROOT = Path(__file__).resolve().parent

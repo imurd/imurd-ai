@@ -7,12 +7,19 @@
   python bench/cache_disk.py [--model NAME-PART ...]
 Results go to results/cache-<time>.json and .md. Nothing else may use the video card meanwhile."""
 
-import argparse, json, shutil, subprocess, sys, time, urllib.request
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core, paths
+import core
+import paths
 from mtp_speed import PORT, QUESTIONS, vram
 from spec_speed import shift_messages, LONG
 
@@ -153,12 +160,12 @@ def main():
     log = out / f"cache-{stamp}.log"
     rows = []
     for model in found:
-        tests = [lambda: disk(model, log, out / "cache-disk-tmp"), lambda: speed(model, log, "ours", OURS)]
+        tests = [lambda: disk(model, log, out / "cache-disk-tmp"), lambda: speed(model, log, "ours", OURS)]  # noqa: B023
         if "A3B" in model.name:
             tests += [
-                lambda: speed(model, log, "moe-cache-fit", OURS + ["--moe-cache-fit"]),
+                lambda: speed(model, log, "moe-cache-fit", OURS + ["--moe-cache-fit"]),  # noqa: B023
                 lambda: speed(
-                    model,
+                    model,  # noqa: B023
                     log,
                     "moe-cache-fit alone",
                     ["--moe-cache-fit", "-fa", "auto", "-ctk", "q8_0", "-ctv", "q8_0"],

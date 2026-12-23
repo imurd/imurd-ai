@@ -2,9 +2,17 @@ from i18n import tr
 import storage
 
 """Install one checked update. No recursive cleanup of user directories."""
-import asyncio, contextlib, hashlib, json, os, re, shutil, tempfile
+import asyncio
+import contextlib
+import hashlib
+import json
+import shutil
+import tempfile
 from pathlib import Path
-import core, updates, work, system
+import core
+import updates
+import work
+import system
 
 
 def tag_for(exe):

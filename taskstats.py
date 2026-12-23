@@ -3,7 +3,8 @@ Read from jobs/*/status.json. Only counts, times and model names reach a report:
 names. Nothing is sent anywhere; the person decides whether to share a report."""
 
 from i18n import tr
-import json, statistics
+import json
+import statistics
 from datetime import datetime, date, timedelta
 from pathlib import Path
 
@@ -188,7 +189,8 @@ def write(runs, folder, today=None):
 
 
 if __name__ == "__main__":
-    import core, work
+    import core
+    import work
 
     for p in write(work.RUNS, core.ROOT / "reports"):
         print(p)

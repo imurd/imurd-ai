@@ -1,11 +1,18 @@
 import check_support
 
 check_support.isolate()
-import json, os, sys, tempfile, threading
+import json
+import os
+import sys
+import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import work, rescue, brief, preview
+import work
+import rescue
+import brief
+import preview
 
 ACCEPT = """Тесты:
 ```python

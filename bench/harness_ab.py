@@ -7,7 +7,11 @@ each run uses a fresh copy and is judged by hidden checks the agent never sees (
     that need Docker and do not fit in memory next to the model. --steps: the steps of steps.json, one by one.
 """
 
-import argparse, json, sys, threading, time
+import argparse
+import json
+import sys
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +19,13 @@ sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
-import core, lab, work, judge, jobs, paths, rescue
+import core
+import lab
+import work
+import judge
+import jobs
+import paths
+import rescue
 
 SETS = [ROOT / "bench" / "tasks", ROOT / "bench" / "tasks2", ROOT / "bench" / "tasks_new"]
 OUT = paths.results()
@@ -91,7 +101,7 @@ def grade(row, task_dir):
 def summary(rows):
     lines = ["| Задача | O: OpenCode | P: pi | O: мин | P: мин |", "|---|---|---|---|---|"]
     for name in sorted({r["task"] for r in rows}):
-        pick = lambda v: [r for r in rows if r["task"] == name and r["variant"] == v]
+        pick = lambda v: [r for r in rows if r["task"] == name and r["variant"] == v]  # noqa: B023
         ok = lambda xs: f"{sum(r['hidden'] for r in xs)}/{len(xs)}" if xs else "—"
         avg = lambda xs: f"{sum(r['seconds'] for r in xs) / len(xs) / 60:.1f}" if xs else "—"
         lines.append(f"| {name} | {ok(pick('O'))} | {ok(pick('P'))} | {avg(pick('O'))} | {avg(pick('P'))} |")

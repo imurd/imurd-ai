@@ -1,12 +1,14 @@
 import check_support
 
 check_support.isolate()
-import asyncio, tempfile, os
+import asyncio
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
-import manager, core, work
-from textual.widgets import TabbedContent
+import manager
+import core
+import work
 
 
 async def main(t):

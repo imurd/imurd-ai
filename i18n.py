@@ -2,7 +2,9 @@
 settings.json "language" decides, else the language of the system: Russian stays Russian, any other gets English.
 A text without a translation is shown in Russian, never lost. The language is chosen once, at start."""
 
-import json, locale, os
+import json
+import locale
+import os
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent

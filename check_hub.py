@@ -1,12 +1,24 @@
 import check_support
 
 check_support.isolate()
-import asyncio, json, shutil, sys, tempfile
+import asyncio
+import json
+import shutil
+import sys
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import hub, hardware, updates, core, manager, projects, work, system, storage
+import hub
+import hardware
+import updates
+import core
+import manager
+import projects
+import work
+import system
+import storage
 
 GIB = hardware.GIB
 SEARCH = [

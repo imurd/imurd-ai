@@ -3,9 +3,10 @@ could change the packages of the real project. The copy is made once per job, wa
 agent does not see it, and is inside the folder only while the program runs npm."""
 
 from i18n import tr
-import os, shutil, time
+import os
+import shutil
+import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 NAME = "node_modules"
 SPARE = 2**30
@@ -162,5 +163,5 @@ def move(a, b):
             return os.rename(a, b)
         except PermissionError:
             if not left:
-                raise ValueError(tr("Папка пакетов занята другой программой: ") + str(a))
+                raise ValueError(tr("Папка пакетов занята другой программой: ") + str(a)) from None
             time.sleep(0.25)

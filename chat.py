@@ -2,9 +2,13 @@
 its built-in web chat. Closing this window stops the model. Started by chat.bat and the desktop shortcut."""
 
 from i18n import tr
-import json, sys, time, webbrowser
+import json
+import sys
+import time
+import webbrowser
 from pathlib import Path
-import core, storage
+import core
+import storage
 
 
 def selection():

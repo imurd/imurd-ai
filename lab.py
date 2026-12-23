@@ -1,5 +1,9 @@
 from i18n import tr
-import csv, sqlite3, json, time, statistics
+import csv
+import sqlite3
+import json
+import time
+import statistics
 from datetime import datetime
 import core as c
 
@@ -107,7 +111,7 @@ def measure(ids, out, abort):
 
 def record(sel, series, size, out, ctx, runs, peaks):
     e, m, n = sel
-    v, p, t, seconds, _ = map(statistics.median, zip(*runs))
+    v, p, t, seconds, _ = map(statistics.median, zip(*runs, strict=False))
     row = (
         datetime.now().isoformat(timespec="seconds"),
         str(m),

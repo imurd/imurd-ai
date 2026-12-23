@@ -1,9 +1,14 @@
 """Non-destructive checks only. No model download or version replacement."""
 
 from i18n import tr
-import subprocess, shutil, sys
+import subprocess
+import shutil
+import sys
 from pathlib import Path
-import core, updates, lab, companions
+import core
+import updates
+import lab
+import companions
 
 f = core.ROOT / "diagnostics.txt"
 
@@ -47,7 +52,7 @@ def versions():
         ):
             continue
         seen.add(name)
-        check(name, lambda: updates.model_meta(path)[3])
+        check(name, lambda: updates.model_meta(path)[3])  # noqa: B023
 
 
 if __name__ == "__main__":

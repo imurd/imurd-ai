@@ -4,11 +4,16 @@ the clean copy, the other agent, the budget of runs and time, the loop guard and
 import check_support
 
 check_support.isolate()
-import itertools, os, sys, tempfile, threading
+import itertools
+import os
+import sys
+import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import work, rescue
+import work
+import rescue
 
 # FAKE_GOOD: when the agent writes a right add. first: always; clean: on the clean copy only if the edits of the
 # failed rung are gone; split: on a step of the analysis; never. FAKE_VARY: a wrong answer differs on every run.

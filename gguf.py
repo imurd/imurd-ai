@@ -70,7 +70,7 @@ def tensors(data, file_size):
     start = -(-pos // alignment) * alignment
     infos.sort()
     ends = [o for o, _ in infos[1:]] + [file_size - start]
-    return {name: end - offset for (offset, name), end in zip(infos, ends)}
+    return {name: end - offset for (offset, name), end in zip(infos, ends, strict=False)}
 
 
 def read_header(read, file_size):

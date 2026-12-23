@@ -6,7 +6,9 @@ Snapshots go to tools/llama-help/<build>.txt, so the next build is compared with
 options, new values in their lists (such as the kinds of --spec-type) and changed defaults; the report also goes to
 results/whatsnew-<old>-<new>.md. Nothing is switched on: a new option earns a default only after a bench."""
 
-import re, subprocess, sys
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

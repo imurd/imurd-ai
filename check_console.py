@@ -1,10 +1,19 @@
 import check_support
 
 check_support.isolate()
-import tempfile, asyncio, sys, os, shutil, json, time, socket
+import tempfile
+import asyncio
+import os
+import json
+import time
+import socket
 from pathlib import Path
 from unittest.mock import patch
-import work, updates, manager, core, lab, experiments, migrate, jobs
+import work
+import updates
+import manager
+import core
+import jobs
 from manager import Manager
 from textual.widgets import TabbedContent
 

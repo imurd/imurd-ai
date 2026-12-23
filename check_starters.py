@@ -1,11 +1,13 @@
 import check_support
 
 check_support.isolate()
-import sys, tempfile
+import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import starters, work
+import starters
+import work
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     t = Path(d)
@@ -51,6 +53,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             return [m for m in loaded + preview.exercise(f, exe) if work.PAGE_ERROR.search(m)]
 
         with ThreadPoolExecutor(5) as ex:
-            for f, found in zip(folders, ex.map(errors, folders)):
+            for f, found in zip(folders, ex.map(errors, folders), strict=False):
                 assert not found, (f.name, found)
         print("starter pages PASS")

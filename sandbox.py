@@ -5,7 +5,12 @@ needs stay reachable; elsewhere the code gets "access denied". macOS: not isolat
 A folder gets access for the time of the job (grant/release); release also cleans up after a crash (prune)."""
 
 from i18n import tr
-import json, os, shutil, subprocess, sys, time
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 NAME = "imurd.checks"
@@ -18,7 +23,8 @@ class Unavailable(Exception):
 
 
 def _win():
-    import ctypes, ctypes.wintypes as W
+    import ctypes
+    import ctypes.wintypes as W
 
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     ue = ctypes.WinDLL("userenv")
@@ -125,8 +131,6 @@ def readable(path):
     if not WINDOWS:
         return True
     if path not in _seen:
-        import tempfile
-
         if True:
             # Reading a file: dir needs the right to list the folder and is refused even where programs run.
             inside = (
@@ -150,7 +154,8 @@ def readable(path):
 def mirror(path):
     """A copy of a tool folder the container may not read and the user may not open to it (Program Files): made once
     in the program's folder, where the program sets the rights itself. A new version of the tool gets a new copy."""
-    import core, hashlib
+    import core
+    import hashlib
 
     path = Path(path)
     stamp = max((p.stat().st_mtime_ns for p in path.iterdir() if p.is_file()), default=0)
@@ -491,7 +496,8 @@ exec "$IMURD_SHELL" -c "$IMURD_LINE" > "$IMURD_LOG" 2>&1 < /dev/null
 
 
 def _start_linux(command, cwd, log, env, folder, root):
-    import shlex, children
+    import shlex
+    import children
 
     line = command if isinstance(command, str) else shlex.join(command)
     if isinstance(command, list) and command[:2] == ["sh", "-c"]:

@@ -5,7 +5,15 @@ written member by member, so the modes and links of the Python build survive on 
     python tools/build_linux.py [--out dist]
 """
 
-import argparse, ast, hashlib, io, shutil, subprocess, sys, tarfile, tempfile, urllib.request
+import argparse
+import ast
+import hashlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

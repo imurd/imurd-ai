@@ -8,11 +8,17 @@ Three workloads, greedy:
   python bench/spec_speed.py [--model NAME-PART ...]
 Results go to results/spec-<time>.json and .md. Nothing else may use the video card meanwhile."""
 
-import argparse, json, subprocess, sys, time, urllib.request
+import argparse
+import json
+import subprocess
+import sys
+import time
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import core, paths
+import core
+import paths
 from mtp_speed import PORT, QUESTIONS, vram
 
 ROOT = Path(__file__).resolve().parents[1]

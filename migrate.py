@@ -1,6 +1,7 @@
 from i18n import tr
 from pathlib import Path
-import sys, sqlite3
+import sys
+import sqlite3
 
 root = Path(__file__).resolve().parent
 
@@ -11,7 +12,6 @@ def migrate(base):
     if not src.is_file() or src == dest:
         raise ValueError(tr("Выберите прежнюю папку с results.db"))
     with sqlite3.connect(src.as_uri() + "?mode=ro", uri=True) as old, sqlite3.connect(dest) as new:
-        from core import history
         from lab import rows
 
         rows()

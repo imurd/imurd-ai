@@ -5,7 +5,11 @@ Skipped when pi is not installed (npm install --prefix harness/pi @earendil-work
 import check_support
 
 check_support.isolate()
-import json, socket, sys, tempfile, threading
+import json
+import socket
+import sys
+import tempfile
+import threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 

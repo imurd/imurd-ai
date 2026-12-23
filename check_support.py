@@ -1,7 +1,9 @@
 """Mock servers and CLIs of the self-checks are Python scripts with a shebang. Windows cannot execute them
 directly, so on Windows they are started through the base interpreter."""
 
-import os, sys, subprocess
+import os
+import sys
+import subprocess
 
 # The checks compare Russian texts; the interface language of the computer must not matter.
 os.environ.setdefault("IMURD_LANG", "ru")
@@ -56,7 +58,8 @@ def isolate():
 
     updates.app_release = no_network
     # The chat of the checks must not land in the chat of the person.
-    import chatlog, tempfile
+    import chatlog
+    import tempfile
 
     chatlog.PATH = Path(tempfile.mkdtemp(prefix="imurd-chat-")) / "chat.json"
     # WSL appends the Windows PATH: a real opencode.exe or git.exe of the host would stand in for the mocks.

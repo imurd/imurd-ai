@@ -1,11 +1,18 @@
 """Project preferences are separate from disposable job folders."""
 
 from i18n import tr
-import asyncio, os, json, re, shutil, subprocess
+import asyncio
+import os
+import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
 from textual.widgets import Select, Button, Static
 from textual.containers import Horizontal, Vertical
-import work, core, system
+import work
+import core
+import system
 
 
 def state_path():

@@ -1,11 +1,15 @@
 import check_support
 
 check_support.isolate()
-import json, os, sys, tempfile, threading
+import os
+import sys
+import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import facts, work
+import facts
+import work
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     t = Path(d)

@@ -1,12 +1,19 @@
 """First-run setup: llama.cpp build, a model that fits this machine and a matching profile."""
 
 from i18n import tr
-import asyncio, json, re
+import asyncio
+import json
+import re
 from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static, Select, Button, Collapsible, Input, Checkbox
 from textual.containers import Horizontal
-import core, updates, hardware, companions, system, hub
+import core
+import updates
+import hardware
+import companions
+import system
+import hub
 
 
 def view():
@@ -190,7 +197,7 @@ class Wizard:
             # A part kept once for all files of the repository is saved under the name llama.cpp looks for.
             saved = entry.get("saved") or parts
             for extra, name in [
-                *zip(parts[1:], saved[1:]),
+                *zip(parts[1:], saved[1:], strict=False),
                 *([(entry["mmproj"], None)] if entry.get("mmproj") else []),
             ]:
                 self.note(tr("Скачиваю ") + extra)

@@ -1,9 +1,18 @@
 from i18n import tr
-import ast, csv, html, json, operator, os, re, sqlite3, statistics, subprocess, time
+import ast
+import csv
+import html
+import json
+import operator
+import os
+import re
+import sqlite3
+import statistics
+import subprocess
+import time
 from pathlib import Path
 from datetime import datetime
 import core as c
-import lab
 
 BASE = "Qwen Coding 32K"
 c.template(BASE, "--fit on --fit-target 1024 -c 32768 -t 16 --load-mode none -ctk f16 -ctv f16 -fa auto".split())
@@ -115,7 +124,7 @@ def ask(ids, n, abort, cache=False):
         prompt=timings.get("prompt_per_second") or 0,
         processed=p,
         reused=reused,
-        cache_pct=min(100, 100 * reused / len(ids)) if reused != None else None,
+        cache_pct=min(100, 100 * reused / len(ids)) if reused is not None else None,
         source=origin,
     )
 
@@ -139,7 +148,7 @@ def check_expression(text, expected):
     def calc(n, x, y):
         if isinstance(n, ast.Name) and n.id in ("x", "y"):
             return x if n.id == "x" else y
-        if isinstance(n, ast.Constant) and type(n.value) == int and abs(n.value) < 10000:
+        if isinstance(n, ast.Constant) and type(n.value) is int and abs(n.value) < 10000:
             return n.value
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub):
             return -calc(n.operand, x, y)
@@ -258,12 +267,12 @@ def store(row=None):
 def summarize(meta, runs, peaks):
     row = dict(meta, samples=runs, count=len(runs))
     for k in ("seconds", "speed", "ttft", "prompt", "processed", "reused", "cache_pct", "passed", "score"):
-        vals = [r[k] for r in runs if r.get(k) != None]
+        vals = [r[k] for r in runs if r.get(k) is not None]
         if vals:
             row[k] = round(statistics.median(vals), 3)
             row[k + "_mean"] = round(statistics.mean(vals), 3)
             row[k + "_sd"] = round(statistics.pstdev(vals), 3)
-    row.update(zip(("ram_gib", "vram_mib", "gpu_c", "watts", "page_mib", "cpu_c"), peaks))
+    row.update(zip(("ram_gib", "vram_mib", "gpu_c", "watts", "page_mib", "cpu_c"), peaks, strict=False))
     row["source"] = runs[-1].get("source", "")
     store(row)
     return row

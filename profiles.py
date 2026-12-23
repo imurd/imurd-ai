@@ -4,7 +4,9 @@ from i18n import tr
 import shlex
 from textual.widgets import Static, Select, Input, Button, Checkbox, Collapsible, TabbedContent
 from textual.containers import VerticalScroll, Horizontal
-import core, lab, experiments as exp
+import core
+import lab
+import experiments as exp
 
 CACHE = "f32 f16 bf16 q8_0 q4_0 q4_1 q5_0 q5_1 iq4_nl".split()
 # option, id, label, description, choices (None means an integer)

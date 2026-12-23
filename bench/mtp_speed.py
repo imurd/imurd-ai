@@ -5,11 +5,17 @@ memory after loading and whether the answers are the same as without drafting (t
   python bench/mtp_speed.py [--model NAME-PART ...] [--tokens 400]
 Results go to results/mtp-<time>.json and .md. Nothing else may use the video card meanwhile."""
 
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse
+import json
+import subprocess
+import sys
+import time
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import core, paths
+import core
+import paths
 
 PORT = 8091
 QUESTIONS = [

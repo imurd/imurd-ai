@@ -2,9 +2,11 @@
 Files are offered by the same rules as the copy of a coding task: secrets, key stores, databases and binaries never."""
 
 from i18n import tr
-import json, os
+import json
+import os
 from pathlib import Path
-import core, work
+import core
+import work
 
 PATH = core.ROOT / "chat.json"
 KEEP = 200  # messages kept in the file; the model sees the last few

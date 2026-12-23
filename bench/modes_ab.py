@@ -5,7 +5,11 @@ Each run uses a fresh copy; the result is judged by hidden checks the agent neve
     .venv\\Scripts\\python.exe bench\\modes_ab.py --reps 2 [--profile "Qwen Coding 32K"] [--model Qwen3.8] [--resume FILE]
 """
 
-import argparse, json, sys, threading, time
+import argparse
+import json
+import sys
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -13,7 +17,13 @@ sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
-import core, lab, work, brief, judge, jobs, paths
+import core
+import lab
+import work
+import brief
+import judge
+import jobs
+import paths
 
 TASKS = ROOT / "bench" / "tasks2"
 OUT = paths.results()
@@ -55,7 +65,7 @@ def one(task_dir, variant, model, ctx, runs, log=None):
 def summary(rows):
     lines = ["| Задача | A: скрытые | S: скрытые | A: мин | S: мин | S: шагов |", "|---|---|---|---|---|---|"]
     for name in sorted({r["task"] for r in rows}):
-        pick = lambda v: [r for r in rows if r["task"] == name and r["variant"] == v]
+        pick = lambda v: [r for r in rows if r["task"] == name and r["variant"] == v]  # noqa: B023
         a, s = pick("A"), pick("S")
         ok = lambda xs: f"{sum(r['hidden'] for r in xs)}/{len(xs)}"
         avg = lambda xs, k: f"{sum(r[k] or 0 for r in xs) / len(xs) / (60 if k == 'seconds' else 1):.1f}" if xs else "—"

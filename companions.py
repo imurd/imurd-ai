@@ -2,9 +2,17 @@
 the program's own folder. Nothing is installed into the system, and a copy the user already has in PATH is preferred."""
 
 from i18n import tr
-import os, platform, shutil, subprocess, tarfile, tempfile, zipfile
+import os
+import platform
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
 from pathlib import Path
-import core, system, updates
+import core
+import system
+import updates
 
 NAMES = {"git": "Git", "opencode": "OpenCode"}
 # OpenCode comes from its npm packages: GitHub keeps no release of the version the program is tested with. The regular

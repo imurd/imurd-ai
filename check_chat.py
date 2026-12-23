@@ -1,12 +1,20 @@
 import check_support
 
 check_support.isolate()
-import asyncio, tempfile, sys, json, threading
+import asyncio
+import tempfile
+import sys
+import json
+import threading
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import manager, core, work, projects, chatlog
+import manager
+import core
+import work
+import projects
+import chatlog
 from textual.widgets import TabbedContent
 
 seen = []

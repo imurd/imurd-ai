@@ -3,7 +3,10 @@ and a map of files with their functions and classes. Short on purpose (about 800
 that long model-written descriptions lead a small model away from the task. The same input gives the same text."""
 
 from i18n import tr
-import ast, json, os, re
+import ast
+import json
+import os
+import re
 from pathlib import Path
 import work
 

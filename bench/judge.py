@@ -2,12 +2,18 @@
 or hidden_page.js (a script appended to the page, run in the headless browser at phone width).
 judge(folder, task_dir) -> (hidden passed, visible checks passed, short output)."""
 
-import json, re, shutil, subprocess, sys, tempfile
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import preview, work
+import preview
+import work
 
 
 def run(args, cwd, timeout=180):

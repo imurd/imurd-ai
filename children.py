@@ -3,7 +3,9 @@ PR_SET_PDEATHSIG on Linux.
 Windows closes the job handle when this process exits and then terminates every process in the job.
 Processes started by a child after it was bound belong to the job too."""
 
-import ctypes, os, sys
+import ctypes
+import os
+import sys
 
 if os.name == "nt":
     from ctypes import wintypes

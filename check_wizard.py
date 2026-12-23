@@ -1,12 +1,23 @@
 import check_support
 
 check_support.isolate()
-import asyncio, os, tempfile, sys, json, shutil
+import asyncio
+import os
+import tempfile
+import sys
+import json
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import manager, core, work, projects, updates, hardware, system
+import manager
+import core
+import work
+import projects
+import updates
+import hardware
+import system
 
 HW = dict(
     gpus=[dict(vendor="Intel", name="Intel(R) UHD Graphics", vram_mib=2048, integrated=True)],

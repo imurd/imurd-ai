@@ -1,12 +1,26 @@
 import check_support
 
 check_support.isolate()
-import asyncio, hashlib, io, os, shutil, sys, tarfile, tempfile, zipfile
+import asyncio
+import hashlib
+import io
+import os
+import shutil
+import sys
+import tarfile
+import tempfile
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import companions, core, manager, projects, system, updates, work
+import companions
+import core
+import manager
+import projects
+import system
+import updates
+import work
 
 GOOD = "@echo off\r\necho version 1\r\n" if system.WINDOWS else "#!/bin/sh\necho version 1\n"
 BAD = "@exit /b 3\r\n" if system.WINDOWS else "#!/bin/sh\nexit 3\n"

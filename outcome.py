@@ -2,7 +2,9 @@
 the technical log. Also the problem report: a text file the user reads and sends."""
 
 from i18n import tr
-import os, platform, re, sys
+import platform
+import re
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -98,14 +100,16 @@ def scrub(text, known=()):
     for path, name in known:
         for form in {str(path), str(path).replace("\\", "/"), str(path).replace("\\", "\\\\")}:
             if len(form) > 3:
-                text = re.sub(re.escape(form), lambda m: name, text, flags=re.I)
+                text = re.sub(re.escape(form), lambda m: name, text, flags=re.I)  # noqa: B023
     text = re.sub(r'(?i)([a-z]:[\\/]+users[\\/]+|/home/|/Users/)[^\\/\s"\':]+', tr(r"\1<имя>"), text)
     return re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", tr("<почта>"), text)
 
 
 def report(core, hw, running, rows, message=""):
     """Text of the problem report. No project files, no task texts, no answers of the model."""
-    import companions, hardware, shutil
+    import companions
+    import hardware
+    import shutil
 
     lines = [
         f"{core.NAME} {core.VERSION} · {datetime.now():%Y-%m-%d %H:%M}",

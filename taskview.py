@@ -11,16 +11,19 @@ from textual.widgets import (
     Input,
     TextArea,
     Checkbox,
-    RichLog,
     Collapsible,
     TabbedContent,
-    ProgressBar,
 )
 from textual.containers import Vertical, VerticalScroll, Horizontal
-from textual.widget import Widget
 from pathlib import Path
-import time, os, asyncio, subprocess, sys, shutil
-import work, core, system, hardware, companions
+import asyncio
+import subprocess
+import shutil
+import work
+import core
+import system
+import hardware
+import companions
 from actions import Extras, buttons
 
 SECTIONS = [

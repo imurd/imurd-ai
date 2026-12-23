@@ -2,13 +2,33 @@
 One job runs at a time: jobs share one model and one KV cache, interleaved requests would evict each other."""
 
 from i18n import tr
-import asyncio, json, re, shutil, subprocess, threading, time, webbrowser
+import asyncio
+import json
+import re
+import subprocess
+import threading
+import time
+import webbrowser
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from textual.widgets import Static, Button, DataTable, RichLog, Collapsible
 from textual.containers import Vertical, Horizontal
-import core, lab, work, rescue, taskstats, desktop, projects, preview, brief, facts, packages, outcome, system, hardware, sandbox
+import core
+import lab
+import work
+import rescue
+import taskstats
+import desktop
+import projects
+import preview
+import brief
+import facts
+import packages
+import outcome
+import system
+import hardware
+import sandbox
 
 STATES = {
     "queued": tr("в очереди"),

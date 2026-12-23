@@ -1,5 +1,10 @@
 from i18n import tr
-import json, re, time, socket, subprocess, sqlite3, statistics
+import json
+import re
+import time
+import socket
+import subprocess
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -23,7 +28,7 @@ except ValueError as e:
             "settings.json повреждён ({e}). Исправьте его или удалите: при запуске он будет создан заново из settings.example.json, свои профили придётся добавить снова.",
             e=e,
         )
-    )
+    ) from None
 PORT = CFG["port"]
 URL = f"http://127.0.0.1:{PORT}"
 LOGS = ROOT / "logs"

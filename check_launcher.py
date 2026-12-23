@@ -1,11 +1,15 @@
 import check_support
 
 check_support.isolate()
-import json, socket, sys, tempfile
+import json
+import socket
+import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import core, chat
+import core
+import chat
 
 
 def main(t):

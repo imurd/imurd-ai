@@ -1,10 +1,18 @@
 import check_support
 
 check_support.isolate()
-import asyncio, io, json, os, tarfile, tempfile, zipfile
+import asyncio
+import io
+import json
+import os
+import tarfile
+import tempfile
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
-import core, updates, upgrade
+import core
+import updates
+import upgrade
 
 # The Windows case on every system; the Linux archive is named explicitly below.
 system = upgrade.kind()

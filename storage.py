@@ -1,13 +1,18 @@
 """Local disk inventory and single-file removal."""
 
 from i18n import tr
-import asyncio, hashlib, json, re, shutil
+import asyncio
+import hashlib
+import json
+import shutil
 from pathlib import Path
 from collections import defaultdict
 import psutil
 from textual.widgets import Static, Button, Collapsible
 from textual.containers import Horizontal, Vertical
-import core, updates, share
+import core
+import updates
+import share
 
 
 def view():
@@ -153,7 +158,7 @@ def guard(app, p):
         except psutil.NoSuchProcess:
             continue
         except (psutil.AccessDenied, OSError):
-            raise ValueError(tr("Не удалось проверить внешний llama.cpp. Закройте его."))
+            raise ValueError(tr("Не удалось проверить внешний llama.cpp. Закройте его.")) from None
     for parent in p.parents:
         if parent.is_symlink() or getattr(parent, "is_junction", lambda: False)():
             raise ValueError(tr("Для удаления откройте настоящий каталог без ссылок."))

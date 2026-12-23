@@ -1,6 +1,13 @@
 from i18n import tr
 import time
-import hashlib, json, os, re, shutil, subprocess, tarfile, tempfile, zipfile
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import quote

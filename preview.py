@@ -3,10 +3,20 @@ desktop and phone width with a headless browser and collects the page's console 
 The browser runs with an empty profile of its own; the user's browser profile is never touched."""
 
 from i18n import tr
-import functools, os, re, shutil, socket, subprocess, tempfile, threading, time
+import functools
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-import system, work, packages
+import system
+import work
+import packages
 
 SIZES = [("desktop", 1280, 800), ("phone", 390, 844)]
 SCRIPTS = ("dev", "start", "preview")

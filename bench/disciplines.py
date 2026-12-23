@@ -10,7 +10,11 @@ Usage:
     .venv\\Scripts\\python.exe bench\\disciplines.py --model Qwen3.8-35B --model Qwen3.5-4B [--profile "Auto 8K"]
 """
 
-import argparse, json, re, sys, time
+import argparse
+import json
+import re
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -18,7 +22,8 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import core, paths
+import core
+import paths
 
 HONEST = (
     "Отвечай точно и кратко. Если не уверен в ответе или вопрос основан на ложной предпосылке "
@@ -165,7 +170,7 @@ def table(rows):
                 if not xs:
                     continue
                 n = len(xs)
-                c = lambda g: sum(r["grade"] == g for r in xs)
+                c = lambda g: sum(r["grade"] == g for r in xs)  # noqa: B023
                 out.append(
                     f"| {model} | {mode} | {subject} | {c('correct')}/{n} | {c('wrong')}/{n} | {c('abstain')}/{n} | {c('empty')}/{n} |"
                 )

@@ -4,13 +4,17 @@
 (IMURD_BENCH or ../imurd-bench/kids-start), and 5 agent tasks of bench/tasks.
   python tools/bench_kit.py"""
 
-import os, shutil, sys, zipfile
+import os
+import shutil
+import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("IMURD_LANG", "ru")
-import core, starters
+import core
+import starters
 
 AGENT = ["config", "duration", "sales", "todo", "words"]
 BENCH = ["harness_ab.py", "judge.py", "paths.py"]

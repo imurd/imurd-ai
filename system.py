@@ -2,7 +2,10 @@
 or folder with the desktop's program, and the llama.cpp release assets of this platform."""
 
 from i18n import tr
-import os, shutil, subprocess, sys
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
@@ -59,7 +62,8 @@ def terminal(args, cwd, env):
     if MAC:
         # Terminal.app starts a script file in its own environment: the folder and the variables that isolate
         # OpenCode are written into the script.
-        import shlex, tempfile
+        import shlex
+        import tempfile
 
         keep = {k: v for k, v in env.items() if k.startswith(("OPENCODE_", "XDG_", "PYTHON")) or k == "PWD"}
         script = Path(tempfile.mkdtemp(prefix="imurd-")) / "opencode.command"

@@ -1,9 +1,18 @@
-import check_support
-import asyncio, json, sys, tempfile, os
+import asyncio
+import json
+import sys
+import tempfile
+import os
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import manager, core, work, projects, share, updates, storage
+import manager
+import core
+import work
+import projects
+import share
+import updates
+import storage
 
 
 def main(t):

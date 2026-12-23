@@ -6,7 +6,12 @@ the agent never sees. Usage:
     .venv\\Scripts\\python.exe bench\\brief_ab.py --reps 2 [--profile "Qwen Coding 32K"] [--model Qwen3.8] [--resume FILE]
 """
 
-import argparse, json, subprocess, sys, threading, time
+import argparse
+import json
+import subprocess
+import sys
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +19,12 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import core, lab, work, brief, jobs, paths
+import core
+import lab
+import work
+import brief
+import jobs
+import paths
 
 TASKS = ROOT / "bench" / "tasks"
 OUT = paths.results()
@@ -104,7 +114,7 @@ def summary(rows):
     ok = lambda xs: f"{sum(r['hidden'] for r in xs)}/{len(xs)}" if xs else "—"
     t = lambda xs: f"{sum(r.get('wizard_s', 0) + r['agent_s'] for r in xs) / len(xs):.0f}" if xs else "—"
     for name in sorted({r["task"] for r in rows}):
-        cell = lambda v: [r for r in rows if r["task"] == name and r["variant"] == v]
+        cell = lambda v: [r for r in rows if r["task"] == name and r["variant"] == v]  # noqa: B023
         lines.append(
             f"| {name} | "
             + " | ".join(ok(cell(v)) for v in variants)

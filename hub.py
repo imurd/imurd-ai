@@ -9,7 +9,8 @@ import gguf
 import re
 from pathlib import Path
 from urllib.parse import quote, urlencode
-import hardware, updates, system
+import hardware
+import updates
 
 API = "https://huggingface.co/api/models"
 # Authors whose GGUF files are made with llama.cpp itself and tested by many people. Anyone else is shown only
@@ -152,7 +153,7 @@ LAZY_ARCHS = ("gemma3n", "gemma4", "qwen4exp")
 def lazy_gib(entry):
     """GiB of entry that stay on disk while the model runs, from the headers of its files on Hugging Face."""
     total = 0
-    for name, size in zip(entry["parts"], entry["sizes"]):
+    for name, size in zip(entry["parts"], entry["sizes"], strict=False):
         url = f"https://huggingface.co/{quote(entry['repo'])}/resolve/main/{quote(name)}"
         total += gguf.remote_lazy(url, size, updates.head)
     return total / hardware.GIB

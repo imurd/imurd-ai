@@ -1,7 +1,9 @@
-import check_support
-import io, struct, tempfile
+import io
+import struct
+import tempfile
 from pathlib import Path
-import gguf, hardware
+import gguf
+import hardware
 
 
 def build(tensors, meta_bytes=0):

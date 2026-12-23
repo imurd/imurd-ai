@@ -3,7 +3,13 @@ person's settings, models, builds and jobs over, start the new version. The old 
 moved data: nothing is deleted, and until the move a failure leaves this version untouched."""
 
 from i18n import tr
-import json, os, re, shutil, subprocess, sys, tarfile, zipfile
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
 from pathlib import Path
 import updates
 

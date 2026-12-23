@@ -1,8 +1,11 @@
 import check_support
 
 check_support.isolate()
+import socket
 from manager import *
-import manager, core, tempfile, sys
+import manager
+import core
+import tempfile
 
 
 async def test(root):

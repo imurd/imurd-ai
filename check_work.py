@@ -1,7 +1,14 @@
 import check_support
 
 check_support.isolate()
-import os, sys, json, shutil, tempfile, threading, subprocess, time
+import os
+import sys
+import json
+import shutil
+import tempfile
+import threading
+import subprocess
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

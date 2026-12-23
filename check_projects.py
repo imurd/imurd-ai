@@ -3,8 +3,12 @@ import check_support
 check_support.isolate()
 from pathlib import Path
 from unittest.mock import patch
-import tempfile, asyncio
-import work, core, manager, projects as pr
+import tempfile
+import asyncio
+import work
+import core
+import manager
+import projects as pr
 
 
 async def run(t):

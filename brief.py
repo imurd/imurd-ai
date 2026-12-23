@@ -2,9 +2,13 @@
 The model is called directly through the chat API, without the agent loop."""
 
 from i18n import tr
-import hashlib, json, os, re
+import hashlib
+import json
+import os
+import re
 from pathlib import Path
-import core, work
+import core
+import work
 
 BRIEFS = core.ROOT / "briefs"
 # (name, text with <placeholders>, mode). A filled template gives the agent goal, limits and a check.

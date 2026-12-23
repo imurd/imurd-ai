@@ -3,7 +3,10 @@ through environment variables only, never through the script itself. On Linux: n
 .desktop files."""
 
 from i18n import tr
-import os, shutil, subprocess, sys
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"

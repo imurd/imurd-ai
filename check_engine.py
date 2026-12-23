@@ -1,12 +1,21 @@
 import check_support
 
 check_support.isolate()
-import asyncio, tempfile, sys, json
+import asyncio
+import tempfile
+import sys
+import json
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import manager, core, work, projects, updates, hardware, system
+import manager
+import core
+import work
+import projects
+import updates
+import hardware
+import system
 
 HW = dict(
     gpus=[dict(vendor="AMD", name="AMD Radeon RX 7600", vram_mib=8176, integrated=False)],

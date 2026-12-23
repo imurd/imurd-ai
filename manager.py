@@ -12,11 +12,45 @@ import experiments as exp
 import lab
 from textual.widgets import DataTable
 from textual.containers import Vertical
-import asyncio, threading, os, webbrowser, shlex
+import asyncio
+import threading
+import webbrowser
+import shlex
 from textual.app import App
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Static, Select, Input, RichLog, TabbedContent, TabPane, Footer, Sparkline, Checkbox
-from core import *
+import statistics
+from core import (
+    CFG,
+    LOGS,
+    NAME,
+    PORT,
+    PROFILES,
+    Path,
+    ROOT,
+    STATE,
+    Server,
+    TUNE,
+    URL,
+    VERSION,
+    api,
+    datetime,
+    gpu,
+    history,
+    inspect,
+    json,
+    model_label,
+    models,
+    owner,
+    psutil,
+    re,
+    ready,
+    sample,
+    save,
+    servers,
+    subprocess,
+    time,
+)
 import updates
 import i18n
 import upgrade
@@ -72,7 +106,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
     #hint,#outcome {height:2; color:#92ddcd}
     #options Select {width:1fr}
     #options {height:3}
-    
+
     #speed {color:#83caff}
     Horizontal {height:auto}
     Button {width:1fr; min-width:7}
@@ -110,7 +144,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
     Button:disabled {opacity:45%}
     #jobtable {height:auto; max-height:14}
     #jobinfo {height:auto; color:#a8c8e4}
-    
+
     #confirmation {height:auto}
     #warning {color:#ffbb89}
     #draftinfo {height:auto;color:#81e3da}
@@ -630,11 +664,11 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
         used = (ram.total - ram.available) / 2**30
         labels = [
             f"CPU  {cpu:.0f}%",
-            f"GPU  {g or 0:.0f}%  ·  {temp or 0:.0f}°C" if g != None else "GPU —",
+            f"GPU  {g or 0:.0f}%  ·  {temp or 0:.0f}°C" if g is not None else "GPU —",
             tr("RAM  {percent}% · {available:.1f} GiB своб.", percent=ram.percent, available=ram.available / 2**30),
-            tr("VRAM  {u:.0f} MiB · {total:.0f} своб.", u=u, total=total - u) if total and u != None else "VRAM —",
+            tr("VRAM  {u:.0f} MiB · {total:.0f} своб.", u=u, total=total - u) if total and u is not None else "VRAM —",
         ]
-        if power != None:
+        if power is not None:
             labels[1] += tr(" · {power:.0f} Вт", power=power)
         if self.peaks is not None:
             for i, x in enumerate((used, u, temp, power, *self.extra)[: len(self.peaks)]):
@@ -806,8 +840,8 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
             self.w("extra").update(
                 tr(
                     "Файл подкачки {v} MiB   ·   CPU Package {v2} °C",
-                    v=page if page != None else "—",
-                    v2=cpu if cpu != None else "—",
+                    v=page if page is not None else "—",
+                    v2=cpu if cpu is not None else "—",
                 )
             )
         finally:
@@ -818,7 +852,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
         table.clear()
         self.lab_rows = exp.store()[:300]
         for i, r in enumerate(self.lab_rows):
-            cell = lambda k: round(r[k], 2) if r.get(k) != None else "—"
+            cell = lambda k: round(r[k], 2) if r.get(k) is not None else "—"  # noqa: B023
             table.add_row(
                 r["batch"][11:19],
                 r["label"],
@@ -1003,7 +1037,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
     def records(self):
         box = self.w("history")
         box.clear()
-        for stamp, m, e, p, a, v, pr, t, s in reversed(history()):
+        for stamp, m, e, p, _a, v, pr, t, _s in reversed(history()):
             box.write(
                 tr(
                     "{stamp} · {stem} · {name} · {p} · {v:.2f} ток/с · вход {pr:.1f} · первый текст {t:.0f} мс",
@@ -1061,7 +1095,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
                     for i in range(3):
                         self.note(f"{name} · {i + 1}/3 × 256")
                         runs.append(await asyncio.to_thread(sample, 256, self.abort))
-                    med = list(map(statistics.median, zip(*runs)))
+                    med = list(map(statistics.median, zip(*runs, strict=False)))
                     history(
                         (
                             datetime.now().isoformat(timespec="seconds"),

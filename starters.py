@@ -5,7 +5,8 @@ nothing), animation frames, keys. A library of helpers was tried first and did w
 of it (2 of 8 child tasks against 4 of 8 without); extending code that works is what small models do best."""
 
 from i18n import tr
-import re, shutil
+import re
+import shutil
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent / "starters"

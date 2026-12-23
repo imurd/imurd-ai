@@ -1,7 +1,10 @@
 import check_support
 
 check_support.isolate()
-import json, shutil, sys, tempfile
+import json
+import shutil
+import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))

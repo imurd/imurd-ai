@@ -1,11 +1,18 @@
 import check_support
 
 check_support.isolate()
-import os, sys, tempfile, threading, time, json
+import os
+import sys
+import tempfile
+import threading
+import time
+import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sandbox, work, system
+import sandbox
+import work
+import system
 from unittest.mock import patch
 import core
 
