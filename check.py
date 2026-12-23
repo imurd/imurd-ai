@@ -18,6 +18,7 @@ async def test(root):
     core.LOGS = root
     core.DB = root / "test.db"
     CFG["cache"] = str(root)
+    CFG["advanced"] = True  # the laboratory is shown only in the mode for experienced users
     model = root / "models--a--b/snapshots/abc"
     model.mkdir(parents=True)
     (model / "a.gguf").touch()

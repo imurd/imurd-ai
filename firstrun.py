@@ -30,19 +30,23 @@ def view():
             ),
             classes="dim",
         )
-        with Collapsible(title=tr("Другие модели… · поиск на Hugging Face и свой файл GGUF"), id="moremodels"):
-            with Horizontal():
-                yield Input(placeholder=tr("Название, например qwen coder или gemma"), id="hubquery")
-                yield Button(tr("Найти"), id="hubsearch")
-            yield Checkbox(
-                tr("Только проверенные авторы (ggml-org, unsloth, bartowski, lmstudio-community и др.)"),
-                value=True,
-                id="hubtrusted",
-            )
-            yield Select([], id="hubrepo", prompt=tr("Найденные модели"))
-            yield Select([], id="hubfile", prompt=tr("Файл модели (квант)"))
-            yield Static("", id="hubinfo", markup=False)
-            yield Button(tr("Скачать выбранную и настроить"), id="hubget", variant="success")
+        advanced = core.CFG.get("advanced", False)
+        title = tr("Другие модели… · поиск на Hugging Face и свой файл GGUF") if advanced else tr("Свой файл GGUF…")
+        with Collapsible(title=title, id="moremodels"):
+            # Search on Hugging Face is for experienced users: the catalog above already picks a model for this PC.
+            if advanced:
+                with Horizontal():
+                    yield Input(placeholder=tr("Название, например qwen coder или gemma"), id="hubquery")
+                    yield Button(tr("Найти"), id="hubsearch")
+                yield Checkbox(
+                    tr("Только проверенные авторы (ggml-org, unsloth, bartowski, lmstudio-community и др.)"),
+                    value=True,
+                    id="hubtrusted",
+                )
+                yield Select([], id="hubrepo", prompt=tr("Найденные модели"))
+                yield Select([], id="hubfile", prompt=tr("Файл модели (квант)"))
+                yield Static("", id="hubinfo", markup=False)
+                yield Button(tr("Скачать выбранную и настроить"), id="hubget", variant="success")
             with Horizontal():
                 yield Input(placeholder=tr("Путь к своему файлу .gguf"), id="ggufpath")
                 yield Button(tr("Добавить файл"), id="addgguf")

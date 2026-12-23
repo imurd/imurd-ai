@@ -17,6 +17,7 @@ async def main(t):
     work.PREF = t / "prefs"
     work.RUNS = t / "jobs"
     core.CFG["cache"] = str(t / "cache")
+    core.CFG["advanced"] = True
     core.CFG["server"] = str(t / "llama-server.exe")
     app = manager.Manager()
     async with app.run_test(size=(80, 24)) as p:

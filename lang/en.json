@@ -544,10 +544,6 @@
 "Нет замеров для выбранной модели и сборки": "No measurements for the selected model and build",
 "Дождитесь готовности сервера": "Wait until the server is ready",
 "Параметры изменены · сначала Перезапустить": "Parameters changed · press Restart first",
-"Выберите прежнюю папку с results.db": "Choose the previous folder with results.db",
-"Выберите прежнюю папку программы (imurd AI или LocalAI) с файлом results.db": "Choose the previous program folder (imurd AI or LocalAI) with the file results.db",
-"Импортировано строк:": "Rows imported:",
-"Неизвестный формат ": "Unknown format ",
 "\\1<имя>": "\\1<name>",
 "<почта>": "<email>",
 "Система: {platform} · Python {v}": "System: {platform} · Python {v}",
@@ -1074,5 +1070,9 @@
 "Выпиши все требования задачи, которые можно проверить у готового результата, по одному на строку: что должно быть и как оно должно себя вести, включая то, что должно исчезнуть, скрыться или не происходить. Каждое требование — одна короткая фраза словами задачи. Не пропускай ни одного и не добавляй того, чего в задаче нет. Ответь только JSON-массивом строк.": "List every requirement of the task that can be checked on the finished result, one per line: what must be there and how it must behave, including what must disappear, hide or not happen. Each requirement is one short phrase in the words of the task. Leave none out and add nothing the task does not say. Answer only with a JSON array of strings.",
 " Проверь каждое требование из списка ниже, ни одного не пропусти: это важнее ограничения на число тестов, можно до 100 строк. Сообщение об ошибке начинай с номера требования.": " Check every requirement of the list below, leave none out: this matters more than the limit on the number of tests, up to 100 lines are fine. Start each error message with the number of the requirement.",
 "Требования": "Requirements",
-"Приёмочная проверка {name} · требований {n}: ": "Acceptance check {name} · {n} requirements: "
+"Приёмочная проверка {name} · требований {n}: ": "Acceptance check {name} · {n} requirements: ",
+"Свой файл GGUF…": "Own GGUF file…",
+"Режим для опытных: лаборатория, подбор профиля и поиск моделей на Hugging Face · после перезапуска": "Mode for experienced users: laboratory, profile tuning and model search on Hugging Face · after a restart",
+"Режим для опытных включён: перезапустите программу.": "Mode for experienced users is on: restart the program.",
+"Режим для опытных выключен: перезапустите программу.": "Mode for experienced users is off: restart the program."
 }

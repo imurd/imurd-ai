@@ -243,6 +243,7 @@ async def ui(t):
     work.PREF = t / "prefs"
     work.RUNS = t / "jobs"
     core.CFG["cache"] = str(t / "cache")
+    core.CFG["advanced"] = True
     core.CFG["server"] = str(t / "missing" / system.SERVER)
     core.CFG.pop("models", None)
     projects.state_path = lambda: t / "last.json"

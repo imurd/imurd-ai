@@ -33,6 +33,14 @@ SECTIONS = [
     (tr("Подбор профиля для кода"), "code"),
     (tr("Короткий тест скорости"), "tests"),
 ]
+# Shown only in the mode for experienced users (settings.json "advanced": true).
+ADVANCED_SECTIONS = {"laboratory", "code"}
+
+
+def sections(advanced):
+    return [s for s in SECTIONS if advanced or s[1] not in ADVANCED_SECTIONS]
+
+
 MODES = [
     (tr("Изменить копию проекта"), "dev"),
     (tr("Только проанализировать"), "read"),

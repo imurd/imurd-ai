@@ -5,7 +5,7 @@ import storage
 import firstrun
 import jobs
 import brief
-from taskview import Layout, task_view, SECTIONS
+from taskview import Layout, task_view, sections
 from textual.widgets import Collapsible, ContentSwitcher
 from textual.widgets import ProgressBar
 import experiments as exp
@@ -260,7 +260,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
                     with Collapsible(title=tr("Открыть страницы в браузере")):
                         yield bar(("release", tr("Релизы GitHub")), ("repo", tr("Репозиторий модели")))
             with TabPane(tr("Настройки и тесты"), id="more"):
-                yield Select(SECTIONS, id="section", allow_blank=False)
+                yield Select(sections(CFG.get("advanced", False)), id="section", allow_blank=False)
                 with ContentSwitcher(initial="profiles", id="morepages"):
                     with Vertical(id="profiles"):
                         yield from profiles.view()
@@ -279,6 +279,13 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
                             )
                             yield Button(tr("Остановить внешний сервер"), id="external")
                             yield Checkbox(tr("Показывать служебные строки"), id="noise")
+                            yield Checkbox(
+                                tr(
+                                    "Режим для опытных: лаборатория, подбор профиля и поиск моделей на Hugging Face · после перезапуска"
+                                ),
+                                value=CFG.get("advanced", False),
+                                id="advanced",
+                            )
                             yield Static(
                                 tr("Для экспорта сначала запустите сервер на вкладке «Модель»."), classes="dim"
                             )
@@ -1208,6 +1215,15 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
             self.note(tr("Нет текста ответа. Проверьте журнал сервера."))
 
     def on_checkbox_changed(self, event):
+        if event.checkbox.id == "advanced" and bool(CFG.get("advanced", False)) != event.value:
+            CFG["advanced"] = event.value
+            core.save_settings()
+            self.note(
+                tr("Режим для опытных включён: перезапустите программу.")
+                if event.value
+                else tr("Режим для опытных выключен: перезапустите программу.")
+            )
+            return
         if event.checkbox.id != "mtp" or bool(CFG.get("mtp", True)) == event.value:
             return
         CFG["mtp"] = event.value
