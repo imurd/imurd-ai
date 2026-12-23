@@ -133,7 +133,8 @@ def choose_model(hw, backend, current):
         mark = tr(" · рекомендуется") if e is best else ""
         local = tr(" · скачана") if provision.local_model(e) else tr(" · {gib:.1f} ГиБ", gib=e["gib"])
         say(f"  {i}  {e['file']}{local}{mark}")
-        say(f"     {e['note']}")
+        fresh = hardware.knowledge(e["file"])
+        say(f"     {e['note']}" + (f" · {fresh}" if fresh else ""))
     for i, p in enumerate(here, len(offer) + 1):
         say(f"  {i}  {core.model_label(p)}")
     say(tr("  путь к своему файлу .gguf; Enter — ") + (tr("оставить как есть") if current else tr("рекомендуемая")))

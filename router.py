@@ -57,6 +57,9 @@ def title(path):
     parts = [suits[0]] if suits else []
     if entry:
         parts.append(entry["note"])
+    fresh = hardware.knowledge(Path(path).name)
+    if fresh:
+        parts.append(fresh)
     text = short_name(path) + (" — " + " · ".join(parts) if parts else "")
     # A section name of the preset ends at "]" and a line break.
     return re.sub(r"[\]\[\r\n]", " ", text)

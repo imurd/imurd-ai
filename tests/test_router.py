@@ -51,3 +51,19 @@ def test_preset():
     assert text == "[A — chat]\nmodel = C:\\m\\a.gguf\nctx-size = 8192\n\n[B]\nmodel = b.gguf\n" or text.startswith(
         "[A — chat]\nmodel = C:/m/a.gguf\nctx-size = 8192\n\n[B]"
     )
+
+
+@pytest.mark.parametrize(
+    "name, text",
+    [
+        ("gemma-4-E4B-it-Q4_0.gguf", "знания до 01.2025"),
+        ("gemma-3-1b-it-Q4_K_M.gguf", "знания до 08.2024"),
+        ("gpt-oss-20b-MXFP4.gguf", "знания до 06.2024"),
+        ("Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf", "дата знаний не указана, выпуск 12.2026"),
+        ("Qwen3.5-0.8B-Q8_0.gguf", "дата знаний не указана, выпуск 03.2026"),
+        ("my-model.gguf", None),
+    ],
+)
+def test_knowledge(name, text):
+    assert router.hardware.knowledge(name) == text
+    assert (text in router.title(Path(name))) if text else " — " not in router.title(Path(name))

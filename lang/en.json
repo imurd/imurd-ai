@@ -1152,5 +1152,7 @@
 "Модель не загрузилась за {s} с: ": "The model did not load in {s} s: ",
 "Сервер остановился": "The server stopped",
 "Порт {port} занят другой программой.": "Port {port} is taken by another program.",
-"Модель не загрузилась: ": "The model did not load: "
+"Модель не загрузилась: ": "The model did not load: ",
+"знания до {m}": "knowledge up to {m}",
+"дата знаний не указана, выпуск {m}": "knowledge cutoff not published, released {m}"
 }

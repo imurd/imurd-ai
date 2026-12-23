@@ -331,6 +331,34 @@ RESERVE_GIB = 2.5
 # What to give a model of this size: (billions of parameters below, suitable, not suitable). A guide by size: own
 # measurements exist for the 35B-A3B models (Qwen3.8 20-21, Qwen4 28, the ISTA Q3_K of Qwen4 26-28 of 30 small
 # tasks) and, much fewer, for Qwen3.5-4B.
+# What a model knows ends at its training data. (pattern of the file name, knowledge cutoff, release), months.
+# Stated by the vendor for Gemma and gpt-oss; Qwen publishes no cutoff, only the release, which is an upper bound.
+# Sources (checked 2026-12-24): huggingface.co/google/gemma-4-E4B-it ("cutoff date of January 2025"),
+# ai.google.dev/gemma/docs/core/model_card_3 (August 2024), the gpt-oss model card of OpenAI (June 2024),
+# github.com/QwenLM release logs (Qwen3.5 2026-03, Qwen3.6 2026-04, Qwen3.8 2026-08, Qwen4 2026-12).
+KNOWLEDGE = [
+    (r"gemma-4", "2025-01", "2026-03"),
+    (r"gemma-3", "2024-08", "2025-03"),
+    (r"gpt-oss", "2024-06", "2025-08"),
+    (r"qwen4", None, "2026-12"),
+    (r"qwen3\.8", None, "2026-08"),
+    (r"qwen3\.6", None, "2026-04"),
+    (r"qwen3\.5", None, "2026-03"),
+]
+
+
+def knowledge(name):
+    """How fresh the model's knowledge is, for its description; None for a model the table does not know."""
+    found = next((k for k in KNOWLEDGE if re.search(k[0], name, re.I)), None)
+    if not found:
+        return None
+    month = lambda ym: ym[5:] + "." + ym[:4]
+    _, cutoff, released = found
+    return (
+        tr("знания до {m}", m=month(cutoff)) if cutoff else tr("дата знаний не указана, выпуск {m}", m=month(released))
+    )
+
+
 SUITS = [
     (
         3,
