@@ -337,12 +337,15 @@ def chat_list(options, model):
     paths = [model, *[p for p in core.models() if p != model]]
     entries, seen = [], set()
     for p in paths:
-        name = router.title(p)
+        name = router.model_id(p)
         n = 2
         while name in seen:
-            name, n = f"{router.title(p)} ({n})", n + 1
+            name, n = f"{router.model_id(p)} ({n})", n + 1
         seen.add(name)
-        entries.append((name, p, router.model_args(p, options.args(p))))
+        labels = router.tags(p) if "--tags" in options.flags else []
+        entries.append(
+            (name, p, router.model_args(p, options.args(p)) + (["--tags", ",".join(labels)] if labels else []))
+        )
     return entries
 
 

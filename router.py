@@ -50,19 +50,47 @@ def entry_of(path):
     return next((e for e in hardware.CATALOG if core.PART.sub("", e["file"]) == name), None)
 
 
-def title(path):
-    """The name in the chat's list: the model, what it is good for and the computer it needs."""
+def model_id(path):
+    """The model's name in the chat's list: Latin letters only. The chat page sends it in an HTTP header, which a
+    browser refuses to send with other letters, and shows "Unable to connect to server"."""
+    text = short_name(path).replace(" · ", " ")
+    text = re.sub(r"[^A-Za-z0-9 ._+()-]", " ", text)
+    return re.sub(r" +", " ", text).strip() or "model"
+
+
+ENGLISH = None
+
+
+def english(text):
+    """The English of a text of the program (lang/en.json), else the text."""
+    global ENGLISH
+    if ENGLISH is None:
+        import i18n
+
+        ENGLISH = i18n.load("en")
+    return ENGLISH.get(text, text)
+
+
+def tags(path):
+    """What the model is for and how fresh its knowledge is, as tags under its name in the chat's list.
+    In English and plain letters: llama-server reads models.ini in the ANSI code page of Windows and spoils other
+    letters; a comma separates tags, ";" and "#" start a comment."""
     entry = entry_of(path)
     suits = hardware.suits(Path(path).name)
-    parts = [suits[0]] if suits else []
+    parts = [english(suits[0])] if suits else []
     if entry:
-        parts.append(entry["note"])
-    fresh = hardware.knowledge(Path(path).name)
-    if fresh:
-        parts.append(fresh)
-    text = short_name(path) + (" — " + " · ".join(parts) if parts else "")
-    # A section name of the preset ends at "]" and a line break.
-    return re.sub(r"[\]\[\r\n]", " ", text)
+        parts += english(entry["note"]).split(" · ")
+    dates = hardware.knowledge_dates(Path(path).name)
+    if dates:
+        parts.append(f"knowledge to {dates[0]}" if dates[0] else f"knowledge date not stated (released {dates[1]})")
+    out = []
+    for part in parts:
+        part = part.replace("–", "-").replace("—", "-").replace(",", " /").replace("≈", "~")
+        part = re.sub(r"[^\x20-\x7e]|[;#\[\]]", "", part)
+        part = re.sub(r" +", " ", part).strip()
+        if part and part not in out:
+            out.append(part)
+    return out
 
 
 def options(args):

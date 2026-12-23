@@ -39,11 +39,30 @@ def test_short_name(name, short):
     assert router.short_name(name) == short
 
 
-def test_title_says_what_the_model_is_for():
-    title = router.title(Path("gemma-4-E4B-it-Q4_0.gguf"))
-    assert title.startswith("gemma 4 E4B it · Q4_0 — ") and "]" not in title
-    assert router.entry_of(Path("x/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf")) is not None
-    assert router.title(Path("weird]name.gguf")) == "weird name"
+@pytest.mark.parametrize(
+    "name, model_id",
+    [
+        ("Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf", "Qwen4 35B A3B GSQ RCO Q3_K"),
+        ("gemma-4-E4B-it-Q4_0.gguf", "gemma 4 E4B it Q4_0"),
+        ("weird]name.gguf", "weird name"),
+        ("модель-Q4_K_M.gguf", "Q4_K_M"),
+        ("модель.gguf", "model"),
+    ],
+)
+def test_model_id_is_latin(name, model_id):
+    # The chat page sends the name in a header: a browser refuses other letters.
+    assert router.model_id(Path(name)) == model_id
+    model_id.encode("ascii")
+
+
+def test_tags_say_what_the_model_is_for():
+    tags = router.tags(Path("x/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf"))
+    assert "MoE" in tags and "knowledge date not stated (released 12.2026)" in tags
+    assert router.tags(Path("gemma-4-E4B-it-Q4_0.gguf"))[-1] == "knowledge to 01.2025"
+    for tag in tags:
+        tag.encode("ascii")
+        assert not set(tag) & set(",;#[]")
+    assert router.tags(Path("unknown.gguf")) == []
 
 
 def test_preset():
@@ -66,7 +85,6 @@ def test_preset():
 )
 def test_knowledge(name, text):
     assert router.hardware.knowledge(name) == text
-    assert (text in router.title(Path(name))) if text else " — " not in router.title(Path(name))
 
 
 def test_load_stops_waiting_when_the_model_failed(monkeypatch):
