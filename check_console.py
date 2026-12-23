@@ -29,6 +29,7 @@ async def run(t):
     core.DB = t / "results.db"
     core.STATE = manager.STATE = t / "state.json"
     core.CFG["cache"] = str(t / "cache")
+    core.CFG["advanced"] = True  # the Task tab first
     f = t / "cache/models--a--b/snapshots/abc/tiny.gguf"
     f.parent.mkdir(parents=True)
     f.write_bytes(b"GGUF")

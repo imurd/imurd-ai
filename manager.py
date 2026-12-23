@@ -56,6 +56,7 @@ import i18n
 import upgrade
 import chatlog
 import core
+import home
 import hardware
 import desktop
 import companions
@@ -75,11 +76,15 @@ def bar(*items):
 BUDGET_NOTE = "\n\nTime is up for thinking: I write the answer now.\n"
 
 
-class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, storage.Storage, Layout, App):
+class Manager(
+    home.Home, brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, storage.Storage, Layout, App
+):
     CSS = """
     Screen {background:#0c1523}
     #activity {height:1; color:#76e6af; background:#142f3d; padding:0 1}
     #jobtext {height:6}
+    #homejob {height:4}
+    #home Button {width:auto; min-width:24}
     #jobstatus {min-height:7}
     #projects,#src,#access,#checks {width:1fr}
     #remember {width:17}
@@ -169,7 +174,9 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
             yield Static(tr("Сервер не запущен"), id="status", markup=False)
         yield Static("", id="activity", markup=False)
         yield Static("", id="note", markup=False)
-        with TabbedContent():
+        with TabbedContent(initial="agent" if CFG.get("advanced", False) else "homepane"):
+            with TabPane(tr("Главная"), id="homepane"):
+                yield from home.view()
             with TabPane(tr("Задача"), id="agent"):
                 yield from task_view()
             with TabPane(tr("Чат"), id="chat"):
@@ -284,7 +291,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
                                     "Режим для опытных: лаборатория, подбор профиля и поиск моделей на Hugging Face · после перезапуска"
                                 ),
                                 value=CFG.get("advanced", False),
-                                id="advanced",
+                                id="expertmode",
                             )
                             yield Static(
                                 tr("Для экспорта сначала запустите сервер на вкладке «Модель»."), classes="dim"
@@ -558,6 +565,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
         self.set_interval(2, self.tick)
         self.set_interval(1, self.stats_tick)
         self.stats_tick()
+        self.home_init()
         self.tick()
 
     def on_input_changed(self, event):
@@ -1215,7 +1223,7 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
             self.note(tr("Нет текста ответа. Проверьте журнал сервера."))
 
     def on_checkbox_changed(self, event):
-        if event.checkbox.id == "advanced" and bool(CFG.get("advanced", False)) != event.value:
+        if event.checkbox.id == "expertmode" and bool(CFG.get("advanced", False)) != event.value:
             CFG["advanced"] = event.value
             core.save_settings()
             self.note(
@@ -1361,6 +1369,8 @@ class Manager(brief.Brief, firstrun.Wizard, profiles.Editor, projects.Projects, 
             self.hints()
 
     async def handle(self, key):
+        if key in home.KEYS:
+            return await self.home_action(key)
         if key == "applyprofile":
             return await self.apply_profile()
         if key in ("setup", "tuneprofile"):

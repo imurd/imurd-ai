@@ -17,6 +17,7 @@ async def run(t):
     manager.STATE = t / "state.json"
     work.PREF = t / "projects.json"
     work.RUNS = t / "jobs"
+    core.CFG["advanced"] = True  # the Task tab first
     src = t / "My Project"
     src.mkdir()
     original = src / "file.py"
