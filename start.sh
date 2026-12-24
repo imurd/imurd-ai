@@ -1,6 +1,8 @@
 #!/bin/sh
 # imurd AI on Linux. The archive of a release brings its own Python in python/; a copy of the repository creates
 # .venv on the first start and reinstalls packages when requirements.txt changes.
+# The folder imurd was started in: a project folder opens without asking.
+export IMURD_CWD="${IMURD_CWD:-$PWD}"
 cd "$(dirname "$0")" || exit 1
 export PYTHONUTF8=1
 if [ -x python/bin/python3 ]; then

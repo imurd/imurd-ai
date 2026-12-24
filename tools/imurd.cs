@@ -48,6 +48,9 @@ static class Imurd
             WorkingDirectory = root,
             UseShellExecute = false,
         };
+        // The folder the person started imurd in: a project folder opens without asking (as with claude in a terminal).
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("IMURD_CWD")))
+            start.EnvironmentVariables["IMURD_CWD"] = Environment.CurrentDirectory;
         // Ctrl+C reaches the program through the shared console; the launcher only waits for it.
         Console.CancelKeyPress += (sender, e) => { e.Cancel = true; };
         try

@@ -1,4 +1,7 @@
 @echo off
+setlocal
+rem The folder imurd was started in: a project folder opens without asking.
+if not defined IMURD_CWD set "IMURD_CWD=%CD%"
 cd /d "%~dp0"
 rem Portable build: embedded Python next to the app, nothing to install.
 if exist python\python.exe (

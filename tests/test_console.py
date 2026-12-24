@@ -63,29 +63,43 @@ def test_defaults_follow_the_model_and_pc(options):
     ]
 
 
+def keys(monkeypatch, *pressed):
+    """Keys for ui.choose, as if pressed: "down", "space", "enter", a letter."""
+    it = iter(pressed)
+    monkeypatch.setattr(console.ui, "interactive", lambda: False)
+    monkeypatch.setattr(console.ui, "line_key", lambda: next(it))
+
+
 @pytest.mark.parametrize(
-    "answers, has, lacks",
+    "pressed, has, lacks",
     [
-        (["1", ""], [], ["--moe-cache-fit"]),
-        (["4", ""], [], ["-ctk", "q8_0"]),
-        (["5", ""], ["--cache-disk", "--cache-disk-min-tokens"], []),
-        (["7", ""], ["32768"], ["24576"]),
-        (["7", "7", ""], ["65536"], []),
+        (["space", "enter"], [], ["--moe-cache-fit"]),
+        (["down", "down", "down", "space", "enter"], [], ["-ctk", "q8_0"]),
+        (["down", "down", "down", "down", "space", "q"], ["--cache-disk", "--cache-disk-min-tokens"], []),
+        (["right", "enter"], ["32768"], ["24576"]),
+        (["right", "right", "enter"], ["65536"], []),
+        (["left", "enter"], ["16384"], ["24576"]),
     ],
-    ids=["moe-off", "q8-off", "disk-on", "ctx-up", "ctx-up-twice"],
+    ids=["moe-off", "q8-off", "disk-on", "ctx-up", "ctx-up-twice", "ctx-down"],
 )
-def test_checklist_changes_the_profile(monkeypatch, options, answers, has, lacks):
-    feed(monkeypatch, *answers)
-    assert console.checklist(options) is True
+def test_settings_change_the_profile(monkeypatch, options, pressed, has, lacks):
+    keys(monkeypatch, *pressed)
+    console.settings_screen(options)
     args = options.args()
     assert all(a in args for a in has), args
     assert all(a not in args for a in lacks), args
 
 
-@pytest.mark.parametrize("answer, result", [("q", False), ("8", "model"), ("x", None)])
-def test_checklist_quit_and_model(monkeypatch, options, answer, result):
-    feed(monkeypatch, answer, "")
-    assert console.checklist(options) == (True if result is None else result)
+def test_choose_moves_and_wraps(monkeypatch):
+    keys(monkeypatch, "up", "enter")
+    assert console.ui.choose("t", ["a", "b", "c"], [], {"enter": "go"}) == ("go", 2)
+    keys(monkeypatch, "down", "x", "d")
+    assert console.ui.choose("t", ["a", "b"], [], {"d": "delete"}) == ("delete", 1)
+    keys(monkeypatch, "esc")
+    assert console.ui.choose("t", ["a"], [], {"q": "quit"}) == ("quit", 0)
+    # Without a console a number chooses that row.
+    keys(monkeypatch, 1)
+    assert console.ui.choose("t", ["a", "b"], [], {"enter": "go"}) == ("go", 1)
 
 
 def test_options_hidden_when_build_or_model_lacks_them(monkeypatch, options):
@@ -107,72 +121,98 @@ def test_choices_are_kept_per_model(monkeypatch, options):
     assert other.state["moe"] is True
 
 
-def screen(monkeypatch, tmp_path, here=(), missing=(), outdated=None):
-    """The models screen with what shelf.offer would give: the disk models, the downloads; the first entry is best."""
-    best = (missing or [{"file": "best.gguf", "gib": 8, "repo": "r/r"}])[0]
-    monkeypatch.setattr(console.shelf, "offer", lambda hw, b: (best, None, list(here), outdated or {}, list(missing)))
-    return best
+class FakeServer:
+    def __init__(self):
+        self.running, self.stops = False, 0
+
+    def alive(self):
+        return self.running
+
+    def stop(self):
+        self.running, self.stops = False, self.stops + 1
 
 
-def test_choose_model(monkeypatch, tmp_path):
-    have = tmp_path / "have.gguf"
-    have.write_bytes(b"GGUF")
-    own = tmp_path / "own.gguf"
-    own.write_bytes(b"GGUF")
-    entries = [{"file": f"m{g}.gguf", "gib": g, "note": "n", "repo": "r/r"} for g in (8, 4)]
-    best = screen(monkeypatch, tmp_path, [have], entries)
-    lines = []
-    for answer, expected in [("", best), ("1", have), ("2", best), ("3", entries[1]), ("4", None), (str(own), own)]:
-        feed(monkeypatch, answer)
-        monkeypatch.setattr(console, "say", lambda text="": lines.append(text))
-        assert console.choose_model(HW, "cuda", None) == expected, answer
-    assert any("★" in l and "m8" in l for l in lines) and any("↓" in l for l in lines)
-    feed(monkeypatch, "")
-    assert console.choose_model(HW, "cuda", have) is None
+def session_for(options, tmp_path, items):
+    session = console.Session.__new__(console.Session)
+    session.hw, session.exe, session.backend, session.prefs = HW, options.exe, "cuda", {}
+    session.model, session.options, session.server, session.model_id = options.model, options, FakeServer(), None
+    return session
 
 
-@pytest.mark.parametrize("answer, removed", [("д", True), ("", False), ("н", False)])
-def test_delete_models_after_yes(monkeypatch, tmp_path, answer, removed):
+def test_start_screen_lists_the_disk_first_and_marks_the_best(monkeypatch, options, tmp_path):
     old = tmp_path / "Qwen3.8-35B-A3B-Q4_K_M.gguf"
-    new = tmp_path / "Qwen4-35B-A3B-Q4_K_M.gguf"
-    for f in (old, new):
-        f.write_bytes(b"GGUF" * 256)
-    screen(monkeypatch, tmp_path, [new, old], outdated={old: new})
-    monkeypatch.setattr(core, "models", lambda: [f for f in (new, old) if f.exists()])
+    best = {"file": "Best-Q4_K_M.gguf", "gib": 20, "note": "", "repo": "r/r"}
+    monkeypatch.setattr(console.core, "model_size", lambda p: 2**30)
+    monkeypatch.setattr(
+        console.shelf, "offer", lambda hw, b: (best, None, [options.model, old], {old: options.model}, [best])
+    )
+    items, rows = console.model_rows(HW, "cuda", options.model)
+    assert items == [options.model, old, best]
+    text = [r.plain for r in rows]
+    assert "выбрана" in text[0] and "есть новее" in text[1] and text[2].startswith("★") and "↓ 20" in text[2]
+
+
+@pytest.mark.parametrize("yes, removed", [(True, True), (False, False)])
+def test_delete_after_yes(monkeypatch, options, tmp_path, yes, removed):
+    other = tmp_path / "other.gguf"
+    other.write_bytes(b"GGUF" * 256)
+    session = session_for(options, tmp_path, [])
+    session.server.running = True
     monkeypatch.setattr(console.storage, "removable", lambda p: None)
-    stopped = []
-    lines = []
-    feed(monkeypatch, "у 2", answer, "")
-    monkeypatch.setattr(console, "say", lambda text="": lines.append(str(text)))
-    assert console.choose_model(HW, "cuda", new, lambda: stopped.append(1)) is None
-    assert old.exists() is not removed and new.exists()
-    assert stopped == ([1] if removed else [])
-    assert any("есть новее" in l and "Qwen4" in l for l in lines)
+    monkeypatch.setattr(console.storage, "added", lambda p: False)
+    monkeypatch.setattr(console.storage, "erasable", lambda p: [p])
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: yes)
+    note = console.remove(session, other)
+    assert other.exists() is not removed
+    # The router keeps its models open: it is stopped before a removal, and only then.
+    assert session.server.stops == (1 if removed else 0)
+    assert (note or "").startswith("Удалено") is removed
 
 
-@pytest.mark.parametrize("answer", ["у 1", "у 9", "у"])
-def test_delete_refuses_the_chosen_and_wrong_numbers(monkeypatch, tmp_path, answer):
-    chosen = tmp_path / "a.gguf"
-    chosen.write_bytes(b"GGUF")
-    screen(monkeypatch, tmp_path, [chosen])
+def test_delete_refuses_the_chosen_and_not_downloaded(monkeypatch, options, tmp_path):
+    session = session_for(options, tmp_path, [])
     monkeypatch.setattr(console.storage, "remove", lambda p: pytest.fail("removed"))
-    feed(monkeypatch, answer, "")
-    assert console.choose_model(HW, "cuda", chosen) is None
-    assert chosen.exists()
+    assert "нельзя" in console.remove(session, options.model)
+    assert "не скачана" in console.remove(session, {"file": "x.gguf", "gib": 1})
 
 
-def test_better_model_is_named_once(monkeypatch, options):
-    assert options.better is None
-    entry = {"file": "Big-Q4_K_M.gguf", "gib": 20, "note": "n", "repo": "r/r"}
-    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: ([], entry))
-    monkeypatch.setattr(console.provision, "local_model", lambda e: None)
-    fresh = console.Options(HW, options.exe, options.model, "cuda")
-    assert fresh.better is entry
-    lines = []
-    feed(monkeypatch, "q")
-    monkeypatch.setattr(console, "say", lambda text="": lines.append(text))
-    console.checklist(fresh)
-    assert sum("Big" in l and "↓" in l for l in lines) == 1
+def test_take_downloads_after_yes_and_switches(monkeypatch, options, tmp_path):
+    session = session_for(options, tmp_path, [])
+    got = tmp_path / "new.gguf"
+    used = []
+    monkeypatch.setattr(console.provision, "model", lambda entry, report: got)
+    monkeypatch.setattr(session, "use", lambda m: used.append(m), raising=False)
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: False)
+    assert console.take(session, {"file": "new.gguf", "gib": 5}) is False and used == []
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: True)
+    assert console.take(session, {"file": "new.gguf", "gib": 5}) is True and used == [got]
+
+
+@pytest.mark.parametrize(
+    "pressed, called",
+    [(["enter"], "code"), (["c"], "chat"), (["с"], "chat"), (["t"], "task"), (["q"], None), (["й"], None)],
+)
+def test_start_screen_keys(monkeypatch, options, tmp_path, pressed, called):
+    session = session_for(options, tmp_path, [])
+    monkeypatch.setattr(console, "model_rows", lambda hw, b, cur: ([options.model], ["m"]))
+    monkeypatch.setattr(console, "take", lambda s, item: True)
+    calls = []
+    monkeypatch.setattr(console, "code", lambda s: calls.append("code"))
+    monkeypatch.setattr(console, "chat", lambda s: calls.append("chat"))
+    monkeypatch.setattr(console, "run_task", lambda s: calls.append("task"))
+    keys(monkeypatch, *pressed, "q")
+    console.start_screen(session)
+    assert calls == ([called] if called else [])
+
+
+@pytest.mark.parametrize("pressed, stopped", [(["space", "enter"], 1), (["enter"], 0), (["right", "enter"], 1)])
+def test_settings_restart_the_server_only_when_changed(monkeypatch, options, tmp_path, pressed, stopped):
+    session = session_for(options, tmp_path, [])
+    session.server.running, session.model_id = True, "m"
+    monkeypatch.setattr(console, "model_rows", lambda hw, b, cur: ([options.model], ["m"]))
+    keys(monkeypatch, "s", *pressed, "q")
+    console.start_screen(session)
+    assert session.server.stops == stopped
 
 
 @pytest.mark.parametrize(
@@ -203,22 +243,53 @@ def test_project_applies_only_after_yes(monkeypatch, tmp_path, answer, applied):
         assert cwd == copy
 
     monkeypatch.setattr(console.subprocess, "run", run)
-    feed(monkeypatch, str(source), answer, "n")
+    feed(monkeypatch, answer, "n")
     before = signal.getsignal(signal.SIGINT)
-    assert console.project("model", 32768) is True
+    console.project("model", 32768, False, source)
     assert signal.getsignal(signal.SIGINT) is before
     assert calls == ([copy.parent] if applied else [])
 
 
-def test_project_quit(monkeypatch):
-    feed(monkeypatch, "q")
-    assert console.project("model", 32768) is False
+@pytest.mark.parametrize(
+    "typed, where, yes",
+    [("тест", "home", True), ("my site", "home", True), ("abs", "abs", True), ("тест", "home", False)],
+)
+def test_code_creates_a_missing_folder_after_yes(monkeypatch, options, tmp_path, typed, where, yes):
+    home = tmp_path / "projects"
+    folder = home / typed if where == "home" else tmp_path / "new" / typed
+    answer = typed if where == "home" else str(folder)
+    session = session_for(options, tmp_path, [])
+    session.ctx = 32768
+    monkeypatch.setattr(console.starters, "home", lambda: home)
+    monkeypatch.setattr(console.companions, "missing", lambda: [])
+    monkeypatch.setattr(console.ui, "ask", lambda prompt, default="": answer)
+    asked = []
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: asked.append(prompt) or yes)
+    monkeypatch.setattr(session, "ready", lambda: None, raising=False)
+    opened = []
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: opened.append(source))
+    monkeypatch.chdir(tmp_path)
+    assert console.code(session) is None
+    assert len(asked) == 1 and str(folder) in asked[0]
+    assert folder.is_dir() is yes
+    assert opened == ([folder] if yes else [])
+    assert session.prefs.get("folder") == (str(folder) if yes else None)
+    # Never a folder under the current one.
+    assert not (tmp_path / typed).exists()
 
 
-def test_missing_folder_is_reported(monkeypatch, tmp_path):
-    feed(monkeypatch, str(tmp_path / "nope"))
-    assert console.project("model", 32768) is True
-    assert not Path(tmp_path / "nope").exists()
+@pytest.mark.parametrize("typed, said", [("file.txt", "файл"), ("a?b", "символов"), ('a"b', "символов")])
+def test_code_refuses_a_file_and_bad_names(monkeypatch, options, tmp_path, typed, said):
+    home = tmp_path / "projects"
+    home.mkdir()
+    (home / "file.txt").write_bytes(b"x")
+    session = session_for(options, tmp_path, [])
+    monkeypatch.setattr(console.starters, "home", lambda: home)
+    monkeypatch.setattr(console.ui, "ask", lambda prompt, default="": typed)
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: pytest.fail("asked"))
+    monkeypatch.setattr(session, "ready", lambda: pytest.fail("started"), raising=False)
+    assert said in console.code(session)
+    assert sorted(p.name for p in home.iterdir()) == ["file.txt"]
 
 
 def test_chat_list_puts_the_chosen_model_first(monkeypatch, options, tmp_path):
@@ -249,71 +320,50 @@ def test_web_reading_only_when_allowed_and_asked(web, mode, rule):
     assert [r["effect"] for r in rules if r["action"] == "websearch"] == ["deny"]
 
 
-ROWS = [(k, k, "") for k in ("moe", "mtp", "ngram", "q8", "disk", "web")]
-
-
-@pytest.mark.parametrize(
-    "answer, on, ctx, result",
-    [
-        ("1 2 4", {"moe", "mtp", "q8"}, 32768, None),
-        ("1,3, 6", {"moe", "ngram", "web"}, 32768, None),
-        ("6", {"moe", "mtp", "ngram", "q8", "web"}, 32768, None),
-        ("64K", {"moe", "mtp", "ngram", "q8"}, 65536, None),
-        ("16к", {"moe", "mtp", "ngram", "q8"}, 16384, None),
-        ("7", {"moe", "mtp", "ngram", "q8"}, 65536, None),
-        ("8", {"moe", "mtp", "ngram", "q8"}, 32768, "model"),
-        ("", {"moe", "mtp", "ngram", "q8"}, 32768, "start"),
-        ("Q", {"moe", "mtp", "ngram", "q8"}, 32768, "quit"),
-    ],
-)
-def test_pick(answer, on, ctx, result):
-    state = {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "web": False, "ctx": 32768}
-    assert console.pick(answer, ROWS, state) == result
-    assert {k for k, v in state.items() if v is True} == on and state["ctx"] == ctx
-
-
-@pytest.mark.parametrize("answer", ["выбрал модель, проставил галочки", "1 9", "1 7", "2K", "999K"])
-def test_pick_explains_a_wrong_answer(answer):
-    state = {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "web": False, "ctx": 32768}
-    before = dict(state)
-    message = console.pick(answer, ROWS, state)
-    assert isinstance(message, str) and message not in ("start", "quit", "model")
-    assert state == before
-
-
-class FakeServer:
-    def __init__(self):
-        self.running, self.stops = False, 0
-
-    def alive(self):
-        return self.running
-
-    def stop(self):
-        self.running, self.stops = False, self.stops + 1
-
-
-@pytest.mark.parametrize(
-    "answers, key", [(["1"], "chat"), (["2"], "project"), (["x", "4"], "models"), (["5"], "options"), (["q"], None)]
-)
-def test_menu(monkeypatch, options, answers, key):
-    session = type("S", (), {"model": options.model, "options": options, "status": lambda self: "-"})()
-    feed(monkeypatch, *answers)
-    assert console.menu(session) == key
-
-
-@pytest.mark.parametrize("answers, stopped", [(["2", ""], 1), ([""], 0), (["64K", ""], 1)])
-def test_options_restart_the_server_only_when_changed(monkeypatch, options, answers, stopped):
-    session = console.Session.__new__(console.Session)
-    session.options, session.server, session.model_id = options, FakeServer(), "m"
-    session.server.running = True
-    feed(monkeypatch, *answers)
-    assert console.options_screen(session) is None
-    assert session.server.stops == stopped
-
-
 def test_disk_cache_folder_is_made(monkeypatch, options, tmp_path):
     monkeypatch.setattr(core, "HOME", tmp_path / "home")
     options.state["disk"] = True
     args = options.args()
     folder = Path(args[args.index("--cache-disk") + 1])
     assert folder.is_dir()
+
+
+def test_launch_folder_only_for_a_project(monkeypatch, tmp_path):
+    project = tmp_path / "site"
+    project.mkdir()
+    for value, expected in [
+        (str(project), project.resolve()),
+        ("", None),
+        (str(tmp_path / "missing"), None),
+        (str(console.core.ROOT), None),
+        (str(Path.home()), None),
+        (str(Path(project.anchor)), None),
+    ]:
+        monkeypatch.setenv("IMURD_CWD", value)
+        assert console.launch_folder() == expected, value
+
+
+def test_code_uses_the_launch_folder_without_asking(monkeypatch, options, tmp_path):
+    session = session_for(options, tmp_path, [])
+    session.ctx = 32768
+    monkeypatch.setenv("IMURD_CWD", str(tmp_path))
+    monkeypatch.setattr(console.ui, "ask", lambda *a, **k: pytest.fail("asked"))
+    monkeypatch.setattr(session, "ready", lambda: None, raising=False)
+    got = []
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: got.append(source))
+    assert console.code(session) is None and got == [tmp_path.resolve()]
+
+
+@pytest.mark.parametrize("listed, yes, added", [(False, True, True), (False, False, False), (True, True, False)])
+def test_command_is_offered_once(monkeypatch, listed, yes, added):
+    monkeypatch.setattr(console.os, "name", "nt")
+    monkeypatch.delenv("IMURD_CWD", raising=False)
+    monkeypatch.setattr(console.userpath, "listed", lambda: listed)
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: yes)
+    calls = []
+    monkeypatch.setattr(console.userpath, "add", lambda: calls.append(1))
+    monkeypatch.setattr(console, "say", lambda text="": None)
+    prefs = {}
+    console.offer_command(prefs)
+    console.offer_command(prefs)
+    assert calls == ([1] if added else []) and prefs["command_asked"] is True
