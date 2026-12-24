@@ -232,7 +232,7 @@ def test_project_applies_only_after_yes(monkeypatch, tmp_path, answer, applied):
     calls = []
     monkeypatch.setattr(console.companions, "missing", lambda: [])
     monkeypatch.setattr(console.work, "prepare", lambda *a, **k: copy)
-    monkeypatch.setattr(console.work, "command", lambda interactive, prompt=None: ["opencode"])
+    monkeypatch.setattr(console.work, "command", lambda interactive: ["opencode"])
     monkeypatch.setattr(console.work, "environment", lambda folder: {})
     monkeypatch.setattr(console.work, "changes", lambda folder: " index.html | 3 ++-")
     monkeypatch.setattr(console.work, "apply_patch", lambda root: calls.append(root) or (source, ""))
@@ -268,7 +268,7 @@ def test_code_creates_a_missing_folder_after_yes(monkeypatch, options, tmp_path,
     monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: asked.append(prompt) or yes)
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
     opened = []
-    monkeypatch.setattr(console, "project", lambda model, ctx, web, source, prompt=None: opened.append(source))
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: opened.append(source))
     monkeypatch.chdir(tmp_path)
     assert console.code(session) is None
     assert len(asked) == 1 and str(folder) in asked[0]
@@ -326,29 +326,6 @@ def test_web_reading_only_when_allowed_and_asked(web, mode, rule):
     assert config["experimental"]["policies"][0] == {"action": "provider.use", "resource": "*", "effect": "deny"}
 
 
-@pytest.mark.parametrize("prompt, extra", [(None, []), ("find x", ["--prompt", "find x"])])
-def test_opencode_gets_the_first_request(monkeypatch, prompt, extra):
-    monkeypatch.setattr(console.work.shutil, "which", lambda name: "/bin/opencode")
-    assert console.work.command(True, prompt=prompt) == ["/bin/opencode", "--standalone", *extra]
-
-
-@pytest.mark.parametrize("web, agree", [(True, None), (False, True), (False, False)])
-def test_research_asks_for_the_web_then_the_question(monkeypatch, options, web, agree):
-    options.state["web"] = web
-    session = types.SimpleNamespace(options=options)
-    monkeypatch.setattr(options, "save", lambda: None)
-    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default: agree)
-    monkeypatch.setattr(console.ui, "ask", lambda prompt, default: "  свежий llama.cpp?  ")
-    sent = []
-    monkeypatch.setattr(console, "code", lambda s, prompt=None: sent.append(prompt))
-    console.research(session)
-    if web or agree:
-        assert options.state["web"] and len(sent) == 1
-        assert "свежий llama.cpp?\n" in sent[0] and "research.md" in sent[0]
-    else:
-        assert not options.state["web"] and sent == []
-
-
 def test_disk_cache_folder_is_made(monkeypatch, options, tmp_path):
     monkeypatch.setattr(core, "HOME", tmp_path / "home")
     options.state["disk"] = True
@@ -379,7 +356,7 @@ def test_code_uses_the_launch_folder_without_asking(monkeypatch, options, tmp_pa
     monkeypatch.setattr(console.ui, "ask", lambda *a, **k: pytest.fail("asked"))
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
     got = []
-    monkeypatch.setattr(console, "project", lambda model, ctx, web, source, prompt=None: got.append(source))
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: got.append(source))
     assert console.code(session) is None and got == [tmp_path.resolve()]
 
 
@@ -410,3 +387,30 @@ def test_command_is_offered_once(monkeypatch, listed, yes, added):
 def test_context_note(used, cut, style, advice):
     text, got, words = console.context_note({"name": "m", "used": used, "ctx": 32768, "cut": cut})
     assert text.startswith("контекст ") and "из 32K" in text and got == style and bool(words) is advice
+
+
+def test_research_never_overwrites(tmp_path):
+    first = tmp_path / "research.md"
+    assert console.free_name(first) == first
+    first.write_text("old", encoding="utf8")
+    (tmp_path / "research-2.md").write_text("old", encoding="utf8")
+    assert console.free_name(first) == tmp_path / "research-3.md"
+
+
+@pytest.mark.parametrize("web, agree", [(True, None), (False, True), (False, False)])
+def test_research_asks_for_the_web_and_saves_after_a_yes(monkeypatch, options, tmp_path, web, agree):
+    options.state["web"] = web
+    session = types.SimpleNamespace(options=options, prefs={}, ready=lambda: None, model_id="m", ctx=32768)
+    monkeypatch.setattr(options, "save", lambda: None)
+    answers = iter([agree] if not web else [])
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default: next(answers, True))
+    monkeypatch.setattr(console.ui, "ask", lambda prompt, default: " вопрос? ")
+    monkeypatch.setattr(console, "project_folder", lambda s: (tmp_path, None))
+    got = []
+    monkeypatch.setattr(console.research_pipeline, "run", lambda q, ask, ctx, update: got.append(q) or "# вопрос?\n")
+    note = console.research(session)
+    if web or agree:
+        assert got == ["вопрос?"] and options.state["web"]
+        assert (tmp_path / "research.md").read_text(encoding="utf8") == "# вопрос?\n" and "research.md" in note
+    else:
+        assert got == [] and not options.state["web"]

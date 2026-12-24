@@ -718,7 +718,7 @@ def pi_command(root, mode, allowed):
     return ["cmd.exe", "/d", "/c", "call", str(PI), *args] if os.name == "nt" else [str(PI), *args]
 
 
-def command(interactive=False, mode="dev", prompt=None):
+def command(interactive=False, mode="dev"):
     binary = shutil.which("opencode")
     if not binary:
         raise ValueError(tr("Не найден opencode"))
@@ -730,7 +730,7 @@ def command(interactive=False, mode="dev", prompt=None):
     # OpenCode 2 otherwise talks to its background service, which works in its own folder with the global
     # config: the copy, opencode.json and its permissions would not apply. A fixed title skips a model request.
     args = (
-        ["--standalone", *(["--prompt", prompt] if prompt else [])]
+        ["--standalone"]
         if interactive
         else [
             "run",

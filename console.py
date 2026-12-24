@@ -13,6 +13,8 @@ import time
 import webbrowser
 from pathlib import Path
 
+from rich.markdown import Markdown
+from rich.markup import escape
 from rich.text import Text
 
 import companions
@@ -23,6 +25,7 @@ import provision
 import router
 import shelf
 import storage
+import research as research_pipeline
 import ui
 import userpath
 import starters
@@ -274,9 +277,8 @@ def tail(server):
     return "\n".join(server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:]) if server.log else ""
 
 
-def project(model_id, ctx, web, source, prompt=None):
-    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes. prompt: the
-    first request, sent by OpenCode as soon as it opens."""
+def project(model_id, ctx, web, source):
+    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes."""
     task = tr(
         "Работа с проектом вместе с человеком. Выполняй его просьбы правками файлов этой папки и объясняй, что сделал."
     )
@@ -293,7 +295,7 @@ def project(model_id, ctx, web, source, prompt=None):
     # Ctrl+C reaches every program of the console: it closes OpenCode, not imurd.
     old = signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
-        subprocess.run(work.command(True, prompt=prompt), cwd=folder, env=work.environment(folder))
+        subprocess.run(work.command(True), cwd=folder, env=work.environment(folder))
     finally:
         signal.signal(signal.SIGINT, old)
     offer_changes(folder, source)
@@ -472,71 +474,95 @@ def launch_folder():
     return folder
 
 
-RESEARCH = (
-    "Research this question: {question}\n\n"
-    "Search the web and read the most relevant pages, one at a time: three independent sources, the newest first. "
-    "Create research.md in this folder right after the first page and add to it after each next page, so nothing is "
-    "lost: the findings, each with the link and the date of its source. At the end put a short answer at the top and "
-    "say what the sources disagree on or do not say. Write in the language of the question. "
-    "Do not change other files."
-)
-
-
 def research(session):
-    """r on the start screen: a question, then OpenCode searches the web, reads the pages and writes research.md into
-    the project, where the next request can build on it. Search needs the web option: asked for when it is off."""
+    """r on the start screen: a question, then the pipeline of research.py on the chosen model: Exa finds pages, the
+    model makes notes of each in a fresh request and writes research.md from them, saved into the project after a yes.
+    The question goes to Exa: asked for when web reading is off."""
     if not session.options.state["web"]:
         if not ui.confirm(
-            tr("Для исследования агент ищет в интернете (Exa) и читает страницы. Включить чтение интернета?"), True
+            tr("Для исследования вопрос уходит в поиск Exa, страницы читаются через него. Включить чтение интернета?"),
+            True,
         ):
             return None
         session.options.state["web"] = True
         session.options.save()
-    question = ui.ask(tr("Что исследовать:"), "")
-    if not question.strip():
+    question = ui.ask(tr("Что исследовать:"), "").strip()
+    if not question:
         return None
-    return code(session, RESEARCH.format(question=question.strip()))
+    source, note = project_folder(session)
+    if not source:
+        return note
+    session.ready()
+    ask = lambda messages, tokens: research_pipeline.chat(session.model_id, messages, tokens)
+    with ui.spinner(tr("Исследую…")) as update:
+        text = research_pipeline.run(question, ask, session.ctx, update=lambda t: update(escape(t)))
+    say()
+    ui.console.print(Markdown(text))
+    say()
+    target = free_name(source / "research.md")
+    if not ui.confirm(tr("Сохранить в {path}?", path=target), True):
+        return None
+    target.write_bytes(text.encode("utf8"))
+    return tr(
+        "Сохранено: {path}. В OpenCode (Enter) можно попросить: «прочитай {name} и …».", path=target, name=target.name
+    )
 
 
-def code(session, prompt=None):
-    """Enter on the start screen: a project folder, the model, OpenCode in a safe copy, the edits after a yes.
-    Started in a project folder (imurd in a terminal there), that folder is used without a question."""
+def free_name(path):
+    """research.md, or research-2.md and so on when it is there: an earlier research is never overwritten."""
+    n = 1
+    while path.exists():
+        n += 1
+        path = path.with_name(f"research-{n}.md")
+    return path
+
+
+def project_folder(session):
+    """(folder, None) for a project: the folder imurd started in, else asked for, made after a yes, a new starter
+    project for 'новый проект'; (None, message or None) when there is none."""
     here = launch_folder()
     if here:
-        session.ready()
-        project(session.model_id, session.ctx, session.options.state["web"], here, prompt)
-        return after_session(session)
+        return here, None
     last = session.prefs.get("folder", "")
     new = tr("новый проект")
     answer = ui.ask(tr("Папка проекта:"), last or new)
     if answer == new:
         source, _ = starters.create(OWN_PAGE, None, i18n.LANG)
         say(tr("Новый проект: ") + str(source))
-    else:
-        if not answer.strip():
-            return None
-        typed = Path(answer.strip()).expanduser()
-        # The drive of an absolute path has its colon; "C:name" without a backslash is refused with the rest.
-        names = typed.parts[1:] if typed.is_absolute() else typed.parts
-        if any(c in name for name in names for c in '<>:"|?*'):
-            return tr('В имени папки не может быть символов < > : " | ? *')
-        if not typed.is_absolute() and ".." in typed.parts:
-            return tr("Имя проекта без «..»: проекты лежат в папке проектов программы.")
-        # A name without a path is a project in the program's projects folder, never under the current folder.
-        source = typed if typed.is_absolute() else starters.home() / typed
-        if source.exists() and not source.is_dir():
-            return tr("Это файл, а не папка: ") + str(source)
-        if not source.exists():
-            if not ui.confirm(tr("Создать папку {path}?", path=source), True):
-                return None
-            source.mkdir(parents=True)
-        session.prefs["folder"] = str(source)
+        return source, None
+    if not answer.strip():
+        return None, None
+    typed = Path(answer.strip()).expanduser()
+    # The drive of an absolute path has its colon; "C:name" without a backslash is refused with the rest.
+    names = typed.parts[1:] if typed.is_absolute() else typed.parts
+    if any(c in name for name in names for c in '<>:"|?*'):
+        return None, tr('В имени папки не может быть символов < > : " | ? *')
+    if not typed.is_absolute() and ".." in typed.parts:
+        return None, tr("Имя проекта без «..»: проекты лежат в папке проектов программы.")
+    # A name without a path is a project in the program's projects folder, never under the current folder.
+    source = typed if typed.is_absolute() else starters.home() / typed
+    if source.exists() and not source.is_dir():
+        return None, tr("Это файл, а не папка: ") + str(source)
+    if not source.exists():
+        if not ui.confirm(tr("Создать папку {path}?", path=source), True):
+            return None, None
+        source.mkdir(parents=True)
+    session.prefs["folder"] = str(source)
+    return source, None
+
+
+def code(session):
+    """Enter on the start screen: a project folder, the model, OpenCode in a safe copy, the edits after a yes.
+    Started in a project folder (imurd in a terminal there), that folder is used without a question."""
+    source, note = project_folder(session)
+    if not source:
+        return note
     if companions.missing():
         with ui.spinner(tr("Ставлю Git и OpenCode в папку программы…")) as update:
             companions.install(update)
         companions.activate()
     session.ready()
-    project(session.model_id, session.ctx, session.options.state["web"], source, prompt)
+    project(session.model_id, session.ctx, session.options.state["web"], source)
     return after_session(session)
 
 
