@@ -123,3 +123,13 @@ def test_context_use_of_the_model_loaded_last(tmp_path):
     )
     assert router.context_use(log) == {"name": "B", "used": 500, "ctx": 16384, "cut": False}
     assert router.context_use(tmp_path / "missing.log") is None
+
+
+def test_context_use_counts_a_refused_request(tmp_path):
+    log = tmp_path / "router.log"
+    refused = (
+        "[1111] 2.38 E srv    send_error: task id = 3514, error: request (42635 tokens) exceeds the available "
+        "context size (32768 tokens), try increasing it\n"
+    )
+    log.write_text(LOG.format(used=9872, cut=0) + refused, encoding="utf8")
+    assert router.context_use(log)["cut"] is True

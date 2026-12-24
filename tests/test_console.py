@@ -1,6 +1,7 @@
 """The console start: the checklist, the profile it gives, the choice of a model and one project."""
 
 import signal
+import types
 from pathlib import Path
 
 import pytest
@@ -231,7 +232,7 @@ def test_project_applies_only_after_yes(monkeypatch, tmp_path, answer, applied):
     calls = []
     monkeypatch.setattr(console.companions, "missing", lambda: [])
     monkeypatch.setattr(console.work, "prepare", lambda *a, **k: copy)
-    monkeypatch.setattr(console.work, "command", lambda interactive: ["opencode"])
+    monkeypatch.setattr(console.work, "command", lambda interactive, prompt=None: ["opencode"])
     monkeypatch.setattr(console.work, "environment", lambda folder: {})
     monkeypatch.setattr(console.work, "changes", lambda folder: " index.html | 3 ++-")
     monkeypatch.setattr(console.work, "apply_patch", lambda root: calls.append(root) or (source, ""))
@@ -267,7 +268,7 @@ def test_code_creates_a_missing_folder_after_yes(monkeypatch, options, tmp_path,
     monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: asked.append(prompt) or yes)
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
     opened = []
-    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: opened.append(source))
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source, prompt=None: opened.append(source))
     monkeypatch.chdir(tmp_path)
     assert console.code(session) is None
     assert len(asked) == 1 and str(folder) in asked[0]
@@ -315,9 +316,37 @@ def test_chat_list_puts_the_chosen_model_first(monkeypatch, options, tmp_path):
     [(False, "assist", "deny"), (True, "assist", "ask"), (True, "dev", "deny"), (True, "read", "deny")],
 )
 def test_web_reading_only_when_allowed_and_asked(web, mode, rule):
-    rules = console.work.settings("m", "http://x", 8192, mode, web=web)["permissions"]
+    config = console.work.settings("m", "http://x", 8192, mode, web=web)
+    rules = config["permissions"]
     assert [r["effect"] for r in rules if r["action"] == "webfetch"] == [rule]
-    assert [r["effect"] for r in rules if r["action"] == "websearch"] == ["deny"]
+    assert [r["effect"] for r in rules if r["action"] == "websearch"] == [rule]
+    assert config["websearch"] == ({"provider": "exa"} if rule == "ask" else False)
+    # OpenCode 2 drops a top-level "policies": only the local provider, under experimental.
+    assert "policies" not in config
+    assert config["experimental"]["policies"][0] == {"action": "provider.use", "resource": "*", "effect": "deny"}
+
+
+@pytest.mark.parametrize("prompt, extra", [(None, []), ("find x", ["--prompt", "find x"])])
+def test_opencode_gets_the_first_request(monkeypatch, prompt, extra):
+    monkeypatch.setattr(console.work.shutil, "which", lambda name: "/bin/opencode")
+    assert console.work.command(True, prompt=prompt) == ["/bin/opencode", "--standalone", *extra]
+
+
+@pytest.mark.parametrize("web, agree", [(True, None), (False, True), (False, False)])
+def test_research_asks_for_the_web_then_the_question(monkeypatch, options, web, agree):
+    options.state["web"] = web
+    session = types.SimpleNamespace(options=options)
+    monkeypatch.setattr(options, "save", lambda: None)
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default: agree)
+    monkeypatch.setattr(console.ui, "ask", lambda prompt, default: "  свежий llama.cpp?  ")
+    sent = []
+    monkeypatch.setattr(console, "code", lambda s, prompt=None: sent.append(prompt))
+    console.research(session)
+    if web or agree:
+        assert options.state["web"] and len(sent) == 1
+        assert "свежий llama.cpp?\n" in sent[0] and "research.md" in sent[0]
+    else:
+        assert not options.state["web"] and sent == []
 
 
 def test_disk_cache_folder_is_made(monkeypatch, options, tmp_path):
@@ -350,7 +379,7 @@ def test_code_uses_the_launch_folder_without_asking(monkeypatch, options, tmp_pa
     monkeypatch.setattr(console.ui, "ask", lambda *a, **k: pytest.fail("asked"))
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
     got = []
-    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: got.append(source))
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source, prompt=None: got.append(source))
     assert console.code(session) is None and got == [tmp_path.resolve()]
 
 

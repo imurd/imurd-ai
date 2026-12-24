@@ -387,9 +387,6 @@
 "Модель не запустилась: ": "The model did not start: ",
 "знания до {m}": "knowledge up to {m}",
 "дата знаний не указана, выпуск {m}": "knowledge cutoff not published, released {m}",
-"Агент читает страницы в интернете": "The agent reads web pages",
-"свежая документация; код может уйти в запросе": "fresh documentation; code may leave in a request",
-"Чтение страниц разрешено: OpenCode спросит перед каждой страницей. Не соглашайтесь, если в адресе есть код или данные проекта.": "Reading pages is allowed: OpenCode asks before each page. Say no if the address holds code or data of the project.",
 "выбрана": "chosen",
 "у": "d",
 "удалить": "delete",
@@ -454,6 +451,13 @@
 "Готово. В новом терминале перейдите в папку проекта и введите: imurd": "Done. In a new terminal go to the project folder and type: imurd",
 "Команду не удалось добавить: ": "Could not add the command: ",
 "контекст {used}K из {ctx}K · {pct} %": "context {used}K of {ctx}K · {pct} %",
-"Окно переполнилось: сервер отрезал начало разговора, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window overflowed: the server cut the start of the conversation, the model may lose the thread. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s).",
-"Окно почти заполнено: дальше модель начнёт терять начало разговора. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window is nearly full: next the model starts losing the start of the conversation. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s)."
+"Окно переполнилось: сервер отрезал начало разговора или отказал в запросе, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window overflowed: the server cut the start of the conversation or refused a request, the model may lose the thread. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s).",
+"Окно почти заполнено: дальше модель начнёт терять начало разговора. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window is nearly full: next the model starts losing the start of the conversation. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s).",
+"к": "r",
+"исследовать": "research",
+"Агент ищет и читает в интернете": "The agent searches and reads the web",
+"свежие данные; запросы уходят в Exa и на сайты": "fresh data; the requests go to Exa and to the sites",
+"Поиск и чтение страниц разрешены: OpenCode спросит перед каждым запросом. Не соглашайтесь, если в запросе есть код или данные проекта.": "Search and page reading are allowed: OpenCode asks before each request. Say no when a request holds code or data of the project.",
+"Для исследования агент ищет в интернете (Exa) и читает страницы. Включить чтение интернета?": "For research the agent searches the web (Exa) and reads pages. Turn web reading on?",
+"Что исследовать:": "What to research:"
 }

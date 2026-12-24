@@ -96,7 +96,7 @@ def tags(path):
 def context_use(log, limit=4 * 2**20):
     """How full the context window of the model loaded last is, from the router's log: {"name", "used", "ctx",
     "cut"} after its last answer, or None before one. cut: the server dropped the start of the conversation to make
-    room (truncated = 1), after which a model often loses the thread."""
+    room (truncated = 1) or refused a request larger than the window; after either a model often loses the thread."""
     try:
         with open(log, "rb") as f:
             f.seek(max(0, Path(log).stat().st_size - limit))
@@ -118,6 +118,10 @@ def context_use(log, limit=4 * 2**20):
         size = re.search(r"n_ctx_slot = (\d+)", line)
         if size:
             ctx[own[1]] = int(size[1])
+        if "exceeds the available context size" in line:
+            # The request did not fit at all: the server refused it, which is worse than a cut.
+            cut[own[1]] = True
+            continue
         done = re.search(r"stop processing: n_tokens = (\d+), truncated = (\d)", line)
         if done:
             last[own[1]] = int(done[1])

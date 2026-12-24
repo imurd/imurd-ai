@@ -345,10 +345,10 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
             ("external_directory", "deny"),
             ("edit", access),
             ("shell", "ask" if mode == "assist" else "deny"),
-            # Reading a web page sends its address, and whatever the model puts in it, to the site: only in the
-            # interactive mode, when the person allowed it, and each page is asked for.
+            # Reading a web page sends its address, and whatever the model puts in it, to the site; a search sends
+            # its words to Exa: only in the interactive mode, when the person allowed it, and each one is asked for.
             ("webfetch", "ask" if web and mode == "assist" else "deny"),
-            ("websearch", "deny"),
+            ("websearch", "ask" if web and mode == "assist" else "deny"),
             ("subagent", "deny"),
             # execute runs scripts with fetch: network access past the two rules above. It also costs 10K characters per
             # request, and small models keep calling it to run the tests, which it cannot do.
@@ -377,9 +377,18 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
         },
         "model": "localllm/" + model,
         "compaction": {"auto": True},
-        "policies": [
-            dict(action="provider.use", resource=k, effect=v) for k, v in [("*", "deny"), ("localllm", "allow")]
-        ],
+        # One tool's output at most a quarter of the window, about ctx bytes: four web pages at OpenCode's own limit
+        # came to 42K tokens in a 32K window, and the server refused the request. A longer output is cut, and the
+        # agent reads the rest in parts.
+        "tool_output": {"max_bytes": ctx},
+        # OpenCode 2 reads these under experimental and drops a top-level "policies" without a word.
+        "experimental": {
+            "policies": [
+                dict(action="provider.use", resource=k, effect=v) for k, v in [("*", "deny"), ("localllm", "allow")]
+            ]
+        },
+        # The search built into OpenCode: Exa, without a key.
+        "websearch": {"provider": "exa"} if web and mode == "assist" else False,
         "permissions": rules,
     }
 
@@ -709,7 +718,7 @@ def pi_command(root, mode, allowed):
     return ["cmd.exe", "/d", "/c", "call", str(PI), *args] if os.name == "nt" else [str(PI), *args]
 
 
-def command(interactive=False, mode="dev"):
+def command(interactive=False, mode="dev", prompt=None):
     binary = shutil.which("opencode")
     if not binary:
         raise ValueError(tr("Не найден opencode"))
@@ -721,7 +730,7 @@ def command(interactive=False, mode="dev"):
     # OpenCode 2 otherwise talks to its background service, which works in its own folder with the global
     # config: the copy, opencode.json and its permissions would not apply. A fixed title skips a model request.
     args = (
-        ["--standalone"]
+        ["--standalone", *(["--prompt", prompt] if prompt else [])]
         if interactive
         else [
             "run",

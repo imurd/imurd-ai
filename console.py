@@ -99,7 +99,7 @@ class Options:
         if "--cache-disk" in self.flags:
             rows.append(("disk", tr("Кеш запросов на диске"), tr("повторный запуск 0.2 с вместо 15 с на Qwen4")))
         rows.append(
-            ("web", tr("Агент читает страницы в интернете"), tr("свежая документация; код может уйти в запросе"))
+            ("web", tr("Агент ищет и читает в интернете"), tr("свежие данные; запросы уходят в Exa и на сайты"))
         )
         return rows
 
@@ -274,8 +274,9 @@ def tail(server):
     return "\n".join(server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:]) if server.log else ""
 
 
-def project(model_id, ctx, web, source):
-    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes."""
+def project(model_id, ctx, web, source, prompt=None):
+    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes. prompt: the
+    first request, sent by OpenCode as soon as it opens."""
     task = tr(
         "Работа с проектом вместе с человеком. Выполняй его просьбы правками файлов этой папки и объясняй, что сделал."
     )
@@ -283,7 +284,7 @@ def project(model_id, ctx, web, source):
     if web:
         say(
             tr(
-                "Чтение страниц разрешено: OpenCode спросит перед каждой страницей. Не соглашайтесь, если в адресе есть код или данные проекта."
+                "Поиск и чтение страниц разрешены: OpenCode спросит перед каждым запросом. Не соглашайтесь, если в запросе есть код или данные проекта."
             )
         )
     say(tr("OpenCode открывается в копии проекта. Ваша папка не меняется, пока вы не согласитесь."))
@@ -292,7 +293,7 @@ def project(model_id, ctx, web, source):
     # Ctrl+C reaches every program of the console: it closes OpenCode, not imurd.
     old = signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
-        subprocess.run(work.command(True), cwd=folder, env=work.environment(folder))
+        subprocess.run(work.command(True, prompt=prompt), cwd=folder, env=work.environment(folder))
     finally:
         signal.signal(signal.SIGINT, old)
     offer_changes(folder, source)
@@ -471,13 +472,39 @@ def launch_folder():
     return folder
 
 
-def code(session):
+RESEARCH = (
+    "Research this question: {question}\n\n"
+    "Search the web and read the most relevant pages, one at a time: three independent sources, the newest first. "
+    "Create research.md in this folder right after the first page and add to it after each next page, so nothing is "
+    "lost: the findings, each with the link and the date of its source. At the end put a short answer at the top and "
+    "say what the sources disagree on or do not say. Write in the language of the question. "
+    "Do not change other files."
+)
+
+
+def research(session):
+    """r on the start screen: a question, then OpenCode searches the web, reads the pages and writes research.md into
+    the project, where the next request can build on it. Search needs the web option: asked for when it is off."""
+    if not session.options.state["web"]:
+        if not ui.confirm(
+            tr("Для исследования агент ищет в интернете (Exa) и читает страницы. Включить чтение интернета?"), True
+        ):
+            return None
+        session.options.state["web"] = True
+        session.options.save()
+    question = ui.ask(tr("Что исследовать:"), "")
+    if not question.strip():
+        return None
+    return code(session, RESEARCH.format(question=question.strip()))
+
+
+def code(session, prompt=None):
     """Enter on the start screen: a project folder, the model, OpenCode in a safe copy, the edits after a yes.
     Started in a project folder (imurd in a terminal there), that folder is used without a question."""
     here = launch_folder()
     if here:
         session.ready()
-        project(session.model_id, session.ctx, session.options.state["web"], here)
+        project(session.model_id, session.ctx, session.options.state["web"], here, prompt)
         return after_session(session)
     last = session.prefs.get("folder", "")
     new = tr("новый проект")
@@ -509,7 +536,7 @@ def code(session):
             companions.install(update)
         companions.activate()
     session.ready()
-    project(session.model_id, session.ctx, session.options.state["web"], source)
+    project(session.model_id, session.ctx, session.options.state["web"], source, prompt)
     return after_session(session)
 
 
@@ -528,7 +555,7 @@ def context_note(use):
             text,
             "bold red",
             tr(
-                "Окно переполнилось: сервер отрезал начало разговора, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s)."
+                "Окно переполнилось: сервер отрезал начало разговора или отказал в запросе, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s)."
             ),
         )
     if share >= 0.8:
@@ -589,14 +616,17 @@ KEYS = [
     ("↑↓", tr("модель")),
     ("Enter", tr("код в OpenCode")),
     ("c", tr("чат в браузере")),
+    ("r", tr("исследовать")),
     ("t", tr("задача с проверкой")),
     ("s", tr("настройки")),
     ("d", tr("удалить")),
     ("q", tr("выход")),
 ]
-ACTIONS = {"enter": "code", "c": "chat", "t": "task", "s": "settings", "d": "delete", "q": "quit"}
+ACTIONS = {"enter": "code", "c": "chat", "r": "research", "t": "task", "s": "settings", "d": "delete", "q": "quit"}
 # The same keys on the Russian layout.
-ACTIONS.update({tr("с"): "chat", tr("е"): "task", tr("ы"): "settings", tr("в"): "delete", tr("й"): "quit"})
+ACTIONS.update(
+    {tr("к"): "research", tr("с"): "chat", tr("е"): "task", tr("ы"): "settings", tr("в"): "delete", tr("й"): "quit"}
+)
 
 
 def start_screen(session):
@@ -639,6 +669,8 @@ def start_screen(session):
                 continue
             if action == "code":
                 note = code(session)
+            elif action == "research":
+                note = research(session)
             elif action == "chat":
                 note = chat(session)
             elif action == "task":
