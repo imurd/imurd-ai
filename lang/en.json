@@ -444,7 +444,6 @@
 "Имя проекта без «..»: проекты лежат в папке проектов программы.": "A project name without \"..\": projects live in the program's projects folder.",
 "папка: {name}": "folder: {name}",
 "Добавить команду imurd, чтобы запускать её в папке проекта из любого терминала?": "Add the command imurd, to start it in a project folder from any terminal?",
-"Готово. В новом терминале перейдите в папку проекта и введите: imurd": "Done. In a new terminal go to the project folder and type: imurd",
 "Команду не удалось добавить: ": "Could not add the command: ",
 "контекст {used}K из {ctx}K · {pct} %": "context {used}K of {ctx}K · {pct} %",
 "Окно переполнилось: сервер отрезал начало разговора или отказал в запросе, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window overflowed: the server cut the start of the conversation or refused a request, the model may lose the thread. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s).",
@@ -482,5 +481,6 @@
 "без названия": "untitled",
 "копия удалена, откроется новым": "copy removed, opens as a new one",
 "Разговоры · {name}": "Conversations · {name}",
-"Прошлый разговор открывается в своей копии: правки остаются вместе с ним.": "An earlier conversation opens in its own copy: its edits stay with it."
+"Прошлый разговор открывается в своей копии: правки остаются вместе с ним.": "An earlier conversation opens in its own copy: its edits stay with it.",
+"Готово. Закройте окно терминала целиком (Windows Terminal — со всеми вкладками), откройте снова, перейдите в папку проекта и введите: imurd": "Done. Close the terminal window entirely (Windows Terminal with all its tabs), open it again, go to the project folder and type: imurd"
 }
