@@ -277,12 +277,18 @@ def tail(server):
     return "\n".join(server.log.read_text(encoding="utf8", errors="replace").splitlines()[-12:]) if server.log else ""
 
 
-def project(model_id, ctx, web, source):
-    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes."""
+def project(model_id, ctx, web, source, conversation=None):
+    """One project: an isolated copy, OpenCode in this console, then the edits into the folder after a yes.
+    conversation: an earlier one from work.conversations, reopened in its own copy with its history."""
     task = tr(
         "Работа с проектом вместе с человеком. Выполняй его просьбы правками файлов этой папки и объясняй, что сделал."
     )
-    folder = work.prepare(source, model_id, core.URL, ctx, "assist", task, progress, web=web)
+    if conversation and conversation["folder"]:
+        folder = work.reopen(conversation["folder"], model_id, core.URL, ctx, web)
+        say(tr("Продолжаю разговор «{title}» в его копии.", title=conversation["title"]))
+    else:
+        folder = work.prepare(source, model_id, core.URL, ctx, "assist", task, progress, web=web)
+        conversation = None
     if web:
         say(
             tr(
@@ -291,11 +297,20 @@ def project(model_id, ctx, web, source):
         )
     say(tr("OpenCode открывается в копии проекта. Ваша папка не меняется, пока вы не согласитесь."))
     say(tr("Пишите, что сделать. Выход из OpenCode: Ctrl+C."))
+    say(
+        tr(
+            "Другие разговоры этого проекта — в списке imurd по Enter. В OpenCode не переключайте их через /sessions: правки уйдут в другую копию."
+        )
+    )
     time.sleep(1)
     # Ctrl+C reaches every program of the console: it closes OpenCode, not imurd.
     old = signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
-        subprocess.run(work.command(True), cwd=folder, env=work.environment(folder))
+        subprocess.run(
+            work.command(True, session=conversation["id"] if conversation else None),
+            cwd=folder,
+            env=work.environment(folder),
+        )
     finally:
         signal.signal(signal.SIGINT, old)
     offer_changes(folder, source)
@@ -561,9 +576,38 @@ def code(session):
         with ui.spinner(tr("Ставлю Git и OpenCode в папку программы…")) as update:
             companions.install(update)
         companions.activate()
+    picked = choose_conversation(source)
+    if picked is None:
+        return None
+    if picked != "new" and picked["folder"] is None:
+        say(tr("Копия разговора «{title}» уже удалена: начинаю новый разговор.", title=picked["title"]))
     session.ready()
-    project(session.model_id, session.ctx, session.options.state["web"], source)
+    project(session.model_id, session.ctx, session.options.state["web"], source, None if picked == "new" else picked)
     return after_session(session)
+
+
+CONVERSATION_KEYS = [("↑↓", tr("разговор")), ("Enter", tr("открыть")), ("q", tr("назад"))]
+
+
+def choose_conversation(source):
+    """'new', an earlier conversation of the project, or None to go back. Without earlier ones: 'new' at once."""
+    found = work.conversations(source)
+    if not found:
+        return "new"
+    rows = [Text("+ " + tr("Новый разговор"), style="bold")]
+    for c in found:
+        row = Text("  " + (c["title"] or tr("без названия"))[:70])
+        when = time.strftime("%d.%m %H:%M", time.localtime(c["updated"])) if c["updated"] else ""
+        row.append("   " + when, style="dim")
+        if c["folder"] is None:
+            row.append(" · " + tr("копия удалена, откроется новым"), style="dim")
+        rows.append(row)
+    title = Text(tr("Разговоры · {name}", name=Path(source).name), style="bold cyan")
+    note = tr("Прошлый разговор открывается в своей копии: правки остаются вместе с ним.")
+    action, index = ui.choose(title, rows, CONVERSATION_KEYS, {"enter": "open", "q": "back"}, note=note)
+    if action == "back":
+        return None
+    return "new" if index == 0 else found[index - 1]
 
 
 def context_note(use):

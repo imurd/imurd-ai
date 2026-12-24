@@ -137,15 +137,16 @@ def view(title, rows, index, keys, note=None, marks=None):
     return Group(*lines)
 
 
-def choose(title, rows, keys, actions, index=0, marks=None, key=None):
+def choose(title, rows, keys, actions, index=0, marks=None, key=None, note=None):
     """Shows rows until a key of actions is pressed (Enter is "enter"); returns (action, index).
-    marks: a list of booleans for a checklist, toggled with Space in place. key: read_key, replaced in tests."""
+    marks: a list of booleans for a checklist, toggled with Space in place. key: read_key, replaced in tests.
+    note: a line shown under the rows the whole time."""
     key = key or (read_key if interactive() else line_key)
-    note = None
+    hint = note
     with Live(view(title, rows, index, keys, note, marks), console=console, auto_refresh=False, transient=True) as live:
         while True:
             k = key()
-            note = None
+            note = hint
             if k == "up":
                 index = (index - 1) % len(rows)
             elif k == "down":

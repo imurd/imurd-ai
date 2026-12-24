@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -460,14 +461,54 @@ def project_id(source):
     return "imurd-" + hashlib.sha1(str(Path(source).resolve()).lower().encode("utf8")).hexdigest()[:16]
 
 
+def history_dir(source):
+    """OpenCode's data (sessions, their messages) of a project: kept by imurd, one folder a project, never in the
+    person's own OpenCode store."""
+    return Path(os.environ.get("IMURD_HOME") or BASE) / "history" / (copy_name(source) + "-" + project_id(source)[6:14])
+
+
 def history(root):
-    """OpenCode's data (sessions, their messages) of the project of a run: kept by imurd, one folder a project, never
-    in the person's own OpenCode store. None for a run folder without its source."""
+    """history_dir of the project of a run; None for a run folder without its source."""
     try:
         source = (root / "source.txt").read_text(encoding="utf8").strip()
     except OSError:
         return None
-    return Path(os.environ.get("IMURD_HOME") or BASE) / "history" / (copy_name(source) + "-" + project_id(source)[6:14])
+    return history_dir(source)
+
+
+def conversations(source, limit=20):
+    """The OpenCode conversations of a project, newest first: dict(id, title, updated (seconds), folder). folder is the
+    copy the conversation worked in, None once it was removed: a conversation reopens in its own copy, since OpenCode
+    keeps working in the folder a session started in, whichever folder it is opened from."""
+    db = history_dir(source) / "opencode" / "opencode.db"
+    if not db.is_file():
+        return []
+    try:
+        with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2) as c:
+            rows = c.execute(
+                "select id, title, directory, time_updated from session_v2 where project_id = ? and parent_id is null"
+                " and time_archived is null order by time_updated desc limit ?",
+                (project_id(source), limit),
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+    out = []
+    for sid, title, directory, updated in rows:
+        folder = Path(directory or "")
+        alive = bool(directory) and folder.is_dir() and (folder.parent / "source.txt").is_file()
+        out.append(dict(id=sid, title=title or "", updated=(updated or 0) / 1000, folder=folder if alive else None))
+    return out
+
+
+def reopen(folder, model, url, ctx, web=False):
+    """A copy opened again for its conversation: OpenCode's config of today's model, window and web option."""
+    agents = folder / "AGENTS.md"
+    locked = protected(agents.read_text(encoding="utf8", errors="replace")) if agents.exists() else []
+    (folder.parent / "opencode.json").write_text(
+        json.dumps(settings(model, url, ctx, "assist", locked=locked, web=web), ensure_ascii=False, indent=2),
+        encoding="utf8",
+    )
+    return folder
 
 
 def copy_folder(root):
@@ -567,7 +608,9 @@ def prepare(
         json.dumps(settings(model, url, ctx, mode, test, locked, checks, web), ensure_ascii=False, indent=2),
         encoding="utf8",
     )
-    (folder / "LOCALAI_JOB.md").write_text(task, encoding="utf8")
+    # The task file is for the runs without a person; with one the model took it for a file of the project.
+    if mode != "assist":
+        (folder / "LOCALAI_JOB.md").write_text(task, encoding="utf8")
     git(folder, "init", "-q", "-b", "baseline")
     git(folder, "add", "-f", "--", ".")
     git(
@@ -683,6 +726,22 @@ def apply_patch(root, check_only=False):
         (root / "applied.txt").write_text(
             datetime.now().isoformat(timespec="seconds") + "\n" + str(source), encoding="utf8"
         )
+        # The copy goes on with its conversation: what reached the source is its new starting point, so the next
+        # patch holds only the later edits.
+        folder = copy_folder(root)
+        git(
+            folder,
+            "-c",
+            "user.name=imurd AI",
+            "-c",
+            "user.email=local@localhost",
+            "commit",
+            "--no-gpg-sign",
+            "--allow-empty",
+            "-qm",
+            "Applied",
+        )
+        git(folder, "branch", "-f", "baseline", "HEAD")
     return source, (root / "changes.txt").read_text(encoding="utf8", errors="replace")
 
 
@@ -768,7 +827,7 @@ def pi_command(root, mode, allowed):
     return ["cmd.exe", "/d", "/c", "call", str(PI), *args] if os.name == "nt" else [str(PI), *args]
 
 
-def command(interactive=False, mode="dev"):
+def command(interactive=False, mode="dev", session=None):
     binary = shutil.which("opencode")
     if not binary:
         raise ValueError(tr("Не найден opencode"))
@@ -780,7 +839,7 @@ def command(interactive=False, mode="dev"):
     # OpenCode 2 otherwise talks to its background service, which works in its own folder with the global
     # config: the copy, opencode.json and its permissions would not apply. A fixed title skips a model request.
     args = (
-        ["--standalone"]
+        ["--standalone", *(["--session", session] if session else [])]
         if interactive
         else [
             "run",

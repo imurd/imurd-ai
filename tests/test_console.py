@@ -232,7 +232,7 @@ def test_project_applies_only_after_yes(monkeypatch, tmp_path, answer, applied):
     calls = []
     monkeypatch.setattr(console.companions, "missing", lambda: [])
     monkeypatch.setattr(console.work, "prepare", lambda *a, **k: copy)
-    monkeypatch.setattr(console.work, "command", lambda interactive: ["opencode"])
+    monkeypatch.setattr(console.work, "command", lambda interactive, session=None: ["opencode"])
     monkeypatch.setattr(console.work, "environment", lambda folder: {})
     monkeypatch.setattr(console.work, "changes", lambda folder: " index.html | 3 ++-")
     monkeypatch.setattr(console.work, "apply_patch", lambda root: calls.append(root) or (source, ""))
@@ -268,7 +268,7 @@ def test_code_creates_a_missing_folder_after_yes(monkeypatch, options, tmp_path,
     monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: asked.append(prompt) or yes)
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
     opened = []
-    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: opened.append(source))
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source, conversation=None: opened.append(source))
     monkeypatch.chdir(tmp_path)
     assert console.code(session) is None
     assert len(asked) == 1 and str(folder) in asked[0]
@@ -356,7 +356,7 @@ def test_code_uses_the_launch_folder_without_asking(monkeypatch, options, tmp_pa
     monkeypatch.setattr(console.ui, "ask", lambda *a, **k: pytest.fail("asked"))
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
     got = []
-    monkeypatch.setattr(console, "project", lambda model, ctx, web, source: got.append(source))
+    monkeypatch.setattr(console, "project", lambda model, ctx, web, source, conversation=None: got.append(source))
     assert console.code(session) is None and got == [tmp_path.resolve()]
 
 

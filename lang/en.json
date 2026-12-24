@@ -471,5 +471,16 @@
 "Нет связи с поиском Exa: для исследования нужен интернет.": "No connection to Exa search: research needs the internet.",
 "скачать": "download",
 "Выберите модель для скачивания": "Choose a model to download",
-"MoE · видеокарта от 40 ГБ: целиком в ней, 4 бита вместо 3; на 8 ГБ в 5 раз медленнее Q3_K": "MoE · graphics card from 40 GB: all of it there, 4 bits instead of 3; 5 times slower than the Q3_K on 8 GB"
+"MoE · видеокарта от 40 ГБ: целиком в ней, 4 бита вместо 3; на 8 ГБ в 5 раз медленнее Q3_K": "MoE · graphics card from 40 GB: all of it there, 4 bits instead of 3; 5 times slower than the Q3_K on 8 GB",
+"Продолжаю разговор «{title}» в его копии.": "Going on with the conversation “{title}” in its copy.",
+"Другие разговоры этого проекта — в списке imurd по Enter. В OpenCode не переключайте их через /sessions: правки уйдут в другую копию.": "Other conversations of this project are in imurd's list on Enter. Do not switch them in OpenCode with /sessions: the edits would go to another copy.",
+"Копия разговора «{title}» уже удалена: начинаю новый разговор.": "The copy of the conversation “{title}” is removed already: starting a new conversation.",
+"разговор": "conversation",
+"открыть": "open",
+"назад": "back",
+"Новый разговор": "New conversation",
+"без названия": "untitled",
+"копия удалена, откроется новым": "copy removed, opens as a new one",
+"Разговоры · {name}": "Conversations · {name}",
+"Прошлый разговор открывается в своей копии: правки остаются вместе с ним.": "An earlier conversation opens in its own copy: its edits stay with it."
 }

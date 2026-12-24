@@ -66,8 +66,11 @@ The MTP row is missing when the chosen model has no MTP layer.
 ## Working on a project (Enter)
 
 1. The folder: the one imurd was started in, else the program asks for a path. A name without a path is a new project in the program's projects folder. A missing folder is made after a yes.
-2. OpenCode opens in a **copy** of the project, in this terminal. Write what to do. Ctrl+C leaves.
-3. The program lists the edits and asks whether to bring them into your folder. Without a yes your folder stays as it was, and the copy stays in `jobs\<date-time>\project`.
+2. If the project had conversations already, the program lists them: "+ New conversation" and the earlier ones, with their title and date. An earlier conversation opens in its own copy, with that copy's edits; if the copy was removed by the cleanup, a new conversation starts.
+3. OpenCode opens in a **copy** of the project, in this terminal. Write what to do. Ctrl+C leaves. Do not switch conversations inside OpenCode (`/sessions`): the edits would go to the copy of the other conversation. Leave and pick the conversation in imurd's list.
+4. The program lists the edits and asks whether to bring them into your folder. Without a yes your folder stays as it was, and the copy stays in `jobs\<date-time>\<project name>`. Edits brought over once are not brought again: going on with a conversation gives only the new ones.
+
+Conversations are kept in the program's folder, in `history\<project name>-…`, one folder a project. Your own OpenCode does not see them, nor they it.
 
 **What OpenCode may do:** edit the files of the copy and run commands, asking each time. Only local models: other providers are denied. Your OpenCode settings, plugins and skills from `~/.config/opencode`, `~/.claude` and `~/.agents` stay out. The agent may not change `AGENTS.md`, the OpenCode settings or skill folders.
 

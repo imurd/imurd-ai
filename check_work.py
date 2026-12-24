@@ -101,7 +101,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         work.apply_patch(root)
         raise AssertionError("double apply")
     except ValueError as e:
-        assert "не переносятся" in str(e)
+        # The applied edits are the copy's new starting point: nothing is left to apply twice.
+        assert "нет изменений" in str(e), e
     print("apply PASS")
 
     # conflicting source change
