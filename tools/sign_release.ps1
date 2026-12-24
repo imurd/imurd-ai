@@ -2,7 +2,7 @@
 # SimplySign Desktop, or any certificate in the store) and replaces the archive and its .sha256 in the release.
 # GitHub Actions checks and builds the release; the key never leaves this computer.
 #
-#   ./tools/sign_release.ps1 -Tag v2.7-beta.4 [-Thumbprint <SHA-1 of the certificate>] [-DryRun]
+#   ./tools/sign_release.ps1 -Tag v0.1.0-alpha.1 [-Thumbprint <SHA-1 of the certificate>] [-DryRun]
 #
 # Without -Thumbprint the only code-signing certificate of the current user is used. -DryRun signs and checks the
 # archive in dist/ but uploads nothing.

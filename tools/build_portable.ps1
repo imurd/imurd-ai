@@ -39,11 +39,13 @@ git ls-files | Where-Object { $_ -notmatch $skip } | ForEach-Object {
     Copy-Item -LiteralPath $_ -Destination $dest
 }
 # imurd.exe: the launcher Windows shows with a name and version and that can be signed. csc.exe of .NET Framework 4
-# is part of every Windows 10 and 11. 2.7-beta.3 becomes file version 2.7.0.3, the release 2.7 becomes 2.7.1.0.
+# is part of every Windows 10 and 11. The file version has four numbers, the last one the stage: 0.1.0-alpha.1 becomes
+# 0.1.0.1, beta.N 1000+N, rc.N 2000+N, the release 0.1.0 becomes 0.1.0.3000.
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw 'csc.exe of .NET Framework 4 not found' }
-if ($version -notmatch '^(\d+)\.(\d+)(?:-beta\.(\d+))?$') { throw "Unexpected version $version" }
-$numeric = if ($Matches[3]) { "$($Matches[1]).$($Matches[2]).0.$($Matches[3])" } else { "$($Matches[1]).$($Matches[2]).1.0" }
+if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$') { throw "Unexpected version $version" }
+$stage = if ($Matches[4]) { @{ alpha = 0; beta = 1000; rc = 2000 }[$Matches[4]] + [int]$Matches[5] } else { 3000 }
+$numeric = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$stage"
 $source = Join-Path $dist 'imurd.cs'
 (Get-Content -Raw -Encoding utf8 'tools\imurd.cs').Replace('"0.0.0.0"', "`"$numeric`"").Replace('"dev"', "`"$version`"") |
     Set-Content -Encoding utf8 $source
