@@ -191,7 +191,9 @@ def exercise(folder, exe, script=EXERCISE):
 
 def run(root, report=lambda m: None):
     """Screenshots of the job copy in root/preview. Returns dict(images, console, url, log)."""
-    folder = root / "project"
+    import work
+
+    folder = work.copy_folder(root)
     exe = browser()
     if not exe:
         raise ValueError(tr("Нужен браузер на основе Chromium: Edge, Chrome или Chromium."))

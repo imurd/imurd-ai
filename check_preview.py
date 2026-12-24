@@ -71,7 +71,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             preview.shoot = real
         print("page exercise PASS")
         if shutil.which("npm"):
-            src = t / "src"
+            # The source of the run lives elsewhere; named as the copy, so the copy keeps its name.
+            src = t / "origin" / "project"
             (src / "node_modules").mkdir(parents=True)
             (t / "source.txt").write_text(str(src))
             (folder / "package.json").write_text(json.dumps({"scripts": {"dev": "node server.js"}}))

@@ -3,6 +3,7 @@
 import i18n
 from i18n import tr
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -367,11 +368,14 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
     return {
         "providers": {
             "localllm": {
-                "name": "Local Qwen",
+                "name": "imurd",
                 "package": "@opencode/ai/providers/openai-compatible",
                 "settings": {"baseURL": url + "/v1"},
                 "models": {
-                    model: {"name": f"Local · {ctx}", "limit": {"context": ctx, "output": min(16384, ctx // 4)}}
+                    model: {
+                        "name": f"{model} · {ctx // 1024}K",
+                        "limit": {"context": ctx, "output": min(16384, ctx // 4)},
+                    }
                 },
             }
         },
@@ -427,11 +431,52 @@ def last_run(source):
                 continue
         except OSError:
             continue
-        if (root / "applied.txt").exists() or not (root / "project").is_dir():
+        if (root / "applied.txt").exists() or not copy_folder(root).is_dir():
             return None
         patch = root / "changes.patch"
         return root if patch.exists() and patch.stat().st_size else None
     return None
+
+
+# Folders and files of a run folder next to the copy: a project of that name gets the copy "project".
+RUN_NAMES = {"project", "opencode-home", "no-hooks", "preview", "history", "node_modules", "node_modules.part"}
+
+
+def copy_name(source):
+    """The copy is named as the project folder: OpenCode shows its name, and the runs of one project are easy to tell
+    apart. 'project' when the name is taken by the run folder itself or is not a plain name."""
+    name = Path(str(source)).name
+    if (
+        not name
+        or name.startswith(".")
+        or name.lower() in RUN_NAMES
+        or name.lower().endswith((".txt", ".json", ".patch", ".md", ".log"))
+    ):
+        return "project"
+    return name
+
+
+def project_id(source):
+    return "imurd-" + hashlib.sha1(str(Path(source).resolve()).lower().encode("utf8")).hexdigest()[:16]
+
+
+def history(root):
+    """OpenCode's data (sessions, their messages) of the project of a run: kept by imurd, one folder a project, never
+    in the person's own OpenCode store. None for a run folder without its source."""
+    try:
+        source = (root / "source.txt").read_text(encoding="utf8").strip()
+    except OSError:
+        return None
+    return Path(os.environ.get("IMURD_HOME") or BASE) / "history" / (copy_name(source) + "-" + project_id(source)[6:14])
+
+
+def copy_folder(root):
+    """The copy of the project in a run folder; runs before named copies have it as 'project'."""
+    try:
+        named = root / copy_name((root / "source.txt").read_text(encoding="utf8").strip())
+    except OSError:
+        return root / "project"
+    return named if named.is_dir() else root / "project"
 
 
 def prune(applied_days=7, any_days=30):
@@ -446,7 +491,9 @@ def prune(applied_days=7, any_days=30):
             pass
     for left in RUNS.glob("*/" + sandbox.GRANTS):
         sandbox.release(left.parent)
-    for root in RUNS.glob("*/project"):
+    for root in [copy_folder(r) for r in RUNS.glob("*") if r.is_dir()]:
+        if not root.is_dir():
+            continue
         try:
             age = (now - root.parent.stat().st_mtime) / 86400
             if age > any_days or (age > applied_days and (root.parent / "applied.txt").exists()):
@@ -483,7 +530,7 @@ def prepare(
     if not shutil.which("opencode"):
         raise ValueError(tr("Не найден OpenCode. Его можно установить кнопкой на вкладке «Задача»."))
     root = RUNS / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    folder = root / "project"
+    folder = root / copy_name(source)
     report(tr("Копирование исходников…"))
     count = copy_sources(source, folder)
     report(tr("{count} файлов · подготовка Git", count=count))
@@ -534,11 +581,14 @@ def prepare(
         "-qm",
         "Baseline",
     )
-    git(folder, "checkout", "-qb", "localai/task")
+    git(folder, "checkout", "-qb", "imurd")
+    # OpenCode takes a project's id from .git/opencode before the first commit, which is new in every copy: one id for
+    # every copy of a folder, so the sessions of earlier runs are listed again.
+    (folder / ".git" / "opencode").write_text(project_id(source), encoding="utf8")
     if previous:
         # Edits of the previous run become one commit on top of the baseline: the new patch carries both runs.
         report(tr("Переношу правки прошлого запуска…"))
-        changes(previous / "project")
+        changes(copy_folder(previous))
         (root / "previous.patch").write_bytes((previous / "changes.patch").read_bytes())
         try:
             git(folder, "apply", "--index", "--whitespace=nowarn", str(root / "previous.patch"))
@@ -584,17 +634,17 @@ def check_apply(root):
         raise ValueError(tr("Исходная папка не найдена: ") + str(source))
     if source.resolve().is_relative_to(RUNS.resolve()):
         raise ValueError(tr("Копии запусков не изменяются."))
-    changes(root / "project")
+    changes(copy_folder(root))
     patch = root / "changes.patch"
     if not patch.read_bytes().strip():
         raise ValueError(tr("В копии нет изменений для переноса."))
     # Checked here, not only after the run: interactive runs and failed jobs reach the apply button too.
     names = (
-        git(root / "project", "diff", "--cached", "--name-only", "baseline", "--", ".", *NOPATCH)
+        git(copy_folder(root), "diff", "--cached", "--name-only", "baseline", "--", ".", *NOPATCH)
         .decode("utf8", errors="replace")
         .splitlines()
     )
-    broken = matching(names, guarded(root / "project"))
+    broken = matching(names, guarded(copy_folder(root)))
     if broken:
         raise ValueError(
             tr("Правки затрагивают защищённые файлы (раздел «Нельзя» AGENTS.md или сам AGENTS.md): ")
@@ -772,6 +822,9 @@ def environment(folder):
     # them; the project folder (the copy) still supplies its AGENTS.md.
     home = folder.parent / "opencode-home"
     home.mkdir(exist_ok=True)
+    # Sessions go to the history of the project, not to ~/.local/share/opencode with the person's own sessions.
+    data = history(folder.parent) or home
+    data.mkdir(parents=True, exist_ok=True)
     # OpenCode takes its project folder from PWD when set (Git Bash, MSYS). It must be the copy, not the caller's folder.
     env.update(
         PYTHONDONTWRITEBYTECODE="1",
@@ -779,6 +832,8 @@ def environment(folder):
         PWD=str(folder),
         OPENCODE_CONFIG=str(folder.parent / "opencode.json"),
         XDG_CONFIG_HOME=str(home),
+        XDG_DATA_HOME=str(data),
+        XDG_STATE_HOME=str(data),
         OPENCODE_TEST_HOME=str(home),
         OPENCODE_DISABLE_AUTOUPDATE="1",
     )
@@ -1161,7 +1216,7 @@ def previewable(root):
     """A page to open and a browser to open it; an npm dev server also needs the source's packages."""
     import preview
 
-    kind = preview.target(root / "project")
+    kind = preview.target(copy_folder(root))
     if kind is None or preview.browser() is None:
         return False
     return kind[0] == "static" or link_modules_possible(root)
@@ -1186,7 +1241,7 @@ def page_errors(root, report):
     # A page that loads cleanly may still break at the first click or key: it is played with once more.
     report(tr("Проверка страницы · клик, клавиши, кнопки"))
     try:
-        played = preview.exercise(root / "project", preview.browser())
+        played = preview.exercise(copy_folder(root), preview.browser())
     except subprocess.TimeoutExpired:
         return 1, HANG
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -1196,7 +1251,7 @@ def page_errors(root, report):
         return 1, tr(
             "Страница открывается без ошибок, но ломается, когда на неё нажимают (клик по центру, стрелки, пробел, буквы, рисование на холсте, кнопки). Ошибки в консоли браузера:"
         ) + "\n" + "\n".join(errors[:20])
-    accept = root / "project" / ACCEPT_JS
+    accept = copy_folder(root) / ACCEPT_JS
     if not accept.is_file():
         return 0, ""
     report(tr("Приёмочная проверка страницы"))
@@ -1206,7 +1261,7 @@ def page_errors(root, report):
         + "\n}catch(e){console.error('ACCEPT FAIL: '+e)}},0));"
     )
     try:
-        checked = preview.exercise(root / "project", preview.browser(), script)
+        checked = preview.exercise(copy_folder(root), preview.browser(), script)
     except subprocess.TimeoutExpired:
         return 1, HANG
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -1240,7 +1295,7 @@ def link_modules_possible(root):
     if (source / "node_modules").is_dir():
         return True
     try:
-        package = json.loads((root / "project" / "package.json").read_text(encoding="utf8"))
+        package = json.loads((copy_folder(root) / "package.json").read_text(encoding="utf8"))
     except (OSError, ValueError):
         return False
     return not (package.get("dependencies") or package.get("devDependencies"))
