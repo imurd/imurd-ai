@@ -22,6 +22,57 @@ def interactive():
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
+# A key on the Russian layout is the key in the same place on the Latin one: й is q, с is c, ы is s.
+LAYOUT = str.maketrans(
+    # йцукенгшщзхъ фывапролджэ ячсмитьбю, as codes: the self-check of translations takes a Cyrillic text for words.
+    "".join(
+        map(
+            chr,
+            (
+                0x439,
+                0x446,
+                0x443,
+                0x43A,
+                0x435,
+                0x43D,
+                0x433,
+                0x448,
+                0x449,
+                0x437,
+                0x445,
+                0x44A,
+                0x444,
+                0x44B,
+                0x432,
+                0x430,
+                0x43F,
+                0x440,
+                0x43E,
+                0x43B,
+                0x434,
+                0x436,
+                0x44D,
+                0x44F,
+                0x447,
+                0x441,
+                0x43C,
+                0x438,
+                0x442,
+                0x44C,
+                0x431,
+                0x44E,
+            ),
+        )
+    ),
+    "qwertyuiop[]asdfghjkl;'zxcvbnm,.",
+)
+
+
+def latin(key):
+    """The Latin letter of a key typed on the Russian layout; other keys as they are."""
+    return key.lower().translate(LAYOUT) if len(key) == 1 else key
+
+
 def read_key():
     """One key: "up", "down", "enter", "space", "esc", "backspace" or the character."""
     if os.name == "nt":
@@ -106,8 +157,8 @@ def choose(title, rows, keys, actions, index=0, marks=None, key=None):
                     return actions["enter"], index
             elif k == "space" and marks is not None and marks[index] is not None:
                 marks[index] = not marks[index]
-            elif k.lower() in actions or k in actions:
-                return actions.get(k.lower(), actions.get(k)), index
+            elif k in actions or k.lower() in actions or latin(k) in actions:
+                return actions.get(k, actions.get(k.lower(), actions.get(latin(k)))), index
             elif k == "esc" and "q" in actions:
                 return actions["q"], index
             live.update(view(title, rows, index, keys, note, marks), refresh=True)

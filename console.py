@@ -648,11 +648,8 @@ KEYS = [
     ("d", tr("удалить")),
     ("q", tr("выход")),
 ]
+# The Russian layout works too: ui.choose takes й for q, с for c and so on.
 ACTIONS = {"enter": "code", "c": "chat", "r": "research", "t": "task", "s": "settings", "d": "delete", "q": "quit"}
-# The same keys on the Russian layout.
-ACTIONS.update(
-    {tr("к"): "research", tr("с"): "chat", tr("е"): "task", tr("ы"): "settings", tr("в"): "delete", tr("й"): "quit"}
-)
 
 
 def start_screen(session):
@@ -721,7 +718,7 @@ def offer_command(prefs):
 
 
 FIRST_KEYS = [("↑↓", tr("модель")), ("Enter", tr("скачать")), ("q", tr("выход"))]
-FIRST_ACTIONS = {"enter": "take", "q": "quit", tr("й"): "quit"}
+FIRST_ACTIONS = {"enter": "take", "q": "quit"}
 
 
 def first_model(hw, backend):

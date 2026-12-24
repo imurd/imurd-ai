@@ -428,3 +428,12 @@ def test_first_model_offers_the_list_after_a_no(monkeypatch, agree, action, got)
     monkeypatch.setattr(console.ui, "choose", lambda title, rows, keys, actions: (action, 1))
     monkeypatch.setattr(console.provision, "model", lambda e, update: Path(e["file"]).stem)
     assert console.first_model({}, "cpu") == got
+
+
+@pytest.mark.parametrize(
+    "typed, action", [("й", "quit"), ("с", "chat"), ("ы", "settings"), ("К", "research"), ("q", "quit")]
+)
+def test_russian_layout_keys(typed, action):
+    keys = iter([typed])
+    got = console.ui.choose("t", ["a", "b"], [], console.ACTIONS, key=lambda: next(keys))
+    assert got == (action, 0)
