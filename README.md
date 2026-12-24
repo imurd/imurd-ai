@@ -4,7 +4,7 @@
 
 A program that runs an AI model on your own computer: no cloud, no account, no fees. It picks a model that fits your hardware, downloads it and sets it up. You can chat with the model or give it a coding task: the agent works on a **copy** of your project, and its edits reach your project only after you review and accept them.
 
-The interface is in English or Russian: it follows the language of your system, `F2` switches it. Models run with [llama.cpp](https://github.com/ggml-org/llama.cpp); coding tasks are done by the [OpenCode](https://opencode.ai) agent.
+The interface is in English or Russian: it follows the language of your system; `"language"` in `settings.json` changes it. Models run with [llama.cpp](https://github.com/ggml-org/llama.cpp); coding tasks are done by the [OpenCode](https://opencode.ai) agent.
 
 > **This is a beta.** Review the edits before you apply them. Checks run code the agent wrote; on Windows and Linux they run isolated, without network and without access to your files.
 
@@ -19,7 +19,7 @@ The interface is in English or Russian: it follows the language of your system, 
 1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases). Right-click it → **Extract All…**: the program does not run from inside the archive.
 2. Run `imurd.exe`. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**.
 3. The first time, the program installs llama.cpp and offers to download the best model for this computer: Enter agrees. It also offers the command `imurd`, to start the program in a project folder from any terminal.
-4. On the start screen the arrow keys choose a model, Enter opens OpenCode in a copy of the project, `c` the chat in the browser, `s` the settings (MoE, MTP, cache, context window), `d` removes a model from the disk.
+4. On the start screen the arrow keys choose a model, Enter opens OpenCode in a copy of the project, `c` the chat in the browser, `r` researches a question on the web into `research.md`, `t` runs a checked task, `s` the settings (MoE, MTP, n-gram, cache, web, context window), `d` removes a model from the disk. The top line shows how full the context is: red means it is time for a new session.
 
 Started with `imurd` in a project folder, the program works there without questions, as Claude Code does. Edits reach your folder only after you answer "y".
 
@@ -48,7 +48,7 @@ A local model is weaker than cloud models: keep each task small and clear.
 
 ## More
 
-[The full guide](docs/guide.md): how the model is chosen, how tasks are isolated, project checks, preview, applying and undoing edits, models from LM Studio and Ollama, settings and measurements.
+[The full guide](docs/guide.md): the keys, models, settings and measurements, working on a project and what is not copied, how full the context is, research, checked tasks and how their checks are isolated.
 
 ## Development
 
@@ -56,4 +56,4 @@ A local model is weaker than cloud models: keep each task small and clear.
 
 ## License
 
-Author: Anatoli Drumi. [MIT](LICENSE). llama.cpp, OpenCode, Textual and the models have their own licenses. Check each model's license on its Hugging Face page before use. This project is not affiliated with llama.cpp, OpenCode or the model authors.
+Author: Anatoli Drumi. [MIT](LICENSE). llama.cpp, OpenCode, Rich and the models have their own licenses. Check each model's license on its Hugging Face page before use. This project is not affiliated with llama.cpp, OpenCode or the model authors.
