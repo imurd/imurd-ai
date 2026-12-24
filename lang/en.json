@@ -1203,7 +1203,5 @@
 "Что добавить к заданию (Enter — ничего): ": "What to add to the task (Enter — nothing): ",
 "Проверки проекта: ": "Project checks: ",
 "Папка проекта (вставьте путь; Enter — новый проект): ": "Project folder (paste a path; Enter — a new project): ",
-"окно {k}K": "window {k}K",
-"imurd уже открыт в другом окне, и чат работает там: {url}. Закройте то окно (q), чтобы запустить сервер здесь.": "imurd is already open in another window, and the chat runs there: {url}. Close that window (q) to start the server here.",
-"Порт {port} занят другим llama-server (процесс {pid}). Закройте его.": "Port {port} is taken by another llama-server (process {pid}). Close it."
+"окно {k}K": "window {k}K"
 }

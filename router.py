@@ -128,29 +128,6 @@ def model_args(model, profile):
     ]
 
 
-def busy(port):
-    """Why the port is taken: imurd in another window (its router), another llama.cpp, or another program."""
-    import psutil
-
-    try:
-        for c in psutil.net_connections("tcp"):
-            if c.laddr and c.laddr.port == port and c.status == psutil.CONN_LISTEN and c.pid:
-                args = psutil.Process(c.pid).cmdline()
-                if any(a == "--models-preset" for a in args) and any(Path(a).parent == core.HOME for a in args):
-                    return tr(
-                        "imurd уже открыт в другом окне, и чат работает там: {url}. "
-                        "Закройте то окно (q), чтобы запустить сервер здесь.",
-                        url=core.URL,
-                    )
-                if args and "llama-server" in Path(args[0]).name.lower():
-                    return tr(
-                        "Порт {port} занят другим llama-server (процесс {pid}). Закройте его.", port=port, pid=c.pid
-                    )
-    except (OSError, psutil.Error):
-        pass
-    return tr("Порт {port} занят другой программой.", port=port)
-
-
 class Router:
     """llama-server in router mode, started and stopped like core.Server."""
 
@@ -164,7 +141,7 @@ class Router:
         with socket.socket() as s:
             s.settimeout(0.35)
             if s.connect_ex(("127.0.0.1", core.PORT)) == 0:
-                raise ValueError(busy(core.PORT))
+                raise ValueError(tr("Порт {port} занят другой программой.", port=core.PORT))
         path = core.HOME / PRESET
         path.write_text(preset(entries), encoding="utf8")
         # An empty folder as the cache of llama.cpp: its list holds only the models of this program.
