@@ -437,3 +437,31 @@ def test_russian_layout_keys(typed, action):
     keys = iter([typed])
     got = console.ui.choose("t", ["a", "b"], [], console.ACTIONS, key=lambda: next(keys))
     assert got == (action, 0)
+
+
+def effect(config, action, resource):
+    """OpenCode's answer for an action: the last matching rule, * matching anything."""
+    import fnmatch
+
+    hits = [
+        r["effect"] for r in config["permissions"] if r["action"] == action and fnmatch.fnmatch(resource, r["resource"])
+    ]
+    return hits[-1]
+
+
+@pytest.mark.parametrize(
+    "action, resource, answer",
+    [
+        ("edit", "src/app.py", "allow"),
+        ("edit", "AGENTS.md", "deny"),
+        ("edit", "opencode.json", "deny"),
+        ("shell", "git status", "allow"),
+        ("shell", "git status > C:/Users/me/.bashrc", "ask"),
+        ("shell", "pytest", "ask"),
+        ("shell", "rm -rf build", "ask"),
+        ("external_directory", "C:/Users/me", "deny"),
+    ],
+)
+def test_assist_edits_freely_and_asks_before_commands(action, resource, answer):
+    config = console.work.settings("m", "http://x", 32768, "assist")
+    assert effect(config, action, resource) == answer

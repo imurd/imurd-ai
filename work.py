@@ -339,8 +339,29 @@ def config_written(folder):
     ]
 
 
+# Commands that only read the copy, allowed without a question while the person works with OpenCode. Whole commands
+# only: OpenCode checks each part of "a && b" on its own, but a pattern with * would also pass "git status > file"
+# or a path outside the copy, which its rule for outside folders does not see in commands (both tried on 2.0.15).
+# Tests and builds are not here: they run code the model wrote, with the person's rights.
+READ_ONLY = [
+    "git status",
+    "git diff",
+    "git diff --stat",
+    "git diff --cached",
+    "git log",
+    "git log --oneline",
+    "git branch",
+    "ls",
+    "ls -la",
+    "dir",
+    "pwd",
+]
+
+
 def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
-    access = "ask" if mode == "assist" else "deny" if mode == "read" else "allow"
+    # Edits go into the copy, OpenCode's rule keeps them inside it, and the source changes only after a yes: a question
+    # for every edit protects nothing.
+    access = "deny" if mode == "read" else "allow"
     rules = [
         dict(action=k, resource="*", effect=v)
         for k, v in [
@@ -360,7 +381,7 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
         ]
     ]
     # Later rules override earlier ones, as with the protected files below.
-    for command in test_commands(mode, test, checks):
+    for command in READ_ONLY if mode == "assist" else test_commands(mode, test, checks):
         rules.append(dict(action="shell", resource=command, effect="allow"))
     for name in [*GUARDED, "LOCALAI_JOB.md", ".git/", *locked]:
         rules.append(dict(action="edit", resource=name, effect="deny"))
