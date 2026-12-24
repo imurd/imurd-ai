@@ -29,3 +29,4 @@ reports/
 models.ini
 router-cache/
 prompt-cache/
+ggml-org.json
