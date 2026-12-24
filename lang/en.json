@@ -472,5 +472,6 @@
 "Исследую…": "Researching…",
 "Сохранить в {path}?": "Save to {path}?",
 "Сохранено: {path}. В OpenCode (Enter) можно попросить: «прочитай {name} и …».": "Saved: {path}. In OpenCode (Enter) you can ask: “read {name} and …”.",
-"Для исследования вопрос уходит в поиск Exa, страницы читаются через него. Включить чтение интернета?": "For research the question goes to Exa search, and the pages are read through it. Turn web reading on?"
+"Для исследования вопрос уходит в поиск Exa, страницы читаются через него. Включить чтение интернета?": "For research the question goes to Exa search, and the pages are read through it. Turn web reading on?",
+"Нет связи с поиском Exa: для исследования нужен интернет.": "No connection to Exa search: research needs the internet."
 }

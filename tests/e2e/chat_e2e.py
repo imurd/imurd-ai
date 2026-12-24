@@ -1,7 +1,7 @@
 """The whole way a person goes: the console's model list, the router, the chat page in a real browser, a message,
 an answer. Not part of the quick tests: it needs a build, a small model and Edge or Chrome, and takes about a minute.
 
-    uvx --with playwright --with psutil==7.2.2 --with textual==8.2.8 python tests/e2e/chat_e2e.py [screenshots folder]
+    uvx --with playwright --with psutil==7.2.2 --with rich==15.0.0 python tests/e2e/chat_e2e.py [screenshots folder]
 
 It uses a temporary IMURD_HOME and port 8091: the person's settings and a running imurd are not touched."""
 

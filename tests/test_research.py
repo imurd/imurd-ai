@@ -87,3 +87,12 @@ def test_sources_take_turns_between_queries():
     ask = lambda m, t: "one\ntwo" if "search queries" in m[0]["content"] else "- fact"
     research.run("q", ask, 100, count=4, find=lambda q, n: lists[q], read=lambda u, n: read.append(u) or "x")
     assert read == ["a", "d", "b", "c"]
+
+
+def test_no_internet_is_one_sentence(monkeypatch):
+    def refuse(request, timeout):
+        raise OSError("[WinError 10061] refused")
+
+    monkeypatch.setattr(research, "urlopen", refuse)
+    with pytest.raises(RuntimeError, match="интернет"):
+        research.search("x", 2)

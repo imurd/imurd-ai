@@ -23,8 +23,12 @@ def exa(tool, arguments, timeout=60):
         # Exa refuses Python's own User-Agent with 403.
         {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": "imurd-ai"},
     )
-    with urlopen(request, timeout=timeout) as r:
-        raw = r.read().decode("utf8", errors="replace")
+    try:
+        with urlopen(request, timeout=timeout) as r:
+            raw = r.read().decode("utf8", errors="replace")
+    except OSError as e:
+        # Without the internet: one plain sentence, not the socket error.
+        raise RuntimeError(tr("Нет связи с поиском Exa: для исследования нужен интернет.")) from e
     return answer_text(raw)
 
 
