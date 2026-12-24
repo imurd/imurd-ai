@@ -325,6 +325,22 @@ CATALOG = [
         active_gib=18.07,
         note=tr("видеокарта от 24 ГБ"),
     ),
+    dict(
+        # Recommended only where all of it fits in video memory (gpu_only): on an 8 GB card it solved as many tasks as
+        # the ISTA Q3_K (28 of 30) at five times the time. Its MTP layer is a file beside it.
+        repo="ggml-org/Qwen4-35B-A3B-GGUF",
+        file="Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+        parts=[
+            "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+            "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+            "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+            "mtp-Qwen4-35B-A3B-Q8_0.gguf",
+        ],
+        gib=32.52,
+        active_gib=1.9,
+        gpu_only=True,
+        note=tr("MoE · видеокарта от 40 ГБ: целиком в ней, 4 бита вместо 3; на 8 ГБ в 5 раз медленнее Q3_K"),
+    ),
 ]
 RESERVE_GIB = 2.5
 
@@ -428,6 +444,10 @@ def recommend(hw, backend):
     ram, vram = budget(hw, backend)
     # The recommendation leaves room for at least an 8K context.
     good = [r for r in rated if r[1] and r[2] and ram + vram * 0.9 - resident(r[0]) * 1.1 >= 2.5]
+    # A gpu_only model is the best only where all of it fits in video memory with room for the context; elsewhere a
+    # smaller quant of it does as well, faster.
+    whole = [r for r in good if r[0].get("gpu_only") and vram and resident(r[0]) * 1.1 + 2.5 <= vram * 0.9]
+    good = whole or [r for r in good if not r[0].get("gpu_only")]
     best = max(good, key=lambda r: r[0]["gib"], default=None) or next((r for r in rated if r[1]), None)
     return rated, best[0] if best else CATALOG[0]
 

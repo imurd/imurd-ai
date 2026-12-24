@@ -475,5 +475,6 @@
 "Для исследования вопрос уходит в поиск Exa, страницы читаются через него. Включить чтение интернета?": "For research the question goes to Exa search, and the pages are read through it. Turn web reading on?",
 "Нет связи с поиском Exa: для исследования нужен интернет.": "No connection to Exa search: research needs the internet.",
 "скачать": "download",
-"Выберите модель для скачивания": "Choose a model to download"
+"Выберите модель для скачивания": "Choose a model to download",
+"MoE · видеокарта от 40 ГБ: целиком в ней, 4 бита вместо 3; на 8 ГБ в 5 раз медленнее Q3_K": "MoE · graphics card from 40 GB: all of it there, 4 bits instead of 3; 5 times slower than the Q3_K on 8 GB"
 }

@@ -1,0 +1,26 @@
+"""The recommended model by hardware: the ISTA Q3_K up to 32 GB of video memory, Qwen4 Q4_K_M only where all of it
+fits in video memory."""
+
+import pytest
+
+import hardware
+
+
+def pc(vram_gib, ram_gib):
+    gpus = [{"vendor": "NVIDIA", "name": "x", "vram_mib": vram_gib * 1024, "integrated": False}] if vram_gib else []
+    return {"gpus": gpus, "cuda": [13, 5] if vram_gib else None, "ram_gib": ram_gib, "cores": 16, "threads": 32}
+
+
+@pytest.mark.parametrize(
+    "vram, ram, file",
+    [
+        (0, 16, "gemma-4-E4B-it-Q4_0.gguf"),
+        (8, 32, "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf"),
+        (24, 64, "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf"),
+        (32, 64, "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf"),
+        (48, 128, "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"),
+    ],
+)
+def test_recommended_by_hardware(vram, ram, file):
+    backend = "cuda" if vram else "cpu"
+    assert hardware.recommend(pc(vram, ram), backend)[1]["file"] == file
