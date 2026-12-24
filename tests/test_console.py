@@ -414,3 +414,17 @@ def test_research_asks_for_the_web_and_saves_after_a_yes(monkeypatch, options, t
         assert (tmp_path / "research.md").read_text(encoding="utf8") == "# вопрос?\n" and "research.md" in note
     else:
         assert got == [] and not options.state["web"]
+
+
+@pytest.mark.parametrize("agree, action, got", [(True, None, "best"), (False, "take", "small"), (False, "quit", None)])
+def test_first_model_offers_the_list_after_a_no(monkeypatch, agree, action, got):
+    best = {"file": "best.gguf", "gib": 36.0}
+    small = {"file": "small.gguf", "gib": 4.0}
+    monkeypatch.setattr(console.hardware, "recommend", lambda hw, b: ([], best))
+    monkeypatch.setattr(console.provision, "local_model", lambda e: None)
+    monkeypatch.setattr(console.core, "models", lambda: [])
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default: agree)
+    monkeypatch.setattr(console, "model_rows", lambda hw, b, current: ([best, small], ["best", "small"]))
+    monkeypatch.setattr(console.ui, "choose", lambda title, rows, keys, actions: (action, 1))
+    monkeypatch.setattr(console.provision, "model", lambda e, update: Path(e["file"]).stem)
+    assert console.first_model({}, "cpu") == got

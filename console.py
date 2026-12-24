@@ -720,6 +720,37 @@ def offer_command(prefs):
         say(tr("Команду не удалось добавить: ") + str(e))
 
 
+FIRST_KEYS = [("↑↓", tr("модель")), ("Enter", tr("скачать")), ("q", tr("выход"))]
+FIRST_ACTIONS = {"enter": "take", "q": "quit", tr("й"): "quit"}
+
+
+def first_model(hw, backend):
+    """The first model on a computer without one: the recommended one after a yes; after a no, the list of the models
+    that suit this computer, to pick a smaller one, say. None when the person leaves."""
+    best = hardware.recommend(hw, backend)[1]
+    model = provision.local_model(best) or next(iter(core.models()), None)
+    if model is not None:
+        return model
+    if ui.confirm(
+        tr(
+            "Скачать рекомендуемую модель {name} ({gib:.0f} ГБ)?", name=router.short_name(best["file"]), gib=best["gib"]
+        ),
+        True,
+    ):
+        item = best
+    else:
+        items, rows = model_rows(hw, backend, None)
+        title = Text(tr("Выберите модель для скачивания"), style="bold cyan")
+        action, index = ui.choose(title, rows, FIRST_KEYS, FIRST_ACTIONS)
+        if action == "quit":
+            return None
+        item = items[index]
+        if isinstance(item, Path):
+            return item
+    with ui.spinner(tr("Скачиваю {name}…", name=router.short_name(item["file"]))) as update:
+        return provision.model(item, update)
+
+
 def main(argv=()):
     core.init()
     companions.activate()
@@ -739,20 +770,9 @@ def main(argv=()):
                 exe = provision.build(None, backend, update)
             backend = hardware.build_backend(exe.parent) or backend
         if model is None:
-            best = hardware.recommend(hw, backend)[1]
-            model = provision.local_model(best) or next(iter(core.models()), None)
+            model = first_model(hw, backend)
             if model is None:
-                if not ui.confirm(
-                    tr(
-                        "Скачать рекомендуемую модель {name} ({gib:.0f} ГБ)?",
-                        name=router.short_name(best["file"]),
-                        gib=best["gib"],
-                    ),
-                    True,
-                ):
-                    return 0
-                with ui.spinner(tr("Скачиваю {name}…", name=router.short_name(best["file"]))) as update:
-                    model = provision.model(best, update)
+                return 0
         session = Session(hw, exe, backend, model, prefs)
         session.use(model)
         offer_command(session.prefs)
