@@ -93,6 +93,40 @@ def tags(path):
     return out
 
 
+def context_use(log, limit=4 * 2**20):
+    """How full the context window of the model loaded last is, from the router's log: {"name", "used", "ctx",
+    "cut"} after its last answer, or None before one. cut: the server dropped the start of the conversation to make
+    room (truncated = 1), after which a model often loses the thread."""
+    try:
+        with open(log, "rb") as f:
+            f.seek(max(0, Path(log).stat().st_size - limit))
+            text = f.read().decode("utf8", errors="replace")
+    except (OSError, TypeError):
+        return None
+    name = port = None
+    ctx, last, cut = {}, {}, {}
+    for line in text.splitlines():
+        spawned = re.search(r"spawning server instance with name=(.*?) on port (\d+)", line)
+        if spawned:
+            name, port = spawned[1], spawned[2]
+            last.pop(port, None)
+            cut.pop(port, None)
+            continue
+        own = re.match(r"\[(\d+)\]", line)
+        if not own:
+            continue
+        size = re.search(r"n_ctx_slot = (\d+)", line)
+        if size:
+            ctx[own[1]] = int(size[1])
+        done = re.search(r"stop processing: n_tokens = (\d+), truncated = (\d)", line)
+        if done:
+            last[own[1]] = int(done[1])
+            cut[own[1]] = cut.get(own[1], False) or done[2] == "1"
+    if port is None or port not in last or port not in ctx:
+        return None
+    return {"name": name, "used": last[port], "ctx": ctx[port], "cut": cut[port]}
+
+
 def options(args):
     """A profile as preset lines: -c 32768 → ctx-size = 32768, a flag without a value → name = true."""
     lines, i = [], 0

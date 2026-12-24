@@ -367,3 +367,17 @@ def test_command_is_offered_once(monkeypatch, listed, yes, added):
     console.offer_command(prefs)
     console.offer_command(prefs)
     assert calls == ([1] if added else []) and prefs["command_asked"] is True
+
+
+@pytest.mark.parametrize(
+    "used, cut, style, advice",
+    [
+        (8000, False, "dim", False),
+        (21000, False, "yellow", False),
+        (27000, False, "bold red", True),
+        (9000, True, "bold red", True),
+    ],
+)
+def test_context_note(used, cut, style, advice):
+    text, got, words = console.context_note({"name": "m", "used": used, "ctx": 32768, "cut": cut})
+    assert text.startswith("контекст ") and "из 32K" in text and got == style and bool(words) is advice

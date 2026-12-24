@@ -93,3 +93,33 @@ def test_load_stops_waiting_when_the_model_failed(monkeypatch):
     monkeypatch.setattr(router.time, "sleep", lambda s: pytest.fail("waited"))
     with pytest.raises(RuntimeError, match="M$"):
         router.load("M — note")
+
+
+LOG = """0.00.5 I srv          load: spawning server instance with name=A on port 1111
+[1111] 0.18 I srv    load_model: initializing, n_slots = 1, n_ctx_slot = 32768, kv_unified = 'false'
+[1111] 1.59 I slot      release: id  0 | task 0 | stop processing: n_tokens = 1200, truncated = 0
+[1111] 2.10 I slot      release: id  0 | task 1 | stop processing: n_tokens = {used}, truncated = {cut}
+"""
+
+
+@pytest.mark.parametrize("used, cut", [(28000, 0), (31000, 1)])
+def test_context_use_follows_the_last_answer(tmp_path, used, cut):
+    log = tmp_path / "router.log"
+    log.write_text(LOG.format(used=used, cut=cut), encoding="utf8")
+    assert router.context_use(log) == {"name": "A", "used": used, "ctx": 32768, "cut": bool(cut)}
+
+
+def test_context_use_of_the_model_loaded_last(tmp_path):
+    log = tmp_path / "router.log"
+    text = LOG.format(used=30000, cut=1) + "0.3 I srv load: spawning server instance with name=B on port 2222\n"
+    log.write_text(text, encoding="utf8")
+    # The new model has answered nothing yet: no number, not the old model's.
+    assert router.context_use(log) is None
+    log.write_text(
+        text
+        + "[2222] 0.1 I srv load_model: initializing, n_slots = 1, n_ctx_slot = 16384, kv_unified = 'false'\n"
+        + "[2222] 0.2 I slot release: id  0 | task 0 | stop processing: n_tokens = 500, truncated = 0\n",
+        encoding="utf8",
+    )
+    assert router.context_use(log) == {"name": "B", "used": 500, "ctx": 16384, "cut": False}
+    assert router.context_use(tmp_path / "missing.log") is None

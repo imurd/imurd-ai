@@ -478,7 +478,7 @@ def code(session):
     if here:
         session.ready()
         project(session.model_id, session.ctx, session.options.state["web"], here)
-        return None
+        return after_session(session)
     last = session.prefs.get("folder", "")
     new = tr("новый проект")
     answer = ui.ask(tr("Папка проекта:"), last or new)
@@ -510,7 +510,42 @@ def code(session):
         companions.activate()
     session.ready()
     project(session.model_id, session.ctx, session.options.state["web"], source)
-    return None
+    return after_session(session)
+
+
+def context_note(use):
+    """'контекст 28K из 32K · 87 %' and a style: dim while there is room, yellow from 60 %, red with advice from 80 %
+    or once the server cut the start of the conversation. (text, style, advice or None)."""
+    share = use["used"] / use["ctx"]
+    text = tr(
+        "контекст {used}K из {ctx}K · {pct} %",
+        used=round(use["used"] / 1024),
+        ctx=use["ctx"] // 1024,
+        pct=round(share * 100),
+    )
+    if use["cut"]:
+        return (
+            text,
+            "bold red",
+            tr(
+                "Окно переполнилось: сервер отрезал начало разговора, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s)."
+            ),
+        )
+    if share >= 0.8:
+        return (
+            text,
+            "bold red",
+            tr(
+                "Окно почти заполнено: дальше модель начнёт терять начало разговора. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s)."
+            ),
+        )
+    return text, "yellow" if share >= 0.6 else "dim", None
+
+
+def after_session(session):
+    """The fill of the context after a session with OpenCode: the advice when it is near the end, else nothing."""
+    use = router.context_use(getattr(session.server, "log", None))
+    return context_note(use)[2] if use else None
 
 
 def chat(session):
@@ -576,6 +611,12 @@ def start_screen(session):
             title.append("   " + tr("папка: {name}", name=here.name), style="dim")
         if session.model_id and session.server.alive():
             title.append("   ● " + tr("сервер работает"), style="green")
+            use = router.context_use(getattr(session.server, "log", None))
+            if use:
+                text, style, advice = context_note(use)
+                title.append("   " + ("⚠ " if advice else "") + text, style=style)
+                if advice and not note:
+                    note = advice
         if note:
             say(note)
             note = None

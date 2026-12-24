@@ -452,5 +452,8 @@
 "папка: {name}": "folder: {name}",
 "Добавить команду imurd, чтобы запускать её в папке проекта из любого терминала?": "Add the command imurd, to start it in a project folder from any terminal?",
 "Готово. В новом терминале перейдите в папку проекта и введите: imurd": "Done. In a new terminal go to the project folder and type: imurd",
-"Команду не удалось добавить: ": "Could not add the command: "
+"Команду не удалось добавить: ": "Could not add the command: ",
+"контекст {used}K из {ctx}K · {pct} %": "context {used}K of {ctx}K · {pct} %",
+"Окно переполнилось: сервер отрезал начало разговора, модель может путаться. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window overflowed: the server cut the start of the conversation, the model may lose the thread. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s).",
+"Окно почти заполнено: дальше модель начнёт терять начало разговора. Начните новый сеанс (в OpenCode: /new) или увеличьте окно в настройках (s).": "The window is nearly full: next the model starts losing the start of the conversation. Start a new session (in OpenCode: /new) or enlarge the window in the settings (s)."
 }
