@@ -287,12 +287,18 @@ RELEASES = "https://api.github.com/repos/imurd/imurd-ai/releases?per_page=30"
 PAGE = "https://github.com/imurd/imurd-ai/releases"
 
 
+STAGES = {"alpha": 0, "beta": 1, "rc": 2}
+
+
 def version_key(text):
-    """2.7-beta.3 → (2, 7, 0, 3); the release 2.7 → (2, 7, 1, 0), above every beta of it. None for other text."""
-    m = re.fullmatch(r"v?(\d+)\.(\d+)(?:-beta\.(\d+))?", text.strip())
+    """SemVer: 0.1.0-alpha.1 → (0, 1, 0, 0, 1); the release 0.1.0 → (0, 1, 0, 3, 0), above its alphas, betas and
+    release candidates. None for other text, the old two-number tags (2.7-beta.4) too: they belong to the program
+    before 0.1.0 and are never offered as newer."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?", text.strip())
     if not m:
         return None
-    return (int(m[1]), int(m[2]), 0, int(m[3])) if m[3] else (int(m[1]), int(m[2]), 1, 0)
+    stage = (STAGES[m[4]], int(m[5])) if m[4] else (3, 0)
+    return (int(m[1]), int(m[2]), int(m[3]), *stage)
 
 
 def archive(release, system=None):

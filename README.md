@@ -1,4 +1,4 @@
-# imurd AI (beta)
+# imurd AI (alpha)
 
 [Русская версия](README.ru.md)
 
@@ -6,7 +6,7 @@ A program that runs an AI model on your own computer: no cloud, no account, no f
 
 The interface is in English or Russian: it follows the language of your system; `"language"` in `settings.json` changes it. Models run with [llama.cpp](https://github.com/ggml-org/llama.cpp); coding tasks are done by the [OpenCode](https://opencode.ai) agent.
 
-> **This is a beta.** Review the edits before you apply them. Checks run code the agent wrote; on Windows and Linux they run isolated, without network and without access to your files.
+> **This is an alpha.** Review the edits before you apply them. Checks run code the agent wrote; on Windows and Linux they run isolated, without network and without access to your files.
 
 ## What you need
 

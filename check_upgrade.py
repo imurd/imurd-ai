@@ -96,7 +96,7 @@ def files():
     assert (
         updates.archive(release("2.8", digest="")) is None and updates.archive(release("2.8", name="other.zip")) is None
     )
-    assert updates.newer("2.7-beta.3", [release("2.8")])[2]["sha"] == SHA
+    assert updates.newer("0.1.0-alpha.1", [release("0.1.0")])[2]["sha"] == SHA
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         old = old_folder(d / "imurd-ai-2.7-win64")
