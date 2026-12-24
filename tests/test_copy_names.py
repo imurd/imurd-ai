@@ -1,5 +1,6 @@
 """The copy of a project is named as its folder, and its OpenCode data is kept by imurd, one folder a project."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,8 @@ import work
         ("C:/code/preview", "project"),
         ("C:/code/.hidden", "project"),
         ("C:/code/notes.txt", "project"),
-        ("C:/", "project"),
+        # A drive root has no name on Windows; on Linux "C:" is an ordinary folder name.
+        pytest.param("C:/", "project", marks=pytest.mark.skipif(os.name != "nt", reason="Windows drive")),
     ],
 )
 def test_copy_is_named_as_the_project(source, name):
