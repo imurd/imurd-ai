@@ -1,5 +1,6 @@
 from i18n import tr
 import csv
+import re
 import sqlite3
 import json
 import time
@@ -133,13 +134,13 @@ def record(sel, series, size, out, ctx, runs, peaks):
     return row
 
 
-def winner(data, e, m):
-    eligible = [
-        r
-        for r in data
-        if r[1:3] == (str(m), str(e)) and r[12] >= 16384 and r[10] >= 2048 and c.PROFILES.get(r[3]) == json.loads(r[4])
-    ]
-    if not eligible:
-        raise ValueError(tr("Для выбора нужны замеры ≥16K с входом ≥2048"))
-    last = max(eligible, key=lambda r: r[9])
-    return min((r for r in eligible if r[9:12] == last[9:12]), key=lambda r: r[13])
+def server_tokens(log, offset):
+    """Prompt and generated tokens the server reported after offset in its log."""
+    try:
+        with open(log, "rb") as f:
+            f.seek(offset)
+            text = f.read().decode(errors="replace")
+    except (OSError, TypeError):
+        return None, None
+    count = lambda kind: sum(int(n) for n in re.findall(kind + r" time =\s*[\d.]+ ms /\s*(\d+) tokens", text))
+    return count("prompt eval"), count(r"\|\s+eval")

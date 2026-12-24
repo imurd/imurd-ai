@@ -16,43 +16,22 @@ The interface is in English or Russian: it follows the language of your system, 
 
 ## Getting started
 
-1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases). Right-click it → **Extract All…**: the program does not start from inside the archive.
+1. Download `imurd-ai-<version>-win64.zip` from [Releases](https://github.com/imurd/imurd-ai/releases). Right-click it → **Extract All…**: the program does not run from inside the archive.
 2. Run `imurd.exe`. The archive is not signed yet, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**.
-3. The first time, the program offers models for this computer: Enter takes the recommended one. It installs llama.cpp and downloads the model.
-4. A list of options shows what each one gives: MoE, MTP, n-gram, compressed cache, disk cache, context window. They are already chosen for your computer. A number toggles an option, Enter starts the model.
-5. The chat with the model opens in the browser. For a project, paste a folder path into the console, or press Enter for a new page. OpenCode opens in a copy of the project right in this console. The edits reach your folder only when you answer "y".
+3. The first time, the program installs llama.cpp and offers to download the best model for this computer: Enter agrees. It also offers the command `imurd`, to start the program in a project folder from any terminal.
+4. On the start screen the arrow keys choose a model, Enter opens OpenCode in a copy of the project, `c` the chat in the browser, `s` the settings (MoE, MTP, cache, context window), `d` removes a model from the disk.
 
-Copy and paste work as anywhere in the console. Your choices are remembered: next time Enter is enough. The window with tabs, with the laboratory, profiles and checked jobs, opens with `imurd.exe --tui`.
-
-When a new version comes out, the **Updates** tab of the window with tabs offers **Update to …**: the program downloads it, checks its SHA-256, moves your settings, models, builds and jobs over and starts it. The old folder stays until you delete it.
+Started with `imurd` in a project folder, the program works there without questions, as Claude Code does. Edits reach your folder only after you answer "y".
 
 ## What it looks like
 
-Setup for this computer: the program found the GPU and memory and offers a model that fits.
+The start screen: models for this computer, the best marked with ★, downloaded ones first, ↓ to download.
 
-![Setup for this computer](docs/img/model-en.png)
+![Start screen](docs/img/console.png)
 
-**Other models…**: a Hugging Face search with a card for each file — the memory it needs, whether it fits this PC, the license.
+The chat in the browser: models change in the list by the message field, earlier chats on the left.
 
-![Other models](docs/img/other-models.png)
-
-Launch parameters without a command line: the context window, threads, GPU layers, MoE experts, the cache. Each field has a hint and the llama-server key, and the program builds the argument line itself.
-
-![Launch parameters](docs/img/settings-en.png)
-
-![Server arguments](docs/img/settings-args.png)
-
-A task: the project folder, the task in your own words and how to check the edits.
-
-![Task](docs/img/task-en.png)
-
-The outcome of a task: the agent fixed a bug in a copy of the project, the tests passed isolated, and the edits wait for your decision.
-
-![Task outcome](docs/img/outcome.png)
-
-Chat with the local model: it is kept between runs, and a question can carry files of the project.
-
-![Chat](docs/img/chat-en.png)
+![Chat](docs/img/webchat.png)
 
 ## What to expect from the model
 

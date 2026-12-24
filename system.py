@@ -36,25 +36,6 @@ def venv_tool(python, name):
     return Path(python).parent / (name + EXE)
 
 
-def open_path(path):
-    """Opens a file or folder with the program the desktop associates with it."""
-    if WINDOWS:
-        os.startfile(str(path))
-        return
-    if MAC:
-        subprocess.Popen(
-            ["open", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        return
-    opener = shutil.which("xdg-open") or shutil.which("gio")
-    if not opener:
-        raise ValueError(tr("Не найден xdg-open: откройте вручную ") + str(path))
-    args = [opener, str(path)] if opener.endswith("xdg-open") else [opener, "open", str(path)]
-    subprocess.Popen(
-        args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
-    )
-
-
 def terminal(args, cwd, env):
     """Popen arguments that show args in a new terminal window, in cwd with env. Windows opens a console by itself."""
     if WINDOWS:

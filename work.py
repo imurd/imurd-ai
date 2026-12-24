@@ -627,38 +627,6 @@ def apply_patch(root, check_only=False):
     return source, (root / "changes.txt").read_text(encoding="utf8", errors="replace")
 
 
-def applied_patch(root):
-    # Runs applied before undo existed have only changes.patch; if it differs from the source, undo refuses.
-    patch = root / "applied.patch"
-    return patch if patch.exists() else root / "changes.patch"
-
-
-def undo_patch(root, check_only=False):
-    """Takes an applied patch back out of the source. Works without the copy, which prune() removes after a week."""
-    mark = root / "applied.txt"
-    if not mark.exists():
-        raise ValueError(tr("Правки этого задания не перенесены: отменять нечего."))
-    source = Path((root / "source.txt").read_text(encoding="utf8").strip())
-    if not source.is_absolute() or not source.is_dir():
-        raise ValueError(tr("Исходная папка не найдена: ") + str(source))
-    patch = applied_patch(root)
-    if not patch.exists():
-        raise ValueError(tr("Не найден патч переноса: отмена невозможна."))
-    patch_source(
-        source.resolve(),
-        patch,
-        tr(
-            "Отменить нельзя: эти файлы изменились после переноса, вручную или следующим заданием. "
-            "Ничего не изменено. Если позже переносили другое задание, сначала отмените его."
-        ),
-        check_only,
-        reverse=True,
-    )
-    if not check_only:
-        mark.unlink()
-    return source.resolve()
-
-
 HARNESSES = {"opencode": "OpenCode", "pi": tr("pi (экспериментально)")}
 # The smallest window a job can run in. OpenCode's own prompt and tools take about 9K tokens: in a 16K window it
 # compacts the history at once, and a small model returns an empty summary that ends the run (seen on a 4B model).

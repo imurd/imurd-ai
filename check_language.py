@@ -78,32 +78,29 @@ def sources():
 
 
 ENGLISH = """
-import asyncio,sys,tempfile
+import io
 from pathlib import Path
 import check_support
 check_support.isolate()
-import core,manager,work
-from textual.widgets import Button,Static,Checkbox,Select,Input,Collapsible,TabPane,DataTable
-async def main(root):
-    core.CFG['cache']=str(root);core.CFG['check_app_updates']=False
-    core.DB=root/'test.db';core.LOGS=root;manager.STATE=root/'state.json';work.RUNS=root/'jobs'
-    # Names of the person's own profiles are data and stay as written.
-    for name in set(core.PROFILES)-set(core.TEMPLATES):core.PROFILES.pop(name)
-    app=manager.Manager()
-    async with app.run_test(size=(140,44)) as p:
-        await p.pause(1)
-        out=[]
-        for w in app.query('*'):
-            for name in ('label','title','placeholder','prompt','border_title','content','tooltip'):
-                try:value=getattr(w,name,None)
-                except Exception:continue
-                if value is not None:out.append(str(value))
-            if isinstance(w,Select):out+=[str(o[0]) for o in w._options]
-            if isinstance(w,DataTable):out+=[str(c.label) for c in w.columns.values()]
-        out+=[str(b.description) for b in app._bindings.key_to_bindings.get('f5',[])]
-    print('\\n'.join(out))
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    asyncio.run(main(Path(d).resolve()))
+from rich.console import Console
+import console, hardware, router, ui
+ui.console = Console(file=io.StringIO(), width=200, color_system=None)
+hw = {"ram_gib": 32, "cores": 8, "threads": 16, "cuda": None,
+      "gpus": [{"name": "NVIDIA GeForce RTX 4070", "vram_mib": 8192, "integrated": False}]}
+here = [Path(e["file"]) for e in hardware.CATALOG[:3]]
+missing = hardware.CATALOG[3:6]
+console.core.model_size = lambda p: 2**30
+console.shelf.offer = lambda hw, b: (missing[0], None, here, {here[1]: here[0]}, missing)
+items, rows = console.model_rows(hw, "cuda", here[0])
+options = console.Options.__new__(console.Options)
+options.model, options.moe, options.mtp = here[0], True, True
+options.flags = "--moe-cache-fit --cache-disk"
+options.state = {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": False, "web": False, "ctx": 32768}
+out = [console.short_pc(hw)] + [r.plain for r in rows] + [ui.footer(console.KEYS).plain]
+out += [t + " " + g for _, t, g in options.rows()]
+for name in [p.name for p in here] + [e["file"] for e in missing]:
+    out += [console.purpose(Path(name)), " ".join(router.tags(Path(name)))]
+print("\\n".join(out))
 """
 
 
@@ -142,7 +139,7 @@ def main():
     )
     assert r.returncode == 0, r.stderr[-2000:]
     left = [l for l in r.stdout.splitlines() if RUSSIAN.search(l) and l.strip() != "Русский"]
-    assert len(r.stdout.splitlines()) > 100 and not left, left[:10]
+    assert len(r.stdout.splitlines()) > 15 and not left, left[:10]
     print("screens PASS")
 
 

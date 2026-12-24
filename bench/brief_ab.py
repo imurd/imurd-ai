@@ -23,7 +23,6 @@ import core
 import lab
 import work
 import brief
-import jobs
 import paths
 
 TASKS = ROOT / "bench" / "tasks"
@@ -84,7 +83,7 @@ def one(task_dir, variant, model, ctx, runs, log=None):
     except Exception as e:
         row["result"] = "error: " + str(e)[:300]
     row["agent_s"] = round(time.perf_counter() - t1, 1)
-    row["prompt_tokens"], row["generated_tokens"] = jobs.tokens(log, offset) if log else (None, None)
+    row["prompt_tokens"], row["generated_tokens"] = lab.server_tokens(log, offset) if log else (None, None)
     row["changed"] = work.changes(folder).strip().splitlines()[-1:] or ["0 files"]
     row["hidden"], row["visible"], row["hidden_out"] = judge(folder, task_dir / "hidden.py")
     row["folder"] = str(folder)

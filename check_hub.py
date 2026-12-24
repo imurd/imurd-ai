@@ -1,9 +1,6 @@
 import check_support
 
 check_support.isolate()
-import asyncio
-import json
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -13,12 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hub
 import hardware
 import updates
-import core
-import manager
-import projects
-import work
 import system
-import storage
 
 GIB = hardware.GIB
 SEARCH = [
@@ -234,147 +226,4 @@ with tempfile.TemporaryDirectory() as d:
                 pass
 
 
-async def ui(t):
-    shutil.copy(Path(__file__).resolve().parent / "settings.example.json", t / "settings.json")
-    core.ROOT = t
-    core.SETTINGS = t / "settings.json"
-    manager.STATE = core.STATE = t / "state.json"
-    core.DB = t / "db"
-    work.PREF = t / "prefs"
-    work.RUNS = t / "jobs"
-    core.CFG["cache"] = str(t / "cache")
-    core.CFG["advanced"] = True
-    core.CFG["server"] = str(t / "missing" / system.SERVER)
-    core.CFG.pop("models", None)
-    projects.state_path = lambda: t / "last.json"
-    fetched = []
-
-    def fake_fetch(root, repo, rel, report, save_as=None):
-        fetched.append((repo, rel))
-        p = root / ("models--" + repo.replace("/", "--")) / "snapshots" / ("a" * 40) / (save_as or rel)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"GGUF" + b"0" * 100)
-        return p
-
-    def fake_engine(root, report, offer):
-        exe = root / "b1-cpu" / system.SERVER
-        exe.parent.mkdir(parents=True, exist_ok=True)
-        exe.write_bytes(b"x")
-        return exe
-
-    with (
-        patch.object(hardware, "detect", return_value=HW),
-        patch.object(updates, "info", side_effect=fake_info),
-        patch.object(updates, "engine_meta", return_value=("b1", {}, "llama-b1-bin-win-cpu-x64.zip", None)),
-        patch.object(updates, "engine", side_effect=fake_engine),
-        patch.object(updates, "fetch_model", side_effect=fake_fetch),
-        patch.object(updates, "app_release", return_value=("9.9", "https://example.invalid/r")),
-    ):
-        app = manager.Manager()
-        app.measure_speed = lambda: asyncio.sleep(0)
-        async with app.run_test(size=(122, 45)) as p:
-            w = app.w
-            await p.pause(0.6)
-            # A newer release of the program is named on the Обновления tab.
-            assert (
-                w("appupdate").display
-                and "9.9" in str(w("appupdate").content)
-                and core.VERSION in str(w("appupdate").content)
-            ), w("appupdate").content
-            w("hubquery").value = "small"
-            await app.dispatch("hubsearch")
-            assert len([o for o in w("hubrepo")._options if isinstance(o[1], str)]) == 3, w("hubrepo")._options
-            w("hubrepo").value = "unsloth/Small-4B-GGUF"
-            for _ in range(40):
-                await p.pause(0.05)
-                if w("hubfile").value == "Small-4B-Q4_K_M.gguf":
-                    break
-            assert w("hubfile").value == "Small-4B-Q4_K_M.gguf", w("hubfile").value
-            info = str(w("hubinfo").content)
-            assert "Подходит" in info and "На этом ПК" in info, info
-            await app.dispatch("hubget")
-            assert fetched == [
-                ("unsloth/Small-4B-GGUF", "Small-4B-Q4_K_M.gguf"),
-                ("unsloth/Small-4B-GGUF", "mmproj-F16.gguf"),
-            ], fetched
-            q4 = Path(json.loads(core.STATE.read_text(encoding="utf8"))["model"])
-            assert q4.name == "Small-4B-Q4_K_M.gguf", q4
-            assert core.projector(q4) == q4.parent / "mmproj-F16.gguf" and "картинки" in core.model_label(q4)
-            # A split model: every part is fetched, one entry is listed, sized by all parts, with the shared projector.
-            w("hubfile").value = "Q6_K/Small-4B-Q6_K-00001-of-00002.gguf"
-            # The card follows the choice through a Select event; a slow runner needs more than one pause.
-            for _ in range(40):
-                await p.pause(0.05)
-                if "частей" in str(w("hubinfo").content):
-                    break
-            assert "частей" in str(w("hubinfo").content), w("hubinfo").content
-            await app.dispatch("hubget")
-            assert fetched[2:] == [
-                ("unsloth/Small-4B-GGUF", r)
-                for r in (
-                    "Q6_K/Small-4B-Q6_K-00001-of-00002.gguf",
-                    "Q6_K/Small-4B-Q6_K-00002-of-00002.gguf",
-                    "mmproj-F16.gguf",
-                )
-            ], fetched
-            q6 = q4.parent / "Q6_K" / "Small-4B-Q6_K-00001-of-00002.gguf"
-            listed = [m for m in core.models() if "Q6_K" in m.as_posix()]
-            assert (
-                listed == [q6]
-                and core.model_size(q6) == 2 * 104
-                and core.projector(q6) == q4.parent / "mmproj-F16.gguf"
-                and "частей: 2" in core.model_label(q6)
-            ), listed
-            # Removal takes all parts; the projector stays while another model of the folder uses it, then goes too.
-            assert storage.erasable(q6) == core.parts(q6) and storage.erasable(q4) == [q4]
-            for f in core.parts(q6):
-                f.unlink()
-            assert storage.erasable(q4) == [q4, q4.parent / "mmproj-F16.gguf"]
-            fetched[:] = fetched[:2]
-            # Too big for 16 GB: refused before any download.
-            w("hubrepo").value = "bartowski/Big-35B-A3B-GGUF"
-            for _ in range(40):
-                await p.pause(0.05)
-                if isinstance(w("hubfile").value, str) and "Big" in w("hubfile").value:
-                    break
-            w("hubfile").value = "Big-35B-A3B-Q4_K_M.gguf"
-            await p.pause(0.1)
-            await app.dispatch("hubget")
-            assert len(fetched) == 2 and "не поместится" in app.lastmsg, app.lastmsg
-            w("hubrepo").value = "google/Closed-1B-GGUF"
-            # Its file list loads in the background; the program refuses other actions until it ends.
-            for _ in range(100):
-                await p.pause(0.05)
-                if not app.busy and "нет подходящих" in app.lastmsg:
-                    break
-            assert "нет подходящих" in app.lastmsg, app.lastmsg
-            # Own file: kept in place, listed, removal only forgets it.
-            own = t / "mine" / "My-Model-Q4_K_M.gguf"
-            own.parent.mkdir()
-            own.write_bytes(b"GGUF" + b"1" * 200)
-            bad = t / "mine" / "x.gguf"
-            bad.write_bytes(b"nope")
-            w("ggufpath").value = str(bad)
-            await app.dispatch("addgguf")
-            assert "не файл GGUF" in app.lastmsg, app.lastmsg
-            w("ggufpath").value = str(own)
-            await app.dispatch("addgguf")
-            assert own.resolve() in core.models() and w("model").value == str(own.resolve()), (
-                core.models(),
-                w("model").value,
-            )
-            assert json.loads((t / "settings.json").read_text(encoding="utf8"))["models"] == [str(own.resolve())]
-            assert storage.added(own.resolve())
-            # Choosing the added file in the list posts a change that closes a pending confirmation: let it arrive first,
-            # as it does before a person can click (a slow runner delivered it after 'remove').
-            await p.pause(0.3)
-            await app.dispatch("remove")
-            await p.pause(0.3)
-            assert w("confirmation").display, app.lastmsg
-            await app.dispatch("erase")
-            assert own.exists() and own.resolve() not in core.models() and "на месте" in app.lastmsg, app.lastmsg
-
-
-with tempfile.TemporaryDirectory() as t:
-    asyncio.run(ui(Path(t).resolve()))
 print("hub PASS")

@@ -304,22 +304,6 @@ def gpu():
         return [None] * 5
 
 
-def inspect(text):
-    def last(pattern):
-        hits = re.findall(pattern, text)
-        return hits[-1] if hits else "—"
-
-    gpu = r"(?:CUDA0|Vulkan0)"
-    return [
-        last(r"offloaded (\d+/\d+)"),
-        last(r"\((\d+) overflowing"),
-        last(gpu + r" model buffer size =\s*([\d.]+)"),
-        last(r"CPU_Mapped model buffer size =\s*([\d.]+)"),
-        last(gpu + r" KV buffer size =\s*([\d.]+)"),
-        last(gpu + r" compute buffer size =\s*([\d.]+)"),
-    ]
-
-
 class Server:
     proc = None
     active = None

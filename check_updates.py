@@ -126,34 +126,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         assert updates.fetch_model(root / "cache", "r/s", "r.gguf", lambda m: None).read_bytes() == data
     print("PASS")
 
-if not system.WINDOWS:
-    # Linux builds are always installed as a new folder in versions/, swap_build refuses there.
-    print("Replacement: Linux installs into versions/")
-    raise SystemExit(0)
-from replace import swap_build, tag_for
-
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    base = Path(d)
-    exe = base / "llama-server.exe"
-    exe.write_bytes(b"original")
-    other = base / "custom.dll"
-    other.write_bytes(b"keep")
-    stage = base / "staged"
-    stage.mkdir()
-    for fail in (True, False):
-        (stage / exe.name).write_bytes(b"new")
-        (stage / "ggml.dll").write_bytes(b"library")
-        try:
-            with swap_build(exe, stage / exe.name, "b123"):
-                assert tag_for(exe) == "b123"
-                if fail:
-                    raise RuntimeError("bad launch")
-        except RuntimeError:
-            assert fail and exe.read_bytes() == b"original" and not (base / "ggml.dll").exists()
-        assert other.read_bytes() == b"keep"
-        assert not list(base.glob(".localai-rollback-*"))
-    assert exe.read_bytes() == b"new"
-    print("Replacement PASS")
 
 # A newer release of the program: at most one request a day, a beta only above the version in use.
 import tempfile

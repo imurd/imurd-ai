@@ -2,7 +2,6 @@
 The model is called directly through the chat API, without the agent loop."""
 
 from i18n import tr
-import hashlib
 import json
 import os
 import re
@@ -103,26 +102,6 @@ CODE = {
     ".css",
     ".vue",
 }
-
-
-def brief_path(source):
-    return BRIEFS / (hashlib.sha1(str(Path(source).resolve()).lower().encode()).hexdigest()[:16] + ".md")
-
-
-def load_brief(source):
-    try:
-        return brief_path(source).read_text(encoding="utf8")
-    except OSError:
-        return ""
-
-
-def save_brief(source, text):
-    BRIEFS.mkdir(exist_ok=True)
-    path = brief_path(source)
-    if text.strip():
-        path.write_text(text.strip() + "\n", encoding="utf8")
-    else:
-        path.unlink(missing_ok=True)
 
 
 def digest(src, limit=14000):
@@ -318,117 +297,3 @@ def imperative(text):
         tr(r"\1Сделай так: "),
         text,
     )
-
-
-from textual.widgets import Static, Button, Input, TextArea, Collapsible
-from textual.containers import Horizontal, Vertical
-import asyncio
-
-
-def view():
-    with Collapsible(title=tr("Подготовить задание с моделью · AGENTS.md и уточнения"), id="briefbox"):
-        yield Static(
-            tr(
-                "1. «Описать проект» создаёт AGENTS.md по коду проекта. 2. «Уточнить задание» задаёт до 5 вопросов к тексту задания. "
-                "3. «Собрать задание» заменяет текст в редакторе на подробное задание. Исходный проект не меняется: AGENTS.md кладётся только в копию.\n"
-                "Замер на 5 задачах со скрытыми тестами (Qwen3.8-35B): без мастера решено 11 из 15, с собранным заданием 3 из 15. "
-                "Для небольших задач надёжнее короткое задание своими словами."
-            ),
-            classes="dim",
-        )
-        with Horizontal():
-            yield Button(tr("Описать проект"), id="describe")
-            yield Button(tr("Уточнить задание"), id="clarify")
-            yield Button(tr("Собрать задание"), id="compose", variant="success")
-        with Vertical(id="qa"):
-            yield Static(
-                tr("Ответьте своими словами. Пустое поле — на усмотрение агента. Подсказка модели видна серым в поле."),
-                classes="dim",
-            )
-            for i in range(5):
-                yield Static(id=f"q{i}", markup=False)
-                yield Input(id=f"a{i}")
-            yield Button(tr("Взять подсказки модели"), id="acceptqa")
-        yield Static(tr("AGENTS.md для этого проекта · можно править"), classes="heading")
-        yield TextArea("", id="brief", soft_wrap=True)
-        yield Button(tr("Сохранить AGENTS.md"), id="savebrief")
-
-
-class Brief:
-    def brief_source(self):
-        return self.srcpath()
-
-    def refresh_brief(self):
-        """Show the saved AGENTS.md of the selected project and drop questions of another task."""
-        self.qa_items = []
-        self.w("qa").display = False
-        try:
-            text = load_brief(self.brief_source())
-        except ValueError:
-            text = ""
-        if self.w("brief").text != text:
-            self.w("brief").load_text(text)
-
-    def show_questions(self, items):
-        self.qa_items = items
-        for i in range(5):
-            has = i < len(items)
-            self.w(f"q{i}").display = self.w(f"a{i}").display = has
-            if has:
-                self.w(f"q{i}").update(f"{i + 1}. {items[i][0]}")
-                self.w(f"a{i}").value = ""
-                self.w(f"a{i}").placeholder = tr("Подсказка модели: ") + items[i][1] if items[i][1] else tr("Ваш ответ")
-        self.w("qa").display = bool(items)
-
-    async def brief_action(self, key):
-        w = self.w
-        src = self.brief_source()
-        if key == "acceptqa":
-            for i, (_, hint) in enumerate(self.qa_items):
-                if not w(f"a{i}").value.strip():
-                    w(f"a{i}").value = hint
-            self.note(tr("Подсказки подставлены в пустые поля · поправьте, если нужно"))
-            return
-        if key == "savebrief":
-            save_brief(src, w("brief").text)
-            self.note(
-                tr("AGENTS.md сохранён для ") + str(src)
-                if w("brief").text.strip()
-                else tr("AGENTS.md для проекта удалён")
-            )
-            return
-        if key == "describe":
-            self.note(tr("Модель читает проект…"))
-            text = await asyncio.to_thread(describe, src)
-            w("brief").load_text(text)
-            save_brief(src, text)
-            self.note(
-                tr(
-                    "AGENTS.md готов · {text} строк · проверьте и при необходимости поправьте",
-                    text=len(text.splitlines()),
-                )
-            )
-            return
-        task = w("jobtext").text.strip()
-        if key == "clarify":
-            if not task:
-                raise ValueError(tr("Сначала опишите задание в редакторе"))
-            self.brief_task = task
-            self.note(tr("Модель формулирует вопросы…"))
-            items = await asyncio.to_thread(questions, task, w("brief").text, src)
-            self.show_questions(items)
-            self.note(
-                tr("Вопросов {items} · поправьте ответы и нажмите «Собрать задание»", items=len(items))
-                if items
-                else tr("Уточнений не нужно · можно собирать задание")
-            )
-            return
-        base = getattr(self, "brief_task", "") if self.qa_items else task
-        if not base:
-            raise ValueError(tr("Сначала опишите задание в редакторе"))
-        answers = [(q, w(f"a{i}").value) for i, (q, _) in enumerate(self.qa_items)]
-        self.note(tr("Модель собирает задание…"))
-        text = await asyncio.to_thread(compose, base, answers, w("brief").text, src)
-        w("jobtext").load_text(text)
-        self.show_questions([])
-        self.note(tr("Задание собрано в редакторе · проверьте его и запускайте"))

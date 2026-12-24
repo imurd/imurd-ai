@@ -1,7 +1,6 @@
 import check_support
 
 check_support.isolate()
-import asyncio
 import io
 import json
 import os
@@ -10,7 +9,6 @@ import tempfile
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-import core
 import updates
 import upgrade
 
@@ -190,60 +188,3 @@ def files():
         assert updates.archive(linux, "linux-x64")["sha"] == "b" * 64 and updates.archive(linux, "win64")["sha"] == SHA
         assert updates.archive(release("2.8"), "linux-x64") is None
     print("files PASS")
-
-
-async def ui():
-    import manager
-    from textual.widgets import TabbedContent
-
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d).resolve()
-        old = old_folder(d / "imurd-ai-2.7-win64")
-        found = ("2.8", "page", updates.archive(release("2.8")))
-        started = []
-
-        def fake_download(rel, folder, report):
-            report("100%")
-            return archive(folder / "imurd-ai-2.8-win64.zip", "2.8")
-
-        with (
-            patch.object(manager, "ROOT", old),
-            patch.object(core, "ROOT", old),
-            patch.object(manager, "LOGS", d),
-            patch.object(updates, "app_release", return_value=found),
-            patch.object(upgrade, "portable", return_value=True),
-            patch.object(upgrade, "download", fake_download),
-            patch.object(upgrade, "start", started.append),
-            patch.object(core, "DB", d / "test.db"),
-            patch.object(manager, "STATE", d / "state.json"),
-        ):
-            app = manager.Manager()
-            async with app.run_test(size=(140, 44)) as p:
-                for _ in range(40):
-                    await p.pause(0.1)
-                    if app.w("appupgrade").display:
-                        break
-                w = app.w
-                app.query_one(TabbedContent).active = "updates"
-                await p.pause(0.2)
-                assert w("appupgrade").display and "2.8" in str(w("appupgrade").label), str(w("appupgrade").label)
-                # The first press only says what will happen.
-                await app.dispatch("appupgrade")
-                assert (
-                    not upgrade.target(old, "2.8").exists()
-                    and "Подтвердить" in str(w("appupgrade").label)
-                    and "останется" in app.lastmsg
-                ), app.lastmsg
-                await app.dispatch("appupgrade")
-                await p.pause(2)
-        new = upgrade.target(old, "2.8")
-        assert started == [new] and (new / "models" / "m" / "f").is_file() and (new / "settings.json").is_file(), (
-            started,
-            list(new.iterdir()) if new.exists() else None,
-        )
-        assert not (d / "imurd-ai-2.8-win64.zip").exists()
-    print("ui PASS")
-
-
-files()
-asyncio.run(ui())

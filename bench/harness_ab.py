@@ -23,7 +23,6 @@ import core
 import lab
 import work
 import judge
-import jobs
 import paths
 import rescue
 
@@ -85,7 +84,7 @@ def one(task_dir, variant, model, ctx, runs, log, stepwise=False, accept=False, 
         rungs=stats.get("rungs"),
         runs=stats.get("runs"),
     )
-    row["prompt_tokens"], row["generated_tokens"] = jobs.tokens(log, offset)
+    row["prompt_tokens"], row["generated_tokens"] = lab.server_tokens(log, offset)
     row["changed"] = work.changes(folder).strip().splitlines()[-1:] or ["0 files"]
     row["folder"] = str(folder)
     return row

@@ -22,7 +22,6 @@ import lab
 import work
 import brief
 import judge
-import jobs
 import paths
 
 TASKS = ROOT / "bench" / "tasks2"
@@ -55,7 +54,7 @@ def one(task_dir, variant, model, ctx, runs, log=None):
         steps=stats.get("steps", 1),
         checks_passed=stats.get("tests"),
     )
-    row["prompt_tokens"], row["generated_tokens"] = jobs.tokens(log, offset) if log else (None, None)
+    row["prompt_tokens"], row["generated_tokens"] = lab.server_tokens(log, offset) if log else (None, None)
     row["changed"] = work.changes(folder).strip().splitlines()[-1:] or ["0 files"]
     row["hidden"], row["visible"], row["hidden_out"] = judge.judge(folder, task_dir)
     row["folder"] = str(folder)

@@ -54,7 +54,7 @@ jobs:
           tar xzf dist/imurd-ai-*-linux-x64.tar.gz -C "$d"
           cd "$d"/imurd-ai-*-linux-x64
           test -x start.sh
-          env -i PATH=/usr/bin:/bin HOME="$d" PYTHONUTF8=1 python/bin/python3 -c "import textual,psutil,core,manager;print('imurd AI',core.VERSION)"
+          env -i PATH=/usr/bin:/bin HOME="$d" PYTHONUTF8=1 python/bin/python3 -c "import rich,psutil,core,console;print('imurd AI',core.VERSION)"
       - name: Add to the release
         env:
           GH_TOKEN: ${{ github.token }}

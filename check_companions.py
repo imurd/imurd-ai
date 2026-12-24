@@ -1,7 +1,6 @@
 import check_support
 
 check_support.isolate()
-import asyncio
 import hashlib
 import io
 import os
@@ -16,11 +15,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import companions
 import core
-import manager
-import projects
 import system
 import updates
-import work
 
 GOOD = "@echo off\r\necho version 1\r\n" if system.WINDOWS else "#!/bin/sh\necho version 1\n"
 BAD = "@exit /b 3\r\n" if system.WINDOWS else "#!/bin/sh\nexit 3\n"
@@ -45,31 +41,6 @@ def tarred(name, text):
 
 class Answer(io.BytesIO):
     status = 200
-
-
-async def ui(t):
-    manager.STATE = core.STATE = t / "state.json"
-    core.DB = t / "db"
-    work.PREF = t / "prefs"
-    work.RUNS = t / "jobs"
-    exe = t / system.SERVER
-    exe.write_bytes(b"x")
-    projects.state_path = lambda: t / "last.json"
-    app = manager.Manager()
-    async with app.run_test(size=(122, 45)) as p:
-        await p.pause(0.5)
-        app.hints()
-        assert app.w("installtools").display and "Git и OpenCode" in str(app.w("installtools").label), app.w(
-            "installtools"
-        ).label
-        assert "не хватает: Git, OpenCode" in str(app.w("wiztools").content) and "Чат работает" in str(
-            app.w("wiztools").content
-        )
-        await app.dispatch("installtools")
-        assert "Установлено: Git, OpenCode" in app.lastmsg, app.lastmsg
-        app.hints()
-        assert not app.w("installtools").display and not app.w("fixtools").display
-        print("companions UI PASS")
 
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -155,7 +126,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         print("companions PASS")
         shutil.rmtree(companions.home())
         os.environ["PATH"] = base
-        asyncio.run(ui(t))
 assert all(
     url.startswith("https://") and len(sha) == 64 and size > 10**7 for url, sha, size, _ in companions.PINS.values()
 )

@@ -38,15 +38,6 @@ def kind():
     return None
 
 
-def portable(root):
-    """True for an unpacked archive of a release; a clone of the repository is updated with git."""
-    if kind() == "win64":
-        return (root / "imurd.exe").is_file() and (root / "python" / "python.exe").is_file()
-    if kind() == "linux-x64":
-        return (root / "start.sh").is_file() and (root / "python" / "bin" / "python3").exists()
-    return False
-
-
 def target(root, version, system=None):
     return root.parent / f"imurd-ai-{version}-{system or kind()}"
 
