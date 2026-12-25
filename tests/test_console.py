@@ -410,11 +410,16 @@ def test_research_asks_for_the_web_and_saves_after_a_yes(monkeypatch, options, t
     monkeypatch.setattr(console.ui, "ask", lambda prompt, default: " вопрос? ")
     monkeypatch.setattr(console, "project_folder", lambda s: (tmp_path, None))
     got = []
-    monkeypatch.setattr(console.research_pipeline, "run", lambda q, ask, ctx, update: got.append(q) or "# вопрос?\n")
+    text = "# вопрос?\n\nОтвет.\n"
+    monkeypatch.setattr(console.research_pipeline, "run", lambda q, ask, ctx, update: got.append(q) or text)
+    shown = []
+    monkeypatch.setattr(console.ui.console, "print", lambda *a, **k: shown.append(a))
     note = console.research(session)
     if web or agree:
         assert got == ["вопрос?"] and options.state["web"]
-        assert (tmp_path / "research.md").read_text(encoding="utf8") == "# вопрос?\n" and "research.md" in note
+        assert (tmp_path / "research.md").read_text(encoding="utf8") == text and "research.md" in note
+        # The question is on the screen once, as typed: the report there has no heading.
+        assert [a[0].markup for a in shown if isinstance(a[0], console.Markdown)] == ["Ответ.\n"]
     else:
         assert got == [] and not options.state["web"]
 

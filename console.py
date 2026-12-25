@@ -580,7 +580,8 @@ def research(session):
     with ui.spinner(tr("Исследую…")) as update:
         text = research_pipeline.run(question, ask, session.ctx, update=lambda t: update(escape(t)))
     say()
-    ui.console.print(Markdown(text))
+    # Without the heading: the question is on the screen above it, the file keeps it.
+    ui.console.print(Markdown(text.split("\n\n", 1)[-1] if text.startswith("# ") else text))
     say()
     target = free_name(source / "research.md")
     if not ui.confirm(tr("Сохранить в {path}?", path=target), True):
