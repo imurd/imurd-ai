@@ -1,7 +1,9 @@
 """Conversations of a project: listed from OpenCode's store kept by imurd, each reopened in its own copy, and the
 edits of a copy applied twice without the first ones again."""
 
+import json
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -11,12 +13,26 @@ import console
 import work
 
 
-def store(source, rows):
+def store(source, rows, messages=None):
+    """Sessions as OpenCode keeps them, and the person's messages: by default one a session."""
     db = work.history_dir(source) / "opencode" / "opencode.db"
     db.parent.mkdir(parents=True)
     with sqlite3.connect(db) as c:
-        c.execute("create table session_v2 (id, project_id, parent_id, title, directory, time_updated, time_archived)")
-        c.executemany("insert into session_v2 values (?, ?, ?, ?, ?, ?, ?)", rows)
+        c.execute(
+            "create table session_v2 (id, project_id, parent_id, title, directory, time_updated, time_archived,"
+            " summary_files)"
+        )
+        c.executemany("insert into session_v2 values (?, ?, ?, ?, ?, ?, ?, ?)", [(*r, None)[:8] for r in rows])
+        c.execute("create table session_message (id, session_id, type, seq, data)")
+        if messages is None:
+            messages = [(r[0], "user", "задача") for r in rows]
+        c.executemany(
+            "insert into session_message values (?, ?, ?, ?, ?)",
+            [
+                (f"m{i}", sid, kind, i, json.dumps({"text": text}, ensure_ascii=False))
+                for i, (sid, kind, text) in enumerate(messages)
+            ],
+        )
 
 
 @pytest.fixture
@@ -46,6 +62,30 @@ def test_conversations_of_the_project_newest_first(home):
     assert [c["id"] for c in found] == ["new", "old"]
     assert found[0]["folder"] is None and found[1]["folder"] == copy and found[1]["updated"] == 1
     assert work.conversations(home / "no-history") == []
+
+
+def test_a_conversation_is_told_by_the_person_s_first_words(home):
+    source = home / "my-app"
+    me = work.project_id(source)
+    store(
+        source,
+        [
+            ("a", me, None, "Fixing tests", "", 2000, None, 2),
+            ("empty", me, None, "New session", "", 3000, None),
+        ],
+        [
+            ("a", "user", '"Почини   тесты\nв calc.py"'),
+            ("a", "assistant", "готово"),
+            ("a", "user", "спасибо"),
+            ("empty", "assistant", "ничего"),
+        ],
+    )
+    (found,) = work.conversations(source)
+    assert (found["id"], found["first"], found["messages"], found["files"]) == ("a", "Почини тесты в calc.py", 2, 2)
+    row = console.conversation_row(found).plain
+    assert "Почини тесты в calc.py · сообщений: 2 · правки в файлах: 2  Fixing tests" in row
+    long = dict(found, first="слово " * 20, title="", files=None)
+    assert "…" in console.conversation_row(long).plain and "правки" not in console.conversation_row(long).plain
 
 
 def test_a_copy_applied_twice_carries_only_the_new_edits(home, monkeypatch):
@@ -98,3 +138,14 @@ def test_without_earlier_conversations_a_new_one_at_once(monkeypatch):
 def test_opencode_opens_the_conversation(monkeypatch, session, extra):
     monkeypatch.setattr(work.shutil, "which", lambda name: "/bin/opencode")
     assert work.command(True, session=session) == ["/bin/opencode", "--standalone", *extra]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows console")
+def test_keys_typed_ahead_never_reach_opencode(monkeypatch):
+    import msvcrt
+
+    typed = list("\r\rq")
+    monkeypatch.setattr(msvcrt, "kbhit", lambda: bool(typed))
+    monkeypatch.setattr(msvcrt, "getwch", lambda: typed.pop(0))
+    console.ui.flush_keys()
+    assert typed == []

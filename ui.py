@@ -73,6 +73,23 @@ def latin(key):
     return key.lower().translate(LAYOUT) if len(key) == 1 else key
 
 
+def flush_keys():
+    """Drops the keys typed ahead, so that they do not land in the next program: an Enter pressed twice to open
+    OpenCode would otherwise send an empty message there."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        elif sys.stdin.isatty():
+            import termios
+
+            termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except (OSError, ValueError):
+        pass
+
+
 def read_key():
     """One key: "up", "down", "enter", "space", "esc", "backspace" or the character."""
     if os.name == "nt":

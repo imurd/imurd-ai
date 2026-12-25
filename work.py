@@ -503,27 +503,55 @@ def history(root):
 
 
 def conversations(source, limit=20):
-    """The OpenCode conversations of a project, newest first: dict(id, title, updated (seconds), folder). folder is the
-    copy the conversation worked in, None once it was removed: a conversation reopens in its own copy, since OpenCode
-    keeps working in the folder a session started in, whichever folder it is opened from."""
+    """The OpenCode conversations of a project, newest first: dict(id, title, updated (seconds), folder, first,
+    messages, files). folder is the copy the conversation worked in, None once it was removed: a conversation reopens
+    in its own copy, since OpenCode keeps working in the folder a session started in, whichever folder it is opened
+    from. first is the person's first message, messages the count of theirs, files the files OpenCode counted as
+    edited (None when it did not). Conversations without a message of the person are left out: nothing to go back
+    to."""
     db = history_dir(source) / "opencode" / "opencode.db"
     if not db.is_file():
         return []
     try:
         with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2) as c:
             rows = c.execute(
-                "select id, title, directory, time_updated from session_v2 where project_id = ? and parent_id is null"
-                " and time_archived is null order by time_updated desc limit ?",
+                "select s.id, s.title, s.directory, s.time_updated, s.summary_files, count(m.id),"
+                " (select data from session_message f where f.session_id = s.id and f.type = 'user'"
+                " order by f.seq limit 1)"
+                " from session_v2 s join session_message m on m.session_id = s.id and m.type = 'user'"
+                " where s.project_id = ? and s.parent_id is null and s.time_archived is null"
+                " group by s.id order by s.time_updated desc limit ?",
                 (project_id(source), limit),
             ).fetchall()
     except sqlite3.Error:
         return []
     out = []
-    for sid, title, directory, updated in rows:
+    for sid, title, directory, updated, files, messages, data in rows:
         folder = Path(directory or "")
         alive = bool(directory) and folder.is_dir() and (folder.parent / "source.txt").is_file()
-        out.append(dict(id=sid, title=title or "", updated=(updated or 0) / 1000, folder=folder if alive else None))
+        out.append(
+            dict(
+                id=sid,
+                title=title or "",
+                updated=(updated or 0) / 1000,
+                folder=folder if alive else None,
+                first=first_words(data),
+                messages=messages,
+                files=files,
+            )
+        )
     return out
+
+
+def first_words(data):
+    """The text of a message of the person from OpenCode's JSON, on one line: '' when it has none."""
+    try:
+        text = json.loads(data or "{}").get("text") or ""
+    except (ValueError, AttributeError):
+        return ""
+    text = " ".join(str(text).split())
+    # A message sent from a command line comes in quotes.
+    return text[1:-1].strip() if len(text) > 1 and text[0] == text[-1] == '"' else text
 
 
 def reopen(folder, model, url, ctx, web=False):

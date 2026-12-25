@@ -344,6 +344,7 @@ def project(model_id, ctx, web, source, conversation=None):
         )
     )
     time.sleep(1)
+    ui.flush_keys()
     # Ctrl+C reaches every program of the console: it closes OpenCode, not imurd.
     old = signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
@@ -665,18 +666,30 @@ def choose_conversation(source):
         return "new"
     rows = [Text("+ " + tr("Новый разговор"), style="bold")]
     for c in found:
-        row = Text("  " + (c["title"] or tr("без названия"))[:70])
-        when = time.strftime("%d.%m %H:%M", time.localtime(c["updated"])) if c["updated"] else ""
-        row.append("   " + when, style="dim")
-        if c["folder"] is None:
-            row.append(" · " + tr("копия удалена, откроется новым"), style="dim")
-        rows.append(row)
+        rows.append(conversation_row(c))
     title = Text(tr("Разговоры · {name}", name=Path(source).name), style="bold cyan")
     note = tr("Прошлый разговор открывается в своей копии: правки остаются вместе с ним.")
     action, index = ui.choose(title, rows, CONVERSATION_KEYS, {"enter": "open", "q": "back"}, note=note)
     if action == "back":
         return None
     return "new" if index == 0 else found[index - 1]
+
+
+def conversation_row(c):
+    """'25.12 14:56  Проверки падают, найди причину… · сообщений: 3 · правки в файлах: 2  Название': the facts first,
+    the person's own first words; the title the model gave, often off the point, dim at the end."""
+    when = time.strftime("%d.%m %H:%M", time.localtime(c["updated"])) if c["updated"] else " " * 11
+    first = c.get("first") or c["title"] or tr("без названия")
+    row = Text("  " + when + "  ", style="dim")
+    row.append(first[:50] + ("…" if len(first) > 50 else ""))
+    row.append(" · " + tr("сообщений: {n}", n=c.get("messages", 0)), style="dim")
+    if c.get("files"):
+        row.append(" · " + tr("правки в файлах: {n}", n=c["files"]), style="dim")
+    if c.get("first") and c["title"]:
+        row.append("  " + c["title"][:40], style="dim italic")
+    if c["folder"] is None:
+        row.append(" · " + tr("копия удалена, откроется новым"), style="dim")
+    return row
 
 
 def context_note(use):
