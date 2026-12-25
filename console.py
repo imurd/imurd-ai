@@ -129,6 +129,9 @@ class Options:
                 args += ["-fa", "on"]
         if self.state["moe"] and moe and "--moe-cache-fit" in self.flags:
             args.append("--moe-cache-fit")
+        limit = hardware.cache_ram(self.hw.get("ram_gib") or 0)
+        if limit and "--cache-ram" in self.flags:
+            args += ["--cache-ram", str(limit)]
         if self.state["disk"] and any(k == "disk" for k, _, _ in self.rows()):
             # llama-server refuses a folder that is not there yet.
             (core.HOME / "prompt-cache").mkdir(parents=True, exist_ok=True)

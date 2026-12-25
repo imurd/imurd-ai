@@ -63,3 +63,14 @@ def test_model_shows_its_name_and_window():
     provider = work.settings("Qwen4 35B A3B", "http://x", 32768, "assist")["providers"]["localllm"]
     assert provider["name"] == "imurd"
     assert provider["models"]["Qwen4 35B A3B"]["name"] == "Qwen4 35B A3B · 32K"
+
+
+def test_opencode_gets_the_notes_of_imurd(tmp_path, monkeypatch):
+    monkeypatch.setenv("IMURD_HOME", str(tmp_path / "home"))
+    folder = tmp_path / "jobs" / "1" / "my-app"
+    folder.mkdir(parents=True)
+    env = work.environment(folder)
+    notes = Path(env["XDG_CONFIG_HOME"]) / "opencode" / "AGENTS.md"
+    text = notes.read_text(encoding="utf8")
+    assert "language the person writes in" in text and "temporary folder" in text
+    assert str(tmp_path / "home" / "logs") in text and not notes.is_relative_to(folder)

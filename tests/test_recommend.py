@@ -24,3 +24,10 @@ def pc(vram_gib, ram_gib):
 def test_recommended_by_hardware(vram, ram, file):
     backend = "cuda" if vram else "cpu"
     assert hardware.recommend(pc(vram, ram), backend)[1]["file"] == file
+
+
+@pytest.mark.parametrize(
+    "ram, mib", [(8, 512), (16, 1024), (31.7, 1984), (32, 2048), (64, 4096), (128, None), (0, None)]
+)
+def test_prompt_cache_follows_ram(ram, mib):
+    assert hardware.cache_ram(ram) == (mib or None)

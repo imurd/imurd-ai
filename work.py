@@ -893,6 +893,21 @@ def stop_tree(proc):
         pass
 
 
+# Rules of imurd for the model, as OpenCode's global AGENTS.md in the home of the run: outside the copy, so they are
+# neither a file of the project nor in the patch, and the agent cannot change them. The project's own AGENTS.md is read
+# as well. Written after a session where the model answered in mixed languages, left scratch scripts in the copy and
+# took the 36 GB of files of a model for its memory use.
+NOTES = """# imurd AI
+
+- Answer in the language the person writes in. Do not mix words of other languages into the answer.
+- The project folder is a copy: imurd offers its changes to the person afterwards. Put scratch and diagnostic scripts
+  in the system temporary folder, not in the project, unless the person asks for a file in the project.
+- The sizes of model files on disk are not their memory use: a MoE model keeps only part of its weights in memory, and
+  a large extra .gguf part can be an n-gram table read from the disk on demand. For the real numbers read the newest
+  llama-server log in {logs} (lines with "model buffer", "load-mode", "moe-cache").
+"""
+
+
 def environment(folder):
     env = os.environ.copy()
     for k in [k for k in env if k.startswith(("OPENCODE_", "LAB_"))]:
@@ -901,7 +916,9 @@ def environment(folder):
     # ~/.agents into every run: other models, plugins, MCP servers and instructions. An empty home of the run replaces
     # them; the project folder (the copy) still supplies its AGENTS.md.
     home = folder.parent / "opencode-home"
-    home.mkdir(exist_ok=True)
+    (home / "opencode").mkdir(parents=True, exist_ok=True)
+    logs = Path(os.environ.get("IMURD_HOME") or BASE) / "logs"
+    (home / "opencode" / "AGENTS.md").write_text(NOTES.format(logs=logs), encoding="utf8")
     # Sessions go to the history of the project, not to ~/.local/share/opencode with the person's own sessions.
     data = history(folder.parent) or home
     data.mkdir(parents=True, exist_ok=True)

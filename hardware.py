@@ -439,6 +439,14 @@ def rate(entry, hw, backend):
     return True, fast, (tr("часть в ОЗУ") if vram else tr("в ОЗУ")) + ("" if fast else tr(" · медленно"))
 
 
+def cache_ram(ram_gib):
+    """MiB of llama-server's prompt cache in memory for this much RAM, or None for its own 8 GiB. The default took up to
+    8 GiB beside a model that already filled 32 GiB of RAM, and the whole PC lagged; 64 MiB a GiB keeps it near 6 %.
+    Unknown RAM (0) keeps the default."""
+    mib = int(ram_gib) * 64
+    return mib if 0 < mib < 8192 else None
+
+
 def recommend(hw, backend):
     rated = [(e, *rate(e, hw, backend)) for e in CATALOG]
     ram, vram = budget(hw, backend)
