@@ -147,6 +147,18 @@ def fetch_model(root, name, rel, report, save_as=None):
     return place(root, name, rel, rev, digest, size, dest, report)
 
 
+def fetch_beside(model, name, rel, report):
+    """A file of a repository saved beside model and verified: the projector, which llama.cpp finds there."""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", name) or ".." in name or not re.fullmatch(r"[\w.-]+\.gguf", rel):
+        raise ValueError(tr("Неизвестная модель"))
+    rev, digest, size = remote(name, rel)
+    dest = Path(model).parent / rel
+    if dest.exists():
+        verify_file(dest, digest, size, report)
+        return dest
+    return place(None, name, rel, rev, digest, size, dest, report)
+
+
 def place(root, name, rel, rev, digest, size, dest, report):
     dest.parent.mkdir(parents=True, exist_ok=True)
     # Kept after a broken connection: the next attempt continues it. The digest in the name keeps parts of

@@ -153,9 +153,11 @@ def preset(entries):
     return "\n\n".join(blocks) + "\n"
 
 
-def model_args(model, profile):
-    """Arguments of one model as core.Server would start it: its profile, MTP and n-gram, the picture projector."""
-    proj = core.projector(model) if not {"--mmproj", "-mm", "--no-mmproj"} & set(profile) else None
+def model_args(model, profile, picture=False):
+    """Arguments of one model as core.Server would start it: its profile, MTP and n-gram; the picture projector only
+    with picture. A projector in video memory took a fifth of the text speed of Qwen4 on 8 GB (56 to 44 tokens/s):
+    llama.cpp keeps a larger margin and a smaller batch, so the agent works on the entry without it."""
+    proj = core.projector(model) if picture and not {"--mmproj", "-mm", "--no-mmproj"} & set(profile) else None
     return [
         "-np",
         "1",

@@ -105,6 +105,8 @@ Opens the llama.cpp chat in the browser. The models of this computer are switche
 
 **Web search.** The chat has the same Exa search as OpenCode and the research (no key needed). The model searches and reads pages itself, and the chat asks before each request: "Allow once" allows it once, "Deny" refuses. The requests go from the browser straight to Exa; do not allow one that holds personal data. On the chat's first visit, search is on if "the agent searches and reads the web" is on in the settings (`s`). Afterwards it is turned on and off in the chat's own settings, MCP: the chat remembers its choice.
 
+**Photos.** Models marked "reads photos" in the list describe pictures: what is in a photo, the text on it, the error on a screenshot. In the chat's list such a model comes twice: plain and "(photo)". For photos pick "(photo)" and attach a picture with the paper clip or drop it on the input field. The plain entry takes no pictures, but OpenCode is faster on it: the picture file (mmproj) takes video memory, and on 8 GB text is about 20 % slower with it. When a downloaded model lacks this file, opening the chat offers to download it (0.5–1 GB). The ISTA Qwen4 gets the file of the same model from ggml-org.
+
 ## A checked task (`t`)
 
 The agent works alone, without questions, and the program checks the result.

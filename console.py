@@ -27,6 +27,7 @@ import shelf
 import storage
 import research as research_pipeline
 import ui
+import updates
 import userpath
 import starters
 import work
@@ -203,6 +204,12 @@ def model_rows(hw, backend, current):
         )
         knows = fresh(path)
         row.append("  " + what[:60] + (f" · {tr('знания')} {knows}" if knows else ""), style="dim")
+        if (
+            (core.projector(item) or provision.photos(item))
+            if isinstance(item, Path)
+            else provision.seeing(item.get("repo"), item["file"])
+        ):
+            row.append(" · " + tr("видит фото"), style="magenta")
         rows.append(row)
     return items, rows
 
@@ -252,7 +259,24 @@ def chat_list(options, model):
         entries.append(
             (name, p, router.model_args(p, options.args(p)) + (["--tags", ",".join(labels)] if labels else []))
         )
+    # A model that reads pictures comes twice: the entry with its projector costs text speed, so OpenCode keeps the
+    # plain one and the chat offers this one for photos.
+    for name, p, _ in list(entries):
+        if core.projector(p):
+            labels = [*router.tags(p), tr("фото")] if "--tags" in options.flags else []
+            entries.append(
+                (
+                    name + PHOTO,
+                    p,
+                    router.model_args(p, options.args(p), picture=True)
+                    + (["--tags", ",".join(labels)] if labels else []),
+                )
+            )
     return entries
+
+
+# Latin letters only, as model_id: the chat sends the name in an HTTP header.
+PHOTO = " (photo)"
 
 
 def start_router(server, exe, entries, name, chat=None):
@@ -328,6 +352,7 @@ class Session:
         self.options = Options(hw, exe, model, backend)
         self.server = router.Router()
         self.model_id = self.ctx = None
+        self.asked_photos = False
 
     def status(self):
         if self.model_id and self.server.alive():
@@ -470,7 +495,7 @@ def get(picked):
     """A path as is; a catalog entry downloaded first."""
     if isinstance(picked, dict):
         say(tr("Готовлю {file}. Один раз, нужен интернет.", file=picked["file"]))
-        return provision.model(picked, progress)
+        return provision.model(provision.with_projector(picked), progress)
     return picked
 
 
@@ -650,15 +675,49 @@ def after_session(session):
 
 
 def chat(session):
+    offer_photos(session)
     session.ready()
     webbrowser.open(core.URL)
     note = tr("Чат открыт в браузере: {url}. Модель меняется в списке над полем ввода.", url=core.URL)
+    if core.projector(session.model):
+        note += " " + tr(
+            "Фото: выберите в списке «{name}», прикрепите картинку скрепкой или перетащите её в поле ввода и спросите, что на ней.",
+            name=router.model_id(session.model) + PHOTO,
+        )
     if "--webui-config" in session.options.flags:
         # The chat takes the web option on its first visit only; afterwards its own settings decide.
         note += " " + tr(
             "Поиск в интернете через Exa: перед каждым запросом чат спрашивает «Allow». Включается и выключается в настройках чата, раздел MCP."
         )
     return note
+
+
+def offer_photos(session):
+    """Once per start: the projector of the chosen model, when the catalog has one, for photos in the chat."""
+    if session.asked_photos:
+        return
+    session.asked_photos = True
+    entry = provision.photos(session.model)
+    if not entry:
+        return
+    try:
+        size = updates.remote(entry.get("mmproj_repo") or entry["repo"], entry["mmproj"])[2]
+    except (OSError, ValueError, KeyError):
+        # Without the internet the chat opens as before.
+        return
+    if not ui.confirm(
+        tr("Модель может описывать фото, если докачать к ней файл mmproj ({gib:.1f} ГБ). Докачать?", gib=size / 2**30),
+        True,
+    ):
+        return
+    try:
+        with ui.spinner(tr("Скачиваю {name}…", name=entry["mmproj"])) as update:
+            provision.projector(entry, session.model, update)
+    except (OSError, ValueError) as e:
+        say(tr("Не скачано: ") + str(e))
+        return
+    # The chat's list gets the entry with the projector: the router starts again with it.
+    session.stop()
 
 
 def remove(session, item):
@@ -686,7 +745,7 @@ def take(session, item):
         ):
             return False
         with ui.spinner(tr("Скачиваю {name}…", name=router.short_name(item["file"]))) as update:
-            item = provision.model(item, update)
+            item = provision.model(provision.with_projector(item), update)
     if item != session.model:
         session.use(item)
     return True
@@ -803,7 +862,7 @@ def first_model(hw, backend):
         if isinstance(item, Path):
             return item
     with ui.spinner(tr("Скачиваю {name}…", name=router.short_name(item["file"]))) as update:
-        return provision.model(item, update)
+        return provision.model(provision.with_projector(item), update)
 
 
 def main(argv=()):

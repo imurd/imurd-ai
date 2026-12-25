@@ -315,6 +315,9 @@ CATALOG = [
         saved=["Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf", "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00002-of-00002.gguf"],
         gib=35.74,
         lazy_gib=20.27,
+        # Pictures: the projector of the same model from ggml-org, 0.6 GB.
+        mmproj="mmproj-Qwen4-35B-A3B-Q8_0.gguf",
+        mmproj_repo="ggml-org/Qwen4-35B-A3B-GGUF",
         active_gib=1.33,
         note=tr("MoE · 24–32 ГБ ОЗУ + видеокарта · лучший в замере, нужен SSD"),
     ),
