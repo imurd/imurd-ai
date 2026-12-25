@@ -355,6 +355,9 @@ def test_code_uses_the_launch_folder_without_asking(monkeypatch, options, tmp_pa
     monkeypatch.setenv("IMURD_CWD", str(tmp_path))
     monkeypatch.setattr(console.ui, "ask", lambda *a, **k: pytest.fail("asked"))
     monkeypatch.setattr(session, "ready", lambda: None, raising=False)
+    # Without OpenCode (CI) the test installed it, racing other tests for the companions folder.
+    monkeypatch.setattr(console.companions, "missing", lambda: [])
+    monkeypatch.setattr(console.companions, "activate", lambda: None)
     got = []
     monkeypatch.setattr(console, "project", lambda model, ctx, web, source, conversation=None: got.append(source))
     assert console.code(session) is None and got == [tmp_path.resolve()]
