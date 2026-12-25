@@ -281,6 +281,38 @@ def engine(root, report, offer=None):
     return dest / system.SERVER
 
 
+def engine_tag(exe):
+    """13517 for a build in versions/b13517-cuda-13.5, None for a build the program did not download."""
+    m = re.match(r"b(\d+)-", Path(exe).parent.name)
+    return int(m[1]) if m else None
+
+
+def engine_release(exe, backend, state, now=None, fresh=False):
+    """(tag, bytes to download, offer for engine()) of a llama.cpp build for backend newer than exe, or None.
+    GitHub is asked at most once a day, unless fresh: only the list of releases is fetched, nothing about this
+    computer is sent. The answer of the last day is kept in state."""
+    mine = engine_tag(exe)
+    if mine is None:
+        return None
+    now = now or time.time()
+    try:
+        saved = json.loads(state.read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        saved = {}
+    if fresh or now - saved.get("checked", 0) >= 86400 or saved.get("backend") != backend or "offer" not in saved:
+        tag, assets, binary, runtime = engine_meta(backend)
+        # Only the archives this computer needs are kept: the whole list of a release is large.
+        offer = [tag, {k: assets[k] for k in (binary, runtime) if k}, binary, runtime]
+        saved = dict(checked=now, backend=backend, offer=offer)
+        tmp = state.with_suffix(".tmp")
+        tmp.write_text(json.dumps(saved), encoding="utf8")
+        tmp.replace(state)
+    tag, assets, binary, runtime = saved["offer"]
+    if int(tag[1:]) <= mine:
+        return None
+    return tag, sum(a["size"] for a in assets.values()), (tag, assets, binary, runtime)
+
+
 def untar(file, stage):
     """Files of a Linux build archive, flattened into stage: the archive keeps them in one top folder.
     The 'data' filter refuses absolute paths, '..' and links that point outside."""

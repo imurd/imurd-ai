@@ -525,5 +525,16 @@
 "Перенести правки в {source}? [Д/н] ": "Apply the edits to {source}? [Y/n] ",
 "… и ещё строк: {n}": "… and {n} more lines",
 "сообщений: {n}": "messages: {n}",
-"правки в файлах: {n}": "files edited: {n}"
+"правки в файлах: {n}": "files edited: {n}",
+"Есть новая сборка llama.cpp {tag} · обновить — u": "A newer llama.cpp build {tag} is out · update — u",
+"Ищу новую сборку llama.cpp…": "Looking for a newer llama.cpp build…",
+"Новой сборки llama.cpp нет: у вас b{n}.": "No newer llama.cpp build: you have b{n}.",
+"Сборку llama.cpp задали в настройках, программа её не обновляет.": "The llama.cpp build is set in the settings: the program does not update it.",
+"Скачать llama.cpp {tag} ({mb} МБ) рядом с b{n} и запустить на ней модель? Прежняя сборка останется, пока вы не согласитесь её удалить.": "Download llama.cpp {tag} ({mb} MB) beside b{n} and start the model on it? The old build stays until you agree to remove it.",
+"Скачиваю llama.cpp {tag}…": "Downloading llama.cpp {tag}…",
+"Сборка {tag} не запустила модель, работает прежняя b{n}. ": "Build {tag} did not start the model, the old b{n} stays in use. ",
+"Модель работает на llama.cpp {tag}.": "The model runs on llama.cpp {tag}.",
+"Удалить прежнюю сборку {name} ({mb} МБ)?": "Remove the old build {name} ({mb} MB)?",
+"Прежняя сборка удалена.": "The old build is removed.",
+"Прежняя сборка осталась: {path}": "The old build stays: {path}"
 }

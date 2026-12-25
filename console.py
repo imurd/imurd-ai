@@ -368,6 +368,8 @@ class Session:
         self.server = router.Router()
         self.model_id = self.ctx = None
         self.asked_photos = False
+        # (tag, bytes, offer) of a newer llama.cpp build, found in the background after the start.
+        self.engine_offer = None
 
     def status(self):
         if self.model_id and self.server.alive():
@@ -894,8 +896,86 @@ ACTIONS = {
     "f": "photo",
     "s": "settings",
     "d": "delete",
+    "u": "engine",
     "q": "quit",
 }
+ENGINE_STATE = core.HOME / "engine-update.json"
+
+
+def check_engine(session):
+    """In the background, at most once a day: is there a newer llama.cpp build for this computer."""
+    import threading
+
+    def run():
+        try:
+            session.engine_offer = updates.engine_release(session.exe, session.backend, ENGINE_STATE)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # no network or an odd answer: no offer, the next start asks again
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def engine_note(session):
+    offer = getattr(session, "engine_offer", None)
+    return tr("Есть новая сборка llama.cpp {tag} · обновить — u", tag=offer[0]) if offer else None
+
+
+def update_engine(session):
+    """u: the newer llama.cpp build downloaded beside the current one, then the model started on it; the old build
+    stays in use when the new one fails, and is removed only after a yes. Returns a message."""
+    offer = session.engine_offer
+    if not offer:
+        with ui.spinner(tr("Ищу новую сборку llama.cpp…")):
+            offer = updates.engine_release(session.exe, session.backend, ENGINE_STATE, fresh=True)
+    mine = updates.engine_tag(session.exe)
+    if not offer:
+        return (
+            tr("Новой сборки llama.cpp нет: у вас b{n}.", n=mine)
+            if mine
+            else tr("Сборку llama.cpp задали в настройках, программа её не обновляет.")
+        )
+    tag, size, meta = offer
+    if not ui.confirm(
+        tr(
+            "Скачать llama.cpp {tag} ({mb} МБ) рядом с b{n} и запустить на ней модель? Прежняя сборка останется, пока вы не согласитесь её удалить.",
+            tag=tag,
+            mb=round(size / 2**20),
+            n=mine,
+        ),
+        True,
+    ):
+        return None
+    with ui.spinner(tr("Скачиваю llama.cpp {tag}…", tag=tag)) as update:
+        exe = updates.engine(core.ROOT / "versions", update, meta)
+    old = session.exe
+    session.stop()
+    switch_build(session, exe)
+    try:
+        session.ready()
+    except (OSError, ValueError, RuntimeError, TimeoutError) as e:
+        session.stop()
+        switch_build(session, old)
+        return tr("Сборка {tag} не запустила модель, работает прежняя b{n}. ", tag=tag, n=mine) + str(e)
+    session.engine_offer = None
+    core.save(core.STATE, dict(session.prefs, exe=str(exe), model=str(session.model), profile=PROFILE))
+    done = tr("Модель работает на llama.cpp {tag}.", tag=tag)
+    folder = old.parent
+    # A build named in settings.json stays: the settings would point at nothing.
+    named = core.CFG.get("server") and Path(core.CFG["server"]).parent == folder
+    if folder.parent != core.ROOT / "versions" or folder == exe.parent or not folder.is_dir() or named:
+        return done
+    mb = round(sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) / 2**20)
+    if ui.confirm(tr("Удалить прежнюю сборку {name} ({mb} МБ)?", name=folder.name, mb=mb), False):
+        import shutil
+
+        shutil.rmtree(folder)
+        return done + " " + tr("Прежняя сборка удалена.")
+    return done + " " + tr("Прежняя сборка осталась: {path}", path=folder)
+
+
+def switch_build(session, exe):
+    session.exe = exe
+    session.options = Options(session.hw, exe, session.model, session.backend)
 
 
 def start_screen(session):
@@ -919,7 +999,7 @@ def start_screen(session):
         if note:
             say(note)
             note = None
-        action, index = ui.choose(title, rows, KEYS, ACTIONS, index)
+        action, index = ui.choose(title, rows, KEYS, ACTIONS, index, note=engine_note(session))
         item = items[index]
         try:
             if action == "quit":
@@ -929,6 +1009,9 @@ def start_screen(session):
                 continue
             if action == "photo":
                 note = photo(session)
+                continue
+            if action == "engine":
+                note = update_engine(session)
                 continue
             if action == "settings":
                 before = session.options.args()
@@ -1049,6 +1132,7 @@ def main(argv=()):
                 return 0
         session = Session(hw, exe, backend, model, prefs)
         session.use(model)
+        check_engine(session)
         offer_command(session.prefs)
         if first:
             offer_demo(session)
