@@ -16,7 +16,7 @@ import system
 import share
 
 NAME = "imurd AI"
-VERSION = "0.1.0-alpha.3"
+VERSION = "0.1.0-alpha.4"
 ROOT = Path(__file__).resolve().parent
 # Personal data: settings.json, logs, the results database and the saved selection. The program folder by
 # default; IMURD_HOME moves them, so the self-checks never read or change the settings of the person.
