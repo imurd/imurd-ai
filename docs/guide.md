@@ -130,11 +130,11 @@ The agent works alone, without questions, and the program checks the result.
 
 ## Photos without the background (`f`)
 
-Paste the path of a photo or a folder of photos (JPG, PNG, WebP, BMP, TIFF). Beside each one comes a PNG with a transparent background: `name-no-bg.png`. The photos do not change, and existing files are never replaced. Everything runs on this computer; the photos go nowhere.
+Paste the path of a photo or a folder of photos (JPG, PNG, WebP, BMP, TIFF). The program asks where to save: Enter for a folder "no background" beside the photos, or paste a path of your own. There each photo gets a PNG with a transparent background: `name-no-bg.png`. The photos do not change, and existing files are never replaced. Everything runs on this computer; the photos go nowhere.
 
-The models of [rembg](https://github.com/danielgatis/rembg), with its processing:
-- **Enter: RMBG 2.0** by BRIA (976 MB), rembg's default. Licence CC BY-NC 4.0: **non-commercial use only**. Work for clients, a shop or advertising needs a licence from BRIA.
-- **2: BiRefNet lite** (214 MB), MIT licence: for commercial photos and weak PCs.
+The model is picked with the arrows, Enter to choose. The models of [rembg](https://github.com/danielgatis/rembg), with its processing:
+- **RMBG 2.0** by BRIA (976 MB), rembg's default. Licence CC BY-NC 4.0: **non-commercial use only**. Work for clients, a shop or advertising needs a licence from BRIA. First in the list.
+- **BiRefNet lite** (214 MB), MIT licence: for commercial photos and weak PCs.
 
 A model is downloaded once, after a yes. It removes the background; it does not redraw or enhance the photo.
 

@@ -77,12 +77,13 @@ def photos(where):
     return []
 
 
-def target(photo):
-    """photo-no-bg.png beside the photo; an existing file is never replaced."""
-    out = photo.with_name(photo.stem + SUFFIX + ".png")
+def target(photo, folder=None):
+    """photo-no-bg.png in folder, beside the photo without one; an existing file is never replaced."""
+    folder = Path(folder) if folder else photo.parent
+    out = folder / (photo.stem + SUFFIX + ".png")
     n = 2
     while out.exists():
-        out = photo.with_name(f"{photo.stem}{SUFFIX}-{n}.png")
+        out = folder / f"{photo.stem}{SUFFIX}-{n}.png"
         n += 1
     return out
 
@@ -126,20 +127,23 @@ def session(key):
     return ort.InferenceSession(str(path(key)), options, providers=["CPUExecutionProvider"])
 
 
-def remove(files, key, report, run=None):
-    """Writes each photo without its background beside it; returns the new files. run: the model, for tests."""
+def remove(files, key, report, run=None, folder=None):
+    """Writes each photo without its background into folder (made when missing), beside it without one; returns the
+    new files. run: the model, for tests."""
     from PIL import Image, ImageOps
 
     run = run or session(key)
     name = run.get_inputs()[0].name
     out = []
+    if folder:
+        Path(folder).mkdir(parents=True, exist_ok=True)
     for i, photo in enumerate(files, 1):
         report(tr("Фото {i}/{n} · {name}", i=i, n=len(files), name=photo.name))
         with Image.open(photo) as opened:
             img = ImageOps.exif_transpose(opened).convert("RGBA")
         m = mask(run.run(None, {name: tensor(img)})[0], img.size, MODELS[key]["sigmoid"])
         result = Image.composite(img, Image.new("RGBA", img.size, 0), m)
-        dest = target(photo)
+        dest = target(photo, folder)
         result.save(dest)
         out.append(dest)
     return out

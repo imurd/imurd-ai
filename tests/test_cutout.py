@@ -93,9 +93,11 @@ def screen(monkeypatch, tmp_path):
     return types.SimpleNamespace(folder=tmp_path, said=said, asked=asked, session=session)
 
 
-def answers(monkeypatch, *values):
+def answers(monkeypatch, *values, model=0):
+    """The photo path and the folder typed; the model picked with the arrows (0 RMBG 2.0, 1 BiRefNet lite)."""
     it = iter(values)
     monkeypatch.setattr(console, "ask", lambda prompt="": next(it))
+    monkeypatch.setattr(console.ui, "choose", lambda *a, **k: ("take", model))
 
 
 def test_the_licence_comes_before_the_download_of_rmbg(monkeypatch, screen):
@@ -104,8 +106,14 @@ def test_the_licence_comes_before_the_download_of_rmbg(monkeypatch, screen):
     assert any("CC BY-NC" in s for s in screen.said) and "RMBG 2.0" in screen.asked[0]
 
 
+def test_back_from_the_model_list(monkeypatch, screen):
+    answers(monkeypatch, str(screen.folder))
+    monkeypatch.setattr(console.ui, "choose", lambda *a, **k: ("back", 0))
+    assert console.photo(screen.session) is None and screen.asked == []
+
+
 def test_the_free_model_on_2(monkeypatch, screen):
-    answers(monkeypatch, str(screen.folder), "2")
+    answers(monkeypatch, str(screen.folder), "", model=1)
     assert console.photo(screen.session) is None
     assert not any("CC BY-NC" in s for s in screen.said) and "BiRefNet lite" in screen.asked[0]
 
@@ -122,8 +130,27 @@ def test_the_chat_model_can_make_room(monkeypatch, screen):
     monkeypatch.setattr(console.psutil, "virtual_memory", lambda: types.SimpleNamespace(available=3 * 2**30))
     monkeypatch.setattr(console.ui, "confirm", lambda text, default=False: screen.asked.append(text) or True)
     done = []
-    monkeypatch.setattr(cutout, "remove", lambda files, key, report: done.append(files) or files)
+    monkeypatch.setattr(cutout, "remove", lambda files, key, report, folder: done.append(files) or files)
     answers(monkeypatch, str(screen.folder), "")
     assert "1" in console.photo(screen.session)
     assert screen.session.stopped == [1] and "7" in screen.asked[0]
     assert any("3.0" in s.replace(",", ".") for s in screen.said) and done == [[screen.folder / "p.jpg"]]
+
+
+@pytest.mark.parametrize("typed, where", [("", "без фона"), ("out", "out")])
+def test_the_photos_go_into_their_own_folder(monkeypatch, screen, typed, where):
+    monkeypatch.setattr(cutout, "ready", lambda key: True)
+    monkeypatch.setattr(console.psutil, "virtual_memory", lambda: types.SimpleNamespace(available=64 * 2**30))
+    folders = []
+    monkeypatch.setattr(cutout, "remove", lambda files, key, report, folder: folders.append(folder) or files)
+    answers(monkeypatch, str(screen.folder / "p.jpg"), str(screen.folder / typed) if typed else "")
+    assert str(screen.folder / where) in console.photo(screen.session) and folders == [screen.folder / where]
+
+
+def test_the_result_lands_in_the_folder_and_never_replaces_a_file(tmp_path):
+    photo = tmp_path / "p.jpg"
+    assert cutout.target(photo) == tmp_path / "p-no-bg.png"
+    out = tmp_path / "без фона"
+    out.mkdir()
+    (out / "p-no-bg.png").write_bytes(b"x")
+    assert cutout.target(photo, out) == out / "p-no-bg-2.png"

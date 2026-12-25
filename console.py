@@ -767,10 +767,14 @@ def photo(session):
     files = cutout.photos(Path(answer).expanduser())
     if not files:
         return tr("Нет фото JPG, PNG, WebP, BMP или TIFF: ") + answer
-    say(tr("Модель: Enter — RMBG 2.0, точнее, только для некоммерческого использования."))
-    say(tr("        2 — BiRefNet lite, свободная лицензия MIT: для коммерческих фото и слабых ПК."))
-    key = "birefnet" if ask(tr("Модель [Enter/2]: ")).strip() == "2" else cutout.DEFAULT
+    key = choose_cutout()
+    if key is None:
+        return None
     model = cutout.MODELS[key]
+    where = Path(answer).expanduser()
+    folder = (where if where.is_dir() else where.parent) / tr("без фона")
+    typed = ask(tr("Куда сохранить (Enter — {folder}): ", folder=folder)).strip().strip('"')
+    folder = Path(typed).expanduser() if typed else folder
     if not cutout.ready(key):
         if not model["free"]:
             say(
@@ -811,10 +815,36 @@ def photo(session):
             )
         )
     with ui.spinner(tr("Убираю фон…")) as update:
-        done = cutout.remove(files, key, update)
-    return tr(
-        "Готово: {n} фото без фона, рядом с исходными, с окончанием {suffix}.png", n=len(done), suffix=cutout.SUFFIX
-    )
+        done = cutout.remove(files, key, update, folder=folder)
+    return tr("Готово: {n} фото без фона в {folder}", n=len(done), folder=folder)
+
+
+PHOTO_KEYS = [("↑↓", tr("модель")), ("Enter", tr("выбрать")), ("q", tr("назад"))]
+
+
+def choose_cutout():
+    """The model for photos, with arrows: RMBG 2.0 first, BiRefNet lite for commercial photos and weak computers.
+    None to go back."""
+    import cutout
+
+    keys = list(cutout.MODELS)
+    what = {
+        "rmbg": tr("точнее, только для некоммерческого использования"),
+        "birefnet": tr("свободная лицензия MIT: для коммерческих фото и слабых ПК"),
+    }
+    rows = []
+    for k in keys:
+        m = cutout.MODELS[k]
+        row = Text(f"  {m['title']:<15}", style="bold")
+        row.append(what[k])
+        row.append(
+            "   " + (tr("скачана") if cutout.ready(k) else tr("скачать {mb:.0f} МБ", mb=m["size"] / 2**20)),
+            style="dim",
+        )
+        rows.append(row)
+    title = Text(tr("Фото без фона · модель"), style="bold cyan")
+    action, index = ui.choose(title, rows, PHOTO_KEYS, {"enter": "take", "q": "back"}, keys.index(cutout.DEFAULT))
+    return keys[index] if action == "take" else None
 
 
 def offer_photos(session):
