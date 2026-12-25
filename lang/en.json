@@ -514,5 +514,12 @@
 "Показать, как работает imurd? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут.": "See how imurd works? The agent fixes a bug in a demo project and the program checks its work with tests, about 2 minutes.",
 "Учебный проект: ": "Demo project: ",
 "Так работает клавиша t: задание, проверки, правки после «да». Enter — работа с проектом вместе с моделью.": "This is the t key: a task, checks, edits after a yes. Enter: work on a project together with the model.",
-"Нажмите Enter, чтобы продолжить.": "Press Enter to continue."
+"Нажмите Enter, чтобы продолжить.": "Press Enter to continue.",
+"\n\nТесты запускай сам командой imurd-check без аргументов: она выполняет эти проверки.": "\n\nRun the tests yourself with the command imurd-check, no arguments: it runs these checks.",
+"Нет списка {name}: впишите в него файлы для удаления, по одному в строке.": "No list {name}: write the files to delete into it, one per line.",
+"путь вне проекта": "a path outside the project",
+"защищённый файл": "a protected file",
+"нет такого файла": "no such file",
+"Не удалён {name}: {why}": "Not deleted {name}: {why}",
+"Удалён {name}": "Deleted {name}"
 }

@@ -22,14 +22,48 @@ def shell(config):
     return [r for r in config["permissions"] if r["action"] == "shell"]
 
 
+def allowed(config):
+    return [r["resource"] for r in shell(config) if r["effect"] == "allow"]
+
+
 def test_allowed_without_a_question_only_when_there_are_checks():
     with_checks = shell(work.settings("m", "http://x", 32768, "assist", live=True))
-    assert with_checks[0]["effect"] == "ask" and with_checks[-1] == dict(
-        action="shell", resource="imurd-check", effect="allow"
+    assert with_checks[0]["effect"] == "ask" and "imurd-check" in allowed({"permissions": with_checks})
+    assert "imurd-check" not in allowed(work.settings("m", "http://x", 32768, "assist"))
+    # A job runs its tests through imurd-check, isolated, and no longer as the commands themselves.
+    job = allowed(work.settings("m", "http://x", 32768, "dev", "project", checks=["pytest"], live=True))
+    assert "imurd-check" in job and "pytest" not in job
+    assert "pytest" in allowed(work.settings("m", "http://x", 32768, "dev", "project", checks=["pytest"]))
+
+
+def test_reading_and_deleting_in_every_mode_that_edits():
+    for mode in ("assist", "dev"):
+        rules = allowed(work.settings("m", "http://x", 32768, mode))
+        assert {"ls -la", "git log", "python --version", "imurd-rm"} <= set(rules)
+        # Whole commands only: a * would pass a redirect into a file outside the copy.
+        assert not any("*" in r for r in rules)
+    assert "imurd-rm" not in allowed(work.settings("m", "http://x", 32768, "read"))
+
+
+def test_imurd_rm_deletes_only_listed_files_inside_the_copy(tmp_path, capsys):
+    root = tmp_path / "run"
+    folder = root / "project"
+    (folder / "pkg").mkdir(parents=True)
+    for name in ["old.py", "pkg/gone.py", "AGENTS.md", "keep.py"]:
+        (folder / name).write_text("x", encoding="utf8")
+    outside = tmp_path / "secret.txt"
+    outside.write_text("x", encoding="utf8")
+    (folder / ".imurd-delete").write_text(
+        "old.py\n./pkg\\gone.py\n# a comment\n\n../secret.txt\n" + str(outside) + "\nAGENTS.md\nmissing.py\npkg\n",
+        encoding="utf8",
     )
-    assert all(r["resource"] != "imurd-check" for r in shell(work.settings("m", "http://x", 32768, "assist")))
-    # Jobs without a person run the checks from the program.
-    assert all(r["resource"] != "imurd-check" for r in shell(work.settings("m", "http://x", 32768, "dev", live=True)))
+    assert work.remove_listed(root) == 1
+    assert not (folder / "old.py").exists() and not (folder / "pkg" / "gone.py").exists()
+    assert outside.exists() and (folder / "AGENTS.md").exists() and (folder / "keep.py").exists()
+    assert (folder / "pkg").is_dir() and not (folder / ".imurd-delete").exists()
+    out = capsys.readouterr().out
+    assert out.count("Удалён ") == 2 and out.count("Не удалён ") == 5
+    assert work.remove_listed(root) == 2
 
 
 def test_checks_are_fixed_outside_the_copy(run):
@@ -85,3 +119,12 @@ def test_a_check_that_cannot_be_isolated_is_skipped(run, monkeypatch, capsys):
     assert calls == [True] and work.SKIPPED in out and "1 passed" in out
     monkeypatch.setattr(work.sandbox, "suits", lambda args: False)
     assert work.live_check(run.parent) == 3 and calls == [True]
+
+
+def test_a_second_probe_gets_its_folder_again(tmp_path):
+    import sandbox
+
+    folder = tmp_path / "sandbox-probe"
+    (tmp_path / sandbox.GRANTS).write_text(json.dumps([[str(folder), "M"], [str(tmp_path / "x"), "M"]]))
+    sandbox.forget(tmp_path, folder)
+    assert json.loads((tmp_path / sandbox.GRANTS).read_text()) == [[str(tmp_path / "x"), "M"]]

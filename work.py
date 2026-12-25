@@ -96,7 +96,7 @@ ACCEPT_PY = "imurd_accept.py"
 ACCEPT_JS = "imurd_accept.js"
 ACCEPT_CHECK = "python -B -m unittest -v imurd_accept"
 GUARDED = [*CONFIG, "AGENTS.md", ACCEPT_PY, ACCEPT_JS]
-NOPATCH = [":!" + p.rstrip("/") for p in [*CONFIG, "LOCALAI_JOB.md"]]
+NOPATCH = [":!" + p.rstrip("/") for p in [*CONFIG, "LOCALAI_JOB.md", ".imurd-delete"]]
 BINARY = {
     ".log",
     ".db",
@@ -339,7 +339,7 @@ def config_written(folder):
     ]
 
 
-# Commands that only read the copy, allowed without a question while the person works with OpenCode. Whole commands
+# Commands that only read the copy, allowed without a question in every mode: in a job a refusal only costs a turn. Whole commands
 # only: OpenCode checks each part of "a && b" on its own, but a pattern with * would also pass "git status > file"
 # or a path outside the copy, which its rule for outside folders does not see in commands (both tried on 2.0.15).
 # Tests and builds are not here: they run code the model wrote, with the person's rights.
@@ -351,10 +351,13 @@ READ_ONLY = [
     "git log",
     "git log --oneline",
     "git branch",
+    "git --version",
     "ls",
     "ls -la",
+    "ls -R",
     "dir",
     "pwd",
+    "python --version",
 ]
 
 
@@ -380,11 +383,11 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False, 
             ("question", "allow" if mode == "assist" else "deny"),
         ]
     ]
-    # Later rules override earlier ones, as with the protected files below.
-    for command in READ_ONLY if mode == "assist" else test_commands(mode, test, checks):
+    # Later rules override earlier ones, as with the protected files below. With imurd-check a job runs the tests
+    # isolated through it, not as the commands themselves with the person's rights.
+    tests = [] if live else test_commands(mode, test, checks)
+    for command in [*READ_ONLY, *tests, *([LIVE] if live else []), *([RM] if access == "allow" else [])]:
         rules.append(dict(action="shell", resource=command, effect="allow"))
-    if live and mode == "assist":
-        rules.append(dict(action="shell", resource=LIVE, effect="allow"))
     for name in [*GUARDED, "LOCALAI_JOB.md", ".git/", *locked]:
         rules.append(dict(action="edit", resource=name, effect="deny"))
         if name.endswith("/"):
@@ -633,7 +636,15 @@ def prepare(
             report(tr("Приёмочные проверки не написаны: ") + str(e)[:200])
         if name:
             (root / "accept.txt").write_text(rescue.summary(folder), encoding="utf8")
-    live = mode == "assist" and freeze_checks(root, folder)
+    # A job without a person gets imurd-check too, when its checks can run isolated.
+    # Node checks cannot run isolated on Windows: then the job keeps running them as the commands themselves.
+    job_live = (
+        mode == "dev"
+        and test == "project"
+        and any(sandbox.suits(check_args(c, root, folder)) for c in checks)
+        and isolated(root)
+    )
+    live = (mode == "assist" or job_live) and freeze_checks(root, folder)
     # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
     (root / "opencode.json").write_text(
         json.dumps(settings(model, url, ctx, mode, test, locked, checks, web, live), ensure_ascii=False, indent=2),
@@ -928,6 +939,55 @@ LIVE_NOTE = """- To run the project's checks (tests, linters), run the command `
 LIVE = "imurd-check"
 LIVE_FILE = "live-checks.json"
 
+RM_NOTE = """- To delete files of the project, write their paths relative to the project folder, one per line, into the file
+  `.imurd-delete`, then run the command `imurd-rm` with no arguments. Other ways to delete files are refused.
+"""
+
+# Deleting files: OpenCode's rule for a command with arguments (imurd-rm *) also passes a redirect of its output into
+# any file outside the copy, so the names come in a file of the copy and the rule allows the bare command only.
+RM = "imurd-rm"
+RM_LIST = ".imurd-delete"
+
+
+def remove_listed(root):
+    """imurd-rm: deletes the files listed in .imurd-delete of the copy, then the list. Only files inside the copy, not
+    .git, AGENTS.md, the OpenCode config or the protected paths. Prints what it did, returns 0 when all were deleted."""
+    folder = copy_folder(Path(root))
+    listing = folder / RM_LIST
+    if not listing.is_file() or listing.is_symlink():
+        print(tr("Нет списка {name}: впишите в него файлы для удаления, по одному в строке.", name=RM_LIST))
+        return 2
+    names = [
+        n.strip().strip('"').replace("\\", "/").removeprefix("./")
+        for n in listing.read_text(encoding="utf8", errors="replace").splitlines()
+    ]
+    names = [n for n in names if n and not n.startswith("#")]
+    listing.unlink()
+    try:
+        locked = guarded(folder)
+    except (OSError, ValueError):
+        locked = list(GUARDED)
+    base, code = folder.resolve(), 0
+    for name in names:
+        path = Path(name)
+        target = (folder / path).resolve()
+        why = None
+        if path.is_absolute() or path.drive or ".." in path.parts:
+            why = tr("путь вне проекта")
+        elif not target.is_relative_to(base) or target == base:
+            why = tr("путь вне проекта")
+        elif path.parts[0] == ".git" or matching([path.as_posix()], [*locked, "LOCALAI_JOB.md"]):
+            why = tr("защищённый файл")
+        elif not target.is_file():
+            why = tr("нет такого файла")
+        if why:
+            print(tr("Не удалён {name}: {why}", name=name, why=why))
+            code = 1
+            continue
+        target.unlink()
+        print(tr("Удалён {name}", name=name))
+    return code
+
 
 def freeze_checks(root, folder):
     """Writes the checks of folder for imurd-check; True when there are any."""
@@ -950,15 +1010,27 @@ def live_command(root):
     bin_dir = root / "bin"
     bin_dir.mkdir(exist_ok=True)
     python, script = Path(sys.executable), BASE / "imurd_check.py"
-    (bin_dir / (LIVE + ".cmd")).write_bytes(f'@"{python}" -B -E -X utf8 "{script}" "{root}"\r\n'.encode("utf8"))
-    (bin_dir / LIVE).write_bytes(
-        f'#!/bin/sh\nexec "{python.as_posix()}" -B -E -X utf8 "{script.as_posix()}" "{root.as_posix()}"\n'.encode(
-            "utf8"
+    for name, extra in [(LIVE, ""), (RM, " --rm")]:
+        (bin_dir / (name + ".cmd")).write_bytes(
+            f'@"{python}" -B -E -X utf8 "{script}"{extra} "{root}"\r\n'.encode("utf8")
         )
-    )
-    if os.name != "nt":
-        (bin_dir / LIVE).chmod(0o755)
+        (bin_dir / name).write_bytes(
+            f'#!/bin/sh\nexec "{python.as_posix()}" -B -E -X utf8 "{script.as_posix()}"{extra} "{root.as_posix()}"\n'.encode(
+                "utf8"
+            )
+        )
+        if os.name != "nt":
+            (bin_dir / name).chmod(0o755)
     return bin_dir
+
+
+def may_remove(root):
+    """Whether the OpenCode config of the run allows imurd-rm (not in the read-only mode)."""
+    try:
+        rules = json.loads((root / "opencode.json").read_text(encoding="utf8")).get("permissions", [])
+    except (OSError, ValueError):
+        return False
+    return any(r.get("resource") == RM and r.get("effect") == "allow" for r in rules)
 
 
 def core_cfg():
@@ -978,7 +1050,10 @@ def environment(folder):
     (home / "opencode").mkdir(parents=True, exist_ok=True)
     logs = Path(os.environ.get("IMURD_HOME") or BASE) / "logs"
     live = frozen_checks(folder.parent)
-    (home / "opencode" / "AGENTS.md").write_text(NOTES.format(logs=logs) + (LIVE_NOTE if live else ""), encoding="utf8")
+    remove = may_remove(folder.parent)
+    (home / "opencode" / "AGENTS.md").write_text(
+        NOTES.format(logs=logs) + (LIVE_NOTE if live else "") + (RM_NOTE if remove else ""), encoding="utf8"
+    )
     # Sessions go to the history of the project, not to ~/.local/share/opencode with the person's own sessions.
     data = history(folder.parent) or home
     data.mkdir(parents=True, exist_ok=True)
@@ -998,7 +1073,7 @@ def environment(folder):
     exa_key = str(core_cfg().get("exa_key") or "").strip()
     if exa_key:
         env["EXA_API_KEY"] = exa_key
-    if live:
+    if live or remove:
         bin_dir = live_command(folder.parent)
         env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
     return env
@@ -1081,6 +1156,7 @@ def probe(root):
             _probed[python] = (False, str(e)[-300:])
         finally:
             shutil.rmtree(folder, ignore_errors=True)
+            sandbox.forget(root, folder)
     return _probed[python]
 
 
@@ -1172,9 +1248,15 @@ def run_job(folder, task, idx, mode, test, abort, report, stats=None, only=(), t
             )
         )
     allowed = test_commands(mode, test, checks)
+    if allowed and frozen_checks(root) and test == "project":
+        # The checks of this run, accept.py included, isolated through imurd-check (prepare chose it).
+        (root / LIVE_FILE).write_text(json.dumps(checks, ensure_ascii=False), encoding="utf8")
+        allowed = [LIVE]
     if checks:
         task += tr("\n\nПосле правок программа выполнит проверки: ") + "; ".join(checks) + "."
-    if allowed:
+    if allowed == [LIVE]:
+        task += tr("\n\nТесты запускай сам командой imurd-check без аргументов: она выполняет эти проверки.")
+    elif allowed:
         task += (
             tr("\n\nТесты можно запускать самостоятельно: ")
             + ", ".join(c.rstrip("*") for c in allowed[:3])

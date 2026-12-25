@@ -219,6 +219,15 @@ def grant(root, paths, write=()):
     return copies
 
 
+def forget(root, path):
+    """Drops the record of a folder the job deleted: its rights went with it, and a new folder of the same name would
+    otherwise be taken for granted (the probe makes and deletes one each time)."""
+    record = root / GRANTS
+    if record.exists():
+        done = json.loads(record.read_text(encoding="utf8"))
+        record.write_text(json.dumps([e for e in done if e[0] != str(Path(path))]), encoding="utf8")
+
+
 def release(root):
     """Takes the access of the job back. Errors are ignored: a folder may be gone already."""
     record = root / GRANTS
