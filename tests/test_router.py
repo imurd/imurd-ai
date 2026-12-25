@@ -151,6 +151,10 @@ def test_router_passes_chat_settings(monkeypatch, tmp_path):
     monkeypatch.setattr(router.core, "LOGS", tmp_path / "logs")
     monkeypatch.setattr(router.subprocess, "Popen", lambda args, **kw: seen.update(args=args) or object())
     monkeypatch.setattr(router.children, "bind", lambda proc: None)
+    # A free port: the person's own server may hold 8080 while the tests run.
+    with router.socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        monkeypatch.setattr(router.core, "PORT", s.getsockname()[1])
     server = router.Router()
     server.start(tmp_path / "llama-server.exe", [], router.chat_settings(True))
     args = seen["args"]

@@ -14,15 +14,23 @@ EXA = "https://mcp.exa.ai/mcp"
 NOTHING = "NOTHING"
 
 
+def key():
+    """The person's own Exa key from settings.json "exa_key": free, without a card, past the limit of keyless calls."""
+    return str(core.CFG.get("exa_key") or "").strip()
+
+
 def exa(tool, arguments, timeout=60):
-    """The text of one call of Exa's MCP tool. Exa needs no key for these two tools."""
+    """The text of one call of Exa's MCP tool. Exa needs no key for these two tools, but limits calls without one."""
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
-    request = Request(
-        EXA,
-        json.dumps(body).encode(),
-        # Exa refuses Python's own User-Agent with 403.
-        {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": "imurd-ai"},
-    )
+    # Exa refuses Python's own User-Agent with 403.
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "User-Agent": "imurd-ai",
+    }
+    if key():
+        headers["x-api-key"] = key()
+    request = Request(EXA, json.dumps(body).encode(), headers)
     try:
         with urlopen(request, timeout=timeout) as r:
             raw = r.read().decode("utf8", errors="replace")
@@ -30,6 +38,22 @@ def exa(tool, arguments, timeout=60):
         # Without the internet: one plain sentence, not the socket error.
         raise RuntimeError(tr("Нет связи с поиском Exa: для исследования нужен интернет.")) from e
     return answer_text(raw)
+
+
+LIMIT = tr(
+    "Бесплатный лимит поиска Exa исчерпан. Подождите несколько минут или впишите свой ключ Exa в settings.json: "
+    '"exa_key": "…". Ключ бесплатный и без карты: dashboard.exa.ai/api-keys.'
+)
+BAD_KEY = tr('Ключ Exa не подошёл: проверьте "exa_key" в settings.json. Новый ключ: dashboard.exa.ai/api-keys.')
+
+
+def refusal(text):
+    """Exa's refusal for the person: its own text is written for AI assistants, in English."""
+    if re.search(r"rate limit|\b429\b", text, re.I):
+        return LIMIT
+    if re.search(r"\b401\b|invalid api key", text, re.I):
+        return BAD_KEY
+    return tr("Поиск Exa: ") + text[:300]
 
 
 def answer_text(raw):
@@ -40,10 +64,10 @@ def answer_text(raw):
         except ValueError:
             continue
         if "error" in reply:
-            raise RuntimeError(tr("Поиск Exa: ") + str(reply["error"].get("message", reply["error"])))
+            raise RuntimeError(refusal(str(reply["error"].get("message", reply["error"]))))
         result = reply.get("result", {})
         if result.get("isError"):
-            raise RuntimeError(tr("Поиск Exa: ") + " ".join(c.get("text", "") for c in result.get("content", [])))
+            raise RuntimeError(refusal(" ".join(c.get("text", "") for c in result.get("content", []))))
         return "\n".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text")
     raise RuntimeError(tr("Поиск Exa ответил непонятно."))
 

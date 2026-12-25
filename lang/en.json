@@ -508,5 +508,7 @@
 "Удаление фона здесь не работает: не загружаются onnxruntime, numpy или Pillow ({error}).": "Background removal does not work here: onnxruntime, numpy or Pillow do not load ({error}).",
 "Фото {i}/{n} · {name}": "Photo {i}/{n} · {name}",
 "Для {title} нужно около {need} ГБ памяти, свободно {free:.1f} ГБ. Остановить модель чата, чтобы освободить память?": "{title} needs about {need} GB of memory, {free:.1f} GB is free. Stop the chat model to free memory?",
-"Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.": "Little memory ({free:.1f} of {need} GB): the photos will be slow."
+"Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.": "Little memory ({free:.1f} of {need} GB): the photos will be slow.",
+"Бесплатный лимит поиска Exa исчерпан. Подождите несколько минут или впишите свой ключ Exa в settings.json: \"exa_key\": \"…\". Ключ бесплатный и без карты: dashboard.exa.ai/api-keys.": "The free limit of the Exa search is used up. Wait a few minutes or put your own Exa key in settings.json: \"exa_key\": \"…\". The key is free, no card needed: dashboard.exa.ai/api-keys.",
+"Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json. Новый ключ: dashboard.exa.ai/api-keys.": "The Exa key was refused: check \"exa_key\" in settings.json. A new key: dashboard.exa.ai/api-keys."
 }

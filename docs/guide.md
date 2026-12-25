@@ -100,6 +100,8 @@ The report is shown on screen and, after a yes, saved into the project folder as
 
 The question and the page addresses go to Exa. When the web option is off, the program asks before the first research. The model sometimes slips in a word of another language; check the facts against the links.
 
+**Exa key.** Without a key Exa limits the number of requests: when the limit runs out, the program asks to wait a few minutes. Your own free key (no card) lifts the limit: create it at dashboard.exa.ai/api-keys and put it in `settings.json`: `"exa_key": "…"`. Research, OpenCode's search and the browser chat use it. The chat takes it on its first visit; if the chat was opened before, add the key in the chat's settings, MCP.
+
 ## Chat in the browser (`c`)
 
 Opens the llama.cpp chat in the browser. The models of this computer are switched in the list by the message field (a new model loads in 4–20 seconds: memory holds one), old chats are kept in the browser. Answer parameters (temperature and so on) are in the chat's own settings.

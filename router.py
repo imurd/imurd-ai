@@ -176,7 +176,10 @@ EXA = "https://mcp.exa.ai/mcp"
 def chat_settings(web):
     """Defaults of llama.cpp's chat: Exa among its MCP servers, on with the web option. The chat takes them on its first
     visit only, for the settings the person has not changed; later the switch is in the chat's settings, MCP."""
-    servers = [{"id": "exa", "name": "Exa", "url": EXA, "enabled": bool(web)}]
+    # The page sends no header of its own to Exa; its key goes in the address, which Exa reads as well.
+    exa_key = str(core.CFG.get("exa_key") or "").strip()
+    url = EXA + "?" + urllib.parse.urlencode({"exaApiKey": exa_key}) if exa_key else EXA
+    servers = [{"id": "exa", "name": "Exa", "url": url, "enabled": bool(web)}]
     return {"enableMcp": True, "mcpServers": json.dumps(servers)}
 
 

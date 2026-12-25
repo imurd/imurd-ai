@@ -961,6 +961,12 @@ def live_command(root):
     return bin_dir
 
 
+def core_cfg():
+    import core
+
+    return core.CFG
+
+
 def environment(folder):
     env = os.environ.copy()
     for k in [k for k in env if k.startswith(("OPENCODE_", "LAB_"))]:
@@ -988,6 +994,10 @@ def environment(folder):
         OPENCODE_TEST_HOME=str(home),
         OPENCODE_DISABLE_AUTOUPDATE="1",
     )
+    # OpenCode's search reads the person's Exa key from here; without one it calls Exa without a key, with its limit.
+    exa_key = str(core_cfg().get("exa_key") or "").strip()
+    if exa_key:
+        env["EXA_API_KEY"] = exa_key
     if live:
         bin_dir = live_command(folder.parent)
         env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
