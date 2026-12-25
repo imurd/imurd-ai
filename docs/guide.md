@@ -26,6 +26,7 @@ At the top: the computer (graphics, memory), the project folder when imurd was s
 | `c` | chat in the browser |
 | `r` | research a question on the web |
 | `t` | a checked task: the agent works alone, the program checks |
+| `f` | photo without the background |
 | `s` | server settings |
 | `d` | delete a model from the disk |
 | `q` | quit and stop the server |
@@ -120,6 +121,16 @@ The agent works alone, without questions, and the program checks the result.
 - **Windows:** an AppContainer without network, localhost included; only the copy and the check tools are reachable. Node.js checks run outside the container.
 - **Linux:** `unshare` without network, home folders empty.
 - To turn it off: `"isolation": false` in `settings.json`.
+
+## Photos without the background (`f`)
+
+Paste the path of a photo or a folder of photos (JPG, PNG, WebP, BMP, TIFF). Beside each one comes a PNG with a transparent background: `name-no-bg.png`. The photos do not change, and existing files are never replaced. Everything runs on this computer; the photos go nowhere.
+
+The models of [rembg](https://github.com/danielgatis/rembg), with its processing:
+- **Enter: RMBG 2.0** by BRIA (976 MB), rembg's default. Licence CC BY-NC 4.0: **non-commercial use only**. Work for clients, a shop or advertising needs a licence from BRIA.
+- **2: BiRefNet lite** (214 MB), MIT licence: for commercial photos and weak PCs.
+
+A model is downloaded once, after a yes. It removes the background; it does not redraw or enhance the photo.
 
 ## Files
 

@@ -13,6 +13,7 @@ import time
 import webbrowser
 from pathlib import Path
 
+import psutil
 from rich.markdown import Markdown
 from rich.markup import escape
 from rich.text import Text
@@ -692,6 +693,76 @@ def chat(session):
     return note
 
 
+def photo(session):
+    """Photos without the background, beside the photos. The model is downloaded once, after a yes; RMBG 2.0 only
+    with its non-commercial licence named first."""
+    import cutout
+
+    try:
+        import numpy  # noqa: F401
+        import onnxruntime  # noqa: F401
+        from PIL import Image  # noqa: F401
+    except ImportError as e:
+        # A copy from git before start.bat installed them, or Linux older than glibc 2.28 (the oldest onnxruntime
+        # supports): the rest of the program works there.
+        return tr("Удаление фона здесь не работает: не загружаются onnxruntime, numpy или Pillow ({error}).", error=e)
+    say()
+    answer = ask(tr("Фото или папка с фото (вставьте путь; Enter — назад): ")).strip().strip('"')
+    if not answer:
+        return None
+    files = cutout.photos(Path(answer).expanduser())
+    if not files:
+        return tr("Нет фото JPG, PNG, WebP, BMP или TIFF: ") + answer
+    say(tr("Модель: Enter — RMBG 2.0, точнее, только для некоммерческого использования."))
+    say(tr("        2 — BiRefNet lite, свободная лицензия MIT: для коммерческих фото и слабых ПК."))
+    key = "birefnet" if ask(tr("Модель [Enter/2]: ")).strip() == "2" else cutout.DEFAULT
+    model = cutout.MODELS[key]
+    if not cutout.ready(key):
+        if not model["free"]:
+            say(
+                tr(
+                    "Лицензия RMBG 2.0 (BRIA, CC BY-NC 4.0): только некоммерческое использование. Для работы на заказ, магазина или рекламы нужна лицензия BRIA или модель 2."
+                )
+            )
+        if not ui.confirm(
+            tr(
+                "Скачать {title} ({mb:.0f} МБ)? Один раз, нужен интернет.",
+                title=model["title"],
+                mb=model["size"] / 2**20,
+            ),
+            True,
+        ):
+            return None
+        with ui.spinner(tr("Скачиваю {name}…", name=model["title"])) as update:
+            cutout.fetch(key, update)
+    free = psutil.virtual_memory().available / 2**30
+    if free < model["need_gib"] and session.server.alive():
+        if ui.confirm(
+            tr(
+                "Для {title} нужно около {need} ГБ памяти, свободно {free:.1f} ГБ. Остановить модель чата, чтобы освободить память?",
+                title=model["title"],
+                need=model["need_gib"],
+                free=free,
+            ),
+            True,
+        ):
+            session.stop()
+            free = psutil.virtual_memory().available / 2**30
+    if free < model["need_gib"]:
+        say(
+            tr(
+                "Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.",
+                free=free,
+                need=model["need_gib"],
+            )
+        )
+    with ui.spinner(tr("Убираю фон…")) as update:
+        done = cutout.remove(files, key, update)
+    return tr(
+        "Готово: {n} фото без фона, рядом с исходными, с окончанием {suffix}.png", n=len(done), suffix=cutout.SUFFIX
+    )
+
+
 def offer_photos(session):
     """Once per start: the projector of the chosen model, when the catalog has one, for photos in the chat."""
     if session.asked_photos:
@@ -757,12 +828,22 @@ KEYS = [
     ("c", tr("чат в браузере")),
     ("r", tr("исследовать")),
     ("t", tr("задача с проверкой")),
+    ("f", tr("фото без фона")),
     ("s", tr("настройки")),
     ("d", tr("удалить")),
     ("q", tr("выход")),
 ]
 # The Russian layout works too: ui.choose takes й for q, с for c and so on.
-ACTIONS = {"enter": "code", "c": "chat", "r": "research", "t": "task", "s": "settings", "d": "delete", "q": "quit"}
+ACTIONS = {
+    "enter": "code",
+    "c": "chat",
+    "r": "research",
+    "t": "task",
+    "f": "photo",
+    "s": "settings",
+    "d": "delete",
+    "q": "quit",
+}
 
 
 def start_screen(session):
@@ -793,6 +874,9 @@ def start_screen(session):
                 return
             if action == "delete":
                 note = remove(session, item)
+                continue
+            if action == "photo":
+                note = photo(session)
                 continue
             if action == "settings":
                 before = session.options.args()

@@ -494,5 +494,19 @@
 "видит фото": "reads photos",
 "Фото: выберите в списке «{name}», прикрепите картинку скрепкой или перетащите её в поле ввода и спросите, что на ней.": "Photos: pick \"{name}\" in the list, attach a picture with the paper clip or drop it on the input field, and ask what is in it.",
 "Модель может описывать фото, если докачать к ней файл mmproj ({gib:.1f} ГБ). Докачать?": "The model can describe photos with its mmproj file ({gib:.1f} GB). Download it?",
-"Не скачано: ": "Not downloaded: "
+"Не скачано: ": "Not downloaded: ",
+"фото без фона": "photo background",
+"Фото или папка с фото (вставьте путь; Enter — назад): ": "A photo or a folder of photos (paste the path; Enter: back): ",
+"Нет фото JPG, PNG, WebP, BMP или TIFF: ": "No JPG, PNG, WebP, BMP or TIFF photos: ",
+"Модель: Enter — RMBG 2.0, точнее, только для некоммерческого использования.": "Model: Enter: RMBG 2.0, more precise, for non-commercial use only.",
+"        2 — BiRefNet lite, свободная лицензия MIT: для коммерческих фото и слабых ПК.": "        2: BiRefNet lite, free MIT licence: for commercial photos and weak PCs.",
+"Модель [Enter/2]: ": "Model [Enter/2]: ",
+"Лицензия RMBG 2.0 (BRIA, CC BY-NC 4.0): только некоммерческое использование. Для работы на заказ, магазина или рекламы нужна лицензия BRIA или модель 2.": "The licence of RMBG 2.0 (BRIA, CC BY-NC 4.0): non-commercial use only. Work for clients, a shop or advertising needs a licence from BRIA or model 2.",
+"Скачать {title} ({mb:.0f} МБ)? Один раз, нужен интернет.": "Download {title} ({mb:.0f} MB)? Once, needs the internet.",
+"Убираю фон…": "Removing the background…",
+"Готово: {n} фото без фона, рядом с исходными, с окончанием {suffix}.png": "Done: {n} photos without the background, beside the originals, ending in {suffix}.png",
+"Удаление фона здесь не работает: не загружаются onnxruntime, numpy или Pillow ({error}).": "Background removal does not work here: onnxruntime, numpy or Pillow do not load ({error}).",
+"Фото {i}/{n} · {name}": "Photo {i}/{n} · {name}",
+"Для {title} нужно около {need} ГБ памяти, свободно {free:.1f} ГБ. Остановить модель чата, чтобы освободить память?": "{title} needs about {need} GB of memory, {free:.1f} GB is free. Stop the chat model to free memory?",
+"Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.": "Little memory ({free:.1f} of {need} GB): the photos will be slow."
 }
