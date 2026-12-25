@@ -133,3 +133,27 @@ def test_context_use_counts_a_refused_request(tmp_path):
     )
     log.write_text(LOG.format(used=9872, cut=0) + refused, encoding="utf8")
     assert router.context_use(log)["cut"] is True
+
+
+@pytest.mark.parametrize("web", [True, False])
+def test_chat_settings_offer_exa(web):
+    import json
+
+    settings = router.chat_settings(web)
+    servers = json.loads(settings["mcpServers"])
+    assert settings["enableMcp"] is True
+    assert servers == [{"id": "exa", "name": "Exa", "url": "https://mcp.exa.ai/mcp", "enabled": web}]
+
+
+def test_router_passes_chat_settings(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(router.core, "HOME", tmp_path)
+    monkeypatch.setattr(router.core, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(router.subprocess, "Popen", lambda args, **kw: seen.update(args=args) or object())
+    monkeypatch.setattr(router.children, "bind", lambda proc: None)
+    server = router.Router()
+    server.start(tmp_path / "llama-server.exe", [], router.chat_settings(True))
+    args = seen["args"]
+    assert "mcp.exa.ai" in args[args.index("--webui-config") + 1]
+    server.start(tmp_path / "llama-server.exe", [])
+    assert "--webui-config" not in seen["args"]

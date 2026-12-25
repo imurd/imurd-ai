@@ -103,6 +103,8 @@ The question and the page addresses go to Exa. When the web option is off, the p
 
 Opens the llama.cpp chat in the browser. The models of this computer are switched in the list by the message field (a new model loads in 4–20 seconds: memory holds one), old chats are kept in the browser. Answer parameters (temperature and so on) are in the chat's own settings.
 
+**Web search.** The chat has the same Exa search as OpenCode and the research (no key needed). The model searches and reads pages itself, and the chat asks before each request: "Allow once" allows it once, "Deny" refuses. The requests go from the browser straight to Exa; do not allow one that holds personal data. On the chat's first visit, search is on if "the agent searches and reads the web" is on in the settings (`s`). Afterwards it is turned on and off in the chat's own settings, MCP: the chat remembers its choice.
+
 ## A checked task (`t`)
 
 The agent works alone, without questions, and the program checks the result.

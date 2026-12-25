@@ -166,6 +166,18 @@ def model_args(model, profile):
     ]
 
 
+# The keyless Exa search of OpenCode and of the research, here for the browser chat. Exa answers browsers itself
+# (Access-Control-Allow-Origin: *), so the page talks to it directly: no proxy through llama-server.
+EXA = "https://mcp.exa.ai/mcp"
+
+
+def chat_settings(web):
+    """Defaults of llama.cpp's chat: Exa among its MCP servers, on with the web option. The chat takes them on its first
+    visit only, for the settings the person has not changed; later the switch is in the chat's settings, MCP."""
+    servers = [{"id": "exa", "name": "Exa", "url": EXA, "enabled": bool(web)}]
+    return {"enableMcp": True, "mcpServers": json.dumps(servers)}
+
+
 class Router:
     """llama-server in router mode, started and stopped like core.Server."""
 
@@ -175,7 +187,8 @@ class Router:
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, exe, entries):
+    def start(self, exe, entries, chat=None):
+        """chat: settings of the browser chat (chat_settings), for builds that take --webui-config."""
         with socket.socket() as s:
             s.settimeout(0.35)
             if s.connect_ex(("127.0.0.1", core.PORT)) == 0:
@@ -195,6 +208,7 @@ class Router:
             "127.0.0.1",
             "--port",
             str(core.PORT),
+            *(["--webui-config", json.dumps(chat, ensure_ascii=False)] if chat else []),
         ]
         core.LOGS.mkdir(parents=True, exist_ok=True)
         self.log = core.LOGS / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-router.log")

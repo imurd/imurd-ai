@@ -482,5 +482,6 @@
 "копия удалена, откроется новым": "copy removed, opens as a new one",
 "Разговоры · {name}": "Conversations · {name}",
 "Прошлый разговор открывается в своей копии: правки остаются вместе с ним.": "An earlier conversation opens in its own copy: its edits stay with it.",
-"Готово. Закройте окно терминала целиком (Windows Terminal — со всеми вкладками), откройте снова, перейдите в папку проекта и введите: imurd": "Done. Close the terminal window entirely (Windows Terminal with all its tabs), open it again, go to the project folder and type: imurd"
+"Готово. Закройте окно терминала целиком (Windows Terminal — со всеми вкладками), откройте снова, перейдите в папку проекта и введите: imurd": "Done. Close the terminal window entirely (Windows Terminal with all its tabs), open it again, go to the project folder and type: imurd",
+"Поиск в интернете через Exa: перед каждым запросом чат спрашивает «Allow». Включается и выключается в настройках чата, раздел MCP.": "Web search through Exa: the chat asks “Allow” before each request. It is turned on and off in the chat's settings, MCP."
 }

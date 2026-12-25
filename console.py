@@ -252,10 +252,10 @@ def chat_list(options, model):
     return entries
 
 
-def start_router(server, exe, entries, name):
+def start_router(server, exe, entries, name, chat=None):
     """Starts the router and loads the chosen model, with a spinner."""
     with ui.spinner(tr("Запускаю сервер…")) as update:
-        server.start(exe, entries)
+        server.start(exe, entries, chat)
         for _ in range(60):
             if not server.alive():
                 raise RuntimeError(tr("Сервер остановился:\n") + tail(server))
@@ -336,7 +336,8 @@ class Session:
             return
         self.options.save()
         entries = chat_list(self.options, self.model)
-        start_router(self.server, self.exe, entries, entries[0][0])
+        chat = router.chat_settings(self.options.state["web"]) if "--webui-config" in self.options.flags else None
+        start_router(self.server, self.exe, entries, entries[0][0], chat)
         self.model_id = entries[0][0]
         self.ctx = router.context(self.model_id)
 
@@ -648,7 +649,13 @@ def after_session(session):
 def chat(session):
     session.ready()
     webbrowser.open(core.URL)
-    return tr("Чат открыт в браузере: {url}. Модель меняется в списке над полем ввода.", url=core.URL)
+    note = tr("Чат открыт в браузере: {url}. Модель меняется в списке над полем ввода.", url=core.URL)
+    if "--webui-config" in session.options.flags:
+        # The chat takes the web option on its first visit only; afterwards its own settings decide.
+        note += " " + tr(
+            "Поиск в интернете через Exa: перед каждым запросом чат спрашивает «Allow». Включается и выключается в настройках чата, раздел MCP."
+        )
+    return note
 
 
 def remove(session, item):
