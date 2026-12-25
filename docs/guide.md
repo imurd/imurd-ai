@@ -30,6 +30,7 @@ At the top: the computer (graphics, memory), the project folder when imurd was s
 | `f` | photo without the background |
 | `s` | server settings |
 | `d` | delete a model from the disk |
+| `u` | update the llama.cpp build |
 | `q` | quit and stop the server |
 
 The language follows the system. To change it: `"language": "en"` or `"ru"` in `settings.json`.
@@ -48,6 +49,8 @@ The list comes from the GGUF models of ggml-org (the llama.cpp team's own conver
 `d` deletes a model from the disk after a confirmation. The model of the running server cannot be deleted.
 
 **The llama.cpp build** follows the hardware: NVIDIA with a CUDA 13 or 12.4+ driver gets CUDA, older NVIDIA, AMD or Intel get Vulkan, no graphics card gets the CPU build. With both discrete and integrated graphics, the model stays on the discrete one.
+
+**A newer llama.cpp build.** Once a day the program looks at the list of llama.cpp releases on GitHub (nothing about the computer is sent). When a newer build is out, a line "A newer llama.cpp build … is out · update — u" shows under the models. After `u` and a yes, the build is downloaded beside the old one and the model is started on it. If it fails to start, the old build stays in use. The old one is removed only after a separate yes; a build named in settings.json as `server` is never offered for removal. `u` without that line checks the releases at once.
 
 ## Settings (`s`)
 
