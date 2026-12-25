@@ -70,3 +70,57 @@ def create(index, base=None, lang="ru"):
         html = html.replace(mark, word)
     (folder / "index.html").write_text(html, encoding="utf8")
     return folder, task
+
+
+# The demo of the first start: a bug the checks catch, so the person sees the agent fix it and the program check it.
+DEMO = {
+    "calc.py": '''"""Small calculations: the demo project of imurd AI."""
+
+
+def add(a, b):
+    return a + b
+
+
+def average(values):
+    return sum(values) / len(values)
+''',
+    "test_calc.py": """import unittest
+
+from calc import add, average
+
+
+class CalcTest(unittest.TestCase):
+    def test_add(self):
+        self.assertEqual(add(2, 3), 5)
+
+    def test_average(self):
+        self.assertEqual(average([1, 2, 3]), 2)
+
+    def test_average_of_nothing_is_zero(self):
+        self.assertEqual(average([]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+""",
+    "AGENTS.md": """# Demo project of imurd AI
+
+## Checks
+
+- `python -m unittest`
+""",
+}
+
+
+def demo(base=None):
+    """Makes the demo project in a new folder under base and returns (folder, task)."""
+    base = Path(base) if base else home()
+    base.mkdir(parents=True, exist_ok=True)
+    n = 1
+    while (base / ("demo" if n == 1 else f"demo-{n}")).exists():
+        n += 1
+    folder = base / ("demo" if n == 1 else f"demo-{n}")
+    folder.mkdir()
+    for name, text in DEMO.items():
+        (folder / name).write_bytes(text.encode("utf8"))
+    return folder, tr("Проверки проекта падают. Найди причину в коде и исправь её, тесты не меняй.")

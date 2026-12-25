@@ -14,6 +14,7 @@
 2. Run `imurd.exe`. The archive is not signed yet: if Windows shows "Windows protected your PC", click **More info** → **Run anyway**. To check the archive: `certutil -hashfile imurd-ai-<version>-win64.zip SHA256` against the `.sha256` file of the release.
 3. The first time, the program installs the llama.cpp build for your hardware and shows the models for this computer. Pick one with the arrows and press Enter: it downloads with a SHA-256 check.
 4. The program offers the `imurd` command once. After a yes, go to a project folder in any terminal and type `imurd`, as with `claude` or `codex`.
+5. Then the program offers once to show how it works: in the demo project `Documents\imurd AI projects\demo` a test fails, the agent fixes the code in a copy of the project, the program checks its work with tests and asks whether to bring the edits over. It takes about 2 minutes; the `t` key works the same way.
 
 ## The start screen
 

@@ -417,12 +417,6 @@ def choose_task(source):
 def run_task(session):
     """A task without a person: the agent works in a copy, the program runs the project's checks and gives the agent
     their output for up to 3 attempts; the edits go into the folder only after a yes."""
-    import threading
-
-    import packages
-    import rescue
-    import sandbox
-
     say()
     answer = ask(tr("Папка проекта (вставьте путь; Enter — новый проект): ")).strip().strip('"')
     source = None
@@ -440,9 +434,19 @@ def run_task(session):
             )
         )
     chosen = choose_task(source)
-    if not chosen:
-        return
-    source, task = chosen
+    if chosen:
+        solve(session, *chosen)
+
+
+def solve(session, source, task):
+    """The task in a copy of source: the agent, then the checks of the project for up to 3 attempts, then the edits
+    after a yes."""
+    import threading
+
+    import packages
+    import rescue
+    import sandbox
+
     if companions.missing():
         say(tr("Для проектов нужны Git и OpenCode. Ставлю их в папку программы…"))
         companions.install(progress)
@@ -912,6 +916,29 @@ def start_screen(session):
             note = tr("Ошибка: ") + str(e)
 
 
+def offer_demo(session):
+    """On the first start: the demo task, so the person sees what imurd adds to the model, a fix checked by tests in a
+    copy, before an empty OpenCode. Only after a yes."""
+    if session.prefs.get("demo_asked"):
+        return
+    session.prefs["demo_asked"] = True
+    say()
+    if not ui.confirm(
+        tr(
+            "Показать, как работает imurd? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут."
+        ),
+        True,
+    ):
+        return
+    source, task = starters.demo()
+    say(tr("Учебный проект: ") + str(source))
+    say(tr("Задание: ") + task)
+    solve(session, source, task)
+    say()
+    say(tr("Так работает клавиша t: задание, проверки, правки после «да». Enter — работа с проектом вместе с моделью."))
+    ask(tr("Нажмите Enter, чтобы продолжить."))
+
+
 def offer_command(prefs):
     """Once, on Windows: the command imurd in any folder, as claude or codex in a terminal. Only after a yes."""
     if os.name != "nt" or prefs.get("command_asked") or launch_folder():
@@ -970,7 +997,8 @@ def main(argv=()):
         hw = hardware.detect()
     # The list of ggml-org on Hugging Face for the models: in the background, kept a day.
     shelf.refresh_in_background()
-    prefs = json.loads(core.STATE.read_text(encoding="utf8")) if core.STATE.exists() else {}
+    first = not core.STATE.exists()
+    prefs = json.loads(core.STATE.read_text(encoding="utf8")) if not first else {}
     exe = Path(prefs["exe"]) if prefs.get("exe") and Path(prefs["exe"]).is_file() else next(iter(core.servers()), None)
     backend = (hardware.build_backend(exe.parent) if exe else None) or hardware.choose(hw)[0]
     model = Path(prefs["model"]) if prefs.get("model") and Path(prefs["model"]).is_file() else None
@@ -987,6 +1015,8 @@ def main(argv=()):
         session = Session(hw, exe, backend, model, prefs)
         session.use(model)
         offer_command(session.prefs)
+        if first:
+            offer_demo(session)
         start_screen(session)
         return 0
     except KeyboardInterrupt:

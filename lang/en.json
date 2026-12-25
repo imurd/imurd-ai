@@ -509,5 +509,10 @@
 "Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.": "Little memory ({free:.1f} of {need} GB): the photos will be slow.",
 "Бесплатный лимит поиска Exa исчерпан. Подождите несколько минут или впишите свой ключ Exa в settings.json: \"exa_key\": \"…\". Ключ бесплатный и без карты: dashboard.exa.ai/api-keys.": "The free limit of the Exa search is used up. Wait a few minutes or put your own Exa key in settings.json: \"exa_key\": \"…\". The key is free, no card needed: dashboard.exa.ai/api-keys.",
 "Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json. Новый ключ: dashboard.exa.ai/api-keys.": "The Exa key was refused: check \"exa_key\" in settings.json. A new key: dashboard.exa.ai/api-keys.",
-"устарела: есть {name} · удалить — d": "outdated: you have {name} · delete: d"
+"устарела: есть {name} · удалить — d": "outdated: you have {name} · delete: d",
+"Проверки проекта падают. Найди причину в коде и исправь её, тесты не меняй.": "The project's checks fail. Find the cause in the code and fix it; do not change the tests.",
+"Показать, как работает imurd? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут.": "See how imurd works? The agent fixes a bug in a demo project and the program checks its work with tests, about 2 minutes.",
+"Учебный проект: ": "Demo project: ",
+"Так работает клавиша t: задание, проверки, правки после «да». Enter — работа с проектом вместе с моделью.": "This is the t key: a task, checks, edits after a yes. Enter: work on a project together with the model.",
+"Нажмите Enter, чтобы продолжить.": "Press Enter to continue."
 }
