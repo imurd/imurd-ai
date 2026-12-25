@@ -149,3 +149,21 @@ def test_keys_typed_ahead_never_reach_opencode(monkeypatch):
     monkeypatch.setattr(msvcrt, "getwch", lambda: typed.pop(0))
     console.ui.flush_keys()
     assert typed == []
+
+
+def test_a_run_of_t_is_told_by_its_task(home):
+    source = home / "my-app"
+    copy = home / "jobs" / "1" / "my-app"
+    copy.mkdir(parents=True)
+    (copy.parent / "source.txt").write_text(str(source), encoding="utf8")
+    (copy.parent / "1-task.md").write_text("Почини\nтесты", encoding="utf8")
+    me = work.project_id(source)
+    store(
+        source,
+        [("job", me, None, "imurd AI job", str(copy), 1000, None), ("gone", me, None, "t", "", 900, None)],
+        [
+            ("job", "user", work.JOB_START + " and AGENTS.md if present. Goal"),
+            ("gone", "user", work.JOB_START + " and AGENTS.md if present. Goal"),
+        ],
+    )
+    assert [c["first"] for c in work.conversations(source)] == ["Почини тесты", ""]

@@ -535,12 +535,24 @@ def conversations(source, limit=20):
                 title=title or "",
                 updated=(updated or 0) / 1000,
                 folder=folder if alive else None,
-                first=first_words(data),
+                first=job_task(folder) if first_words(data).startswith(JOB_START) else first_words(data),
                 messages=messages,
                 files=files,
             )
         )
     return out
+
+
+JOB_START = "Read LOCALAI_JOB.md"
+
+
+def job_task(folder):
+    """The task of a run of t, for its conversation: the agent's first message there is the program's, not the
+    person's. '' once the run folder is gone."""
+    try:
+        return " ".join((Path(folder).parent / "1-task.md").read_text(encoding="utf8").split())
+    except OSError:
+        return ""
 
 
 def first_words(data):
@@ -892,7 +904,7 @@ def pi_command(root, mode, allowed):
         "localllm",
         "--model",
         model,
-        "Read LOCALAI_JOB.md and AGENTS.md if present. " + goal + PROMPT,
+        JOB_START + " and AGENTS.md if present. " + goal + PROMPT,
     ]
     return ["cmd.exe", "/d", "/c", "call", str(PI), *args] if os.name == "nt" else [str(PI), *args]
 
@@ -916,7 +928,7 @@ def command(interactive=False, mode="dev", session=None):
             "--standalone",
             "--title",
             "imurd AI job",
-            "Read LOCALAI_JOB.md and AGENTS.md if present. " + goal + PROMPT,
+            JOB_START + " and AGENTS.md if present. " + goal + PROMPT,
         ]
     )
     if os.name == "nt" and binary.lower().endswith((".cmd", ".bat")):
