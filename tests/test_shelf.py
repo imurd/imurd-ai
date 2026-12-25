@@ -19,6 +19,8 @@ HW = {"ram_gib": 32, "cores": 8, "threads": 16, "gpus": [], "cuda": None}
         # Another family is no replacement either.
         ("gpt-oss-20b-MXFP4.gguf", ["gemma-4-26B-A4B-it-Q4_0.gguf"], None),
         ("gemma-3-1b-it-Q4_K_M.gguf", ["gemma-4-E2B-it-Q4_0.gguf"], "gemma-4-E2B-it-Q4_0.gguf"),
+        # Nor a newer one much larger.
+        ("Qwen3.5-4B-Q4_K_M.gguf", ["Qwen4-35B-A3B-Q4_K_M.gguf"], None),
         # The same release in another quantization is not outdated.
         ("Qwen4-35B-A3B-Q4_K_M.gguf", ["Qwen4-35B-A3B-GSQ-RCO-Q3_K.gguf"], None),
         ("mystery.gguf", ["Qwen4-35B-A3B-Q4_K_M.gguf"], None),

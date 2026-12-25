@@ -198,8 +198,9 @@ def model_rows(hw, backend, current):
             row.append(f"{state:<10}", style="green" if item == current else "")
         else:
             row.append(f"{'↓ ' + tr('{gib:.0f} ГБ', gib=item['gib']):<10}", style="cyan")
+        # old is on the disk already: the row says this one can go, not that something new came out.
         what = (
-            tr("есть новее: {name}", name=router.short_name(old))
+            tr("устарела: есть {name} · удалить — d", name=router.short_name(old))
             if old
             else (tr("лучшая для этого ПК") if best_one else purpose(path))
         )
@@ -210,7 +211,7 @@ def model_rows(hw, backend, current):
             if isinstance(item, Path)
             else provision.seeing(item.get("repo"), item["file"])
         ):
-            row.append(" · " + tr("видит фото"), style="magenta")
+            row.append(" · " + tr("видит фото"), style="dim")
         rows.append(row)
     return items, rows
 

@@ -39,7 +39,7 @@ The list holds up to 10 models that suit this computer, the most useful first; d
 - ★ — the best for this computer;
 - "chosen", "ready" — already on the disk;
 - "↓ N GB" — downloads when chosen;
-- "newer: …" — a newer model of the same family, not smaller;
+- "outdated: you have …" — you already have a newer model of the same family and about the same size: delete the old one with `d`;
 - "knowledge …" — up to when the model knows the world. It knows nothing later unless it searches the web (`r` or the "agent searches and reads the web" option).
 
 The list comes from the GGUF models of ggml-org (the llama.cpp team's own conversions) and is refreshed daily. One exception: the Qwen4-35B-A3B GSQ-RCO Q3_K quant by [ISTA-DASLab](https://huggingface.co/ISTA-DASLab). On 30 small agent tasks it solved 28 with MTP, about two minutes a task on an RTX 4070 Laptop (8 GB, 32 GB RAM); ggml-org's Qwen4 Q4_K_M solved 28 too, but at six minutes a task. Its n-gram table (20 GiB) is read from the disk, so it needs an SSD.

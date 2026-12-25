@@ -106,7 +106,8 @@ def released(name):
 
 
 def newer(path, others):
-    """The model of others that makes path outdated: same family, released later, at least about as large."""
+    """The model of others that makes path outdated: same family, released later, about as large: from 0.8 to 2 times.
+    A model nine times larger (Qwen4 35B for Qwen3.5 4B) is no replacement on a PC that chose the small one."""
     name = Path(path).name
     mine, when, size = family(name), released(name), params(name)
     if not (mine and when and size):
@@ -116,7 +117,11 @@ def newer(path, others):
         o = Path(other).name
         if other == path or family(o) != mine or not released(o) or not params(o):
             continue
-        if released(o) > when and params(o) >= size * 0.8 and (best is None or released(o) > released(best.name)):
+        if (
+            released(o) > when
+            and size * 0.8 <= params(o) <= size * 2
+            and (best is None or released(o) > released(best.name))
+        ):
             best = Path(other)
     return best
 

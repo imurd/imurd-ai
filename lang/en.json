@@ -401,7 +401,6 @@
 "В проекте не найдено проверок: задайте их разделом «Проверка» в AGENTS.md. Страницу index.html программа проверит сама.": "No checks found in the project: set them with a \"Checks\" section in AGENTS.md. The program checks an index.html page itself.",
 "Останавливаю агента…": "Stopping the agent…",
 "Итог: ": "Result: ",
-"есть новее: {name}": "newer: {name}",
 "Номер проекта (Enter — пустая страница): ": "Project number (Enter — an empty page): ",
 "Что добавить к заданию (Enter — ничего): ": "What to add to the task (Enter — nothing): ",
 "Проверки проекта: ": "Project checks: ",
@@ -510,5 +509,6 @@
 "Для {title} нужно около {need} ГБ памяти, свободно {free:.1f} ГБ. Остановить модель чата, чтобы освободить память?": "{title} needs about {need} GB of memory, {free:.1f} GB is free. Stop the chat model to free memory?",
 "Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.": "Little memory ({free:.1f} of {need} GB): the photos will be slow.",
 "Бесплатный лимит поиска Exa исчерпан. Подождите несколько минут или впишите свой ключ Exa в settings.json: \"exa_key\": \"…\". Ключ бесплатный и без карты: dashboard.exa.ai/api-keys.": "The free limit of the Exa search is used up. Wait a few minutes or put your own Exa key in settings.json: \"exa_key\": \"…\". The key is free, no card needed: dashboard.exa.ai/api-keys.",
-"Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json. Новый ключ: dashboard.exa.ai/api-keys.": "The Exa key was refused: check \"exa_key\" in settings.json. A new key: dashboard.exa.ai/api-keys."
+"Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json. Новый ключ: dashboard.exa.ai/api-keys.": "The Exa key was refused: check \"exa_key\" in settings.json. A new key: dashboard.exa.ai/api-keys.",
+"устарела: есть {name} · удалить — d": "outdated: you have {name} · delete: d"
 }

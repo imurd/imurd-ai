@@ -150,7 +150,7 @@ def test_start_screen_lists_the_disk_first_and_marks_the_best(monkeypatch, optio
     items, rows = console.model_rows(HW, "cuda", options.model)
     assert items == [options.model, old, best]
     text = [r.plain for r in rows]
-    assert "выбрана" in text[0] and "есть новее" in text[1] and text[2].startswith("★") and "↓ 20" in text[2]
+    assert "выбрана" in text[0] and "устарела: есть" in text[1] and text[2].startswith("★") and "↓ 20" in text[2]
 
 
 @pytest.mark.parametrize("yes, removed", [(True, True), (False, False)])
