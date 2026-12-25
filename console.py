@@ -251,13 +251,16 @@ def chat_list(options, model):
     """(title, path, arguments) of every model of this program for the chat's list, the chosen one first."""
     paths = [model, *[p for p in core.models() if p != model]]
     entries, seen = [], set()
+    # One short tag at most: the chat's list shows the tags before the name, and long ones hid the names.
+    tagged = "--tags" in options.flags
+    best = best_on_disk(options) if tagged else None
     for p in paths:
         name = router.model_id(p)
         n = 2
         while name in seen:
             name, n = f"{router.model_id(p)} ({n})", n + 1
         seen.add(name)
-        labels = router.tags(p) if "--tags" in options.flags else []
+        labels = ["best"] if p == best else []
         entries.append(
             (name, p, router.model_args(p, options.args(p)) + (["--tags", ",".join(labels)] if labels else []))
         )
@@ -265,7 +268,8 @@ def chat_list(options, model):
     # plain one and the chat offers this one for photos.
     for name, p, _ in list(entries):
         if core.projector(p):
-            labels = [*router.tags(p), tr("фото")] if "--tags" in options.flags else []
+            # Plain letters: llama-server reads models.ini in the ANSI code page and spoiled "фото".
+            labels = ["photo"] if tagged else []
             entries.append(
                 (
                     name + PHOTO,
@@ -275,6 +279,14 @@ def chat_list(options, model):
                 )
             )
     return entries
+
+
+def best_on_disk(options):
+    """The recommended model for this PC when it is downloaded, else None."""
+    try:
+        return provision.local_model(hardware.recommend(options.hw, options.backend)[1])
+    except (AttributeError, KeyError, OSError):
+        return None
 
 
 # Latin letters only, as model_id: the chat sends the name in an HTTP header.

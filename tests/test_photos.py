@@ -112,3 +112,16 @@ def test_a_download_brings_the_projector_and_keeps_its_parts(monkeypatch):
     assert provision.seeing("ggml-org/m-GGUF", "other.gguf") is None
     alone = dict(repo="x/y", file="z.gguf")
     assert provision.with_projector(alone) is alone
+
+
+def test_one_short_tag_in_the_chat(monkeypatch, tmp_path):
+    best, other = tmp_path / "a" / "best.gguf", tmp_path / "b" / "other.gguf"
+    monkeypatch.setattr(core, "models", lambda: [best, other])
+    monkeypatch.setattr(core, "projector", lambda m: m.parent / "mmproj.gguf" if m == best else None)
+    monkeypatch.setattr(router, "model_args", lambda p, a, picture=False: [])
+    monkeypatch.setattr(console, "best_on_disk", lambda options: best)
+    options = types.SimpleNamespace(flags="--tags", args=lambda p: [])
+    tags = {n: a[a.index("--tags") + 1] if "--tags" in a else None for n, _, a in console.chat_list(options, best)}
+    assert list(tags.values()) == ["best", None, "photo"]
+    for tag in tags.values():
+        (tag or "").encode("ascii")

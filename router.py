@@ -58,41 +58,6 @@ def model_id(path):
     return re.sub(r" +", " ", text).strip() or "model"
 
 
-ENGLISH = None
-
-
-def english(text):
-    """The English of a text of the program (lang/en.json), else the text."""
-    global ENGLISH
-    if ENGLISH is None:
-        import i18n
-
-        ENGLISH = i18n.load("en")
-    return ENGLISH.get(text, text)
-
-
-def tags(path):
-    """What the model is for and how fresh its knowledge is, as tags under its name in the chat's list.
-    In English and plain letters: llama-server reads models.ini in the ANSI code page of Windows and spoils other
-    letters; a comma separates tags, ";" and "#" start a comment."""
-    entry = entry_of(path)
-    suits = hardware.suits(Path(path).name)
-    parts = [english(suits[0])] if suits else []
-    if entry:
-        parts += english(entry["note"]).split(" · ")
-    dates = hardware.knowledge_dates(Path(path).name)
-    if dates:
-        parts.append(f"knowledge to {dates[0]}" if dates[0] else f"knowledge date not stated (released {dates[1]})")
-    out = []
-    for part in parts:
-        part = part.replace("–", "-").replace("—", "-").replace(",", " /").replace("≈", "~")
-        part = re.sub(r"[^\x20-\x7e]|[;#\[\]]", "", part)
-        part = re.sub(r" +", " ", part).strip()
-        if part and part not in out:
-            out.append(part)
-    return out
-
-
 def context_use(log, limit=4 * 2**20):
     """How full the context window of the model loaded last is, from the router's log: {"name", "used", "ctx",
     "cut"} after its last answer, or None before one. cut: the server dropped the start of the conversation to make
@@ -180,7 +145,11 @@ def chat_settings(web):
     exa_key = str(core.CFG.get("exa_key") or "").strip()
     url = EXA + "?" + urllib.parse.urlencode({"exaApiKey": exa_key}) if exa_key else EXA
     servers = [{"id": "exa", "name": "Exa", "url": url, "enabled": bool(web)}]
-    return {"enableMcp": True, "mcpServers": json.dumps(servers)}
+    return {"enableMcp": True, "mcpServers": json.dumps(servers), "systemMessage": LANGUAGE}
+
+
+# The chat's system message, as in imurd's notes for OpenCode: Qwen4 put a Chinese word into a Russian answer.
+LANGUAGE = "Answer in the language the person writes in. Do not mix words of other languages into the answer."
 
 
 class Router:

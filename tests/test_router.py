@@ -55,16 +55,6 @@ def test_model_id_is_latin(name, model_id):
     model_id.encode("ascii")
 
 
-def test_tags_say_what_the_model_is_for():
-    tags = router.tags(Path("x/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf"))
-    assert "MoE" in tags and "knowledge date not stated (released 12.2026)" in tags
-    assert router.tags(Path("gemma-4-E4B-it-Q4_0.gguf"))[-1] == "knowledge to 01.2025"
-    for tag in tags:
-        tag.encode("ascii")
-        assert not set(tag) & set(",;#[]")
-    assert router.tags(Path("unknown.gguf")) == []
-
-
 def test_preset():
     text = router.preset([("A — chat", Path("C:/m/a.gguf"), ["-c", "8192"]), ("B", Path("b.gguf"), [])])
     assert text == "[A — chat]\nmodel = C:\\m\\a.gguf\nctx-size = 8192\n\n[B]\nmodel = b.gguf\n" or text.startswith(
@@ -161,3 +151,7 @@ def test_router_passes_chat_settings(monkeypatch, tmp_path):
     assert "mcp.exa.ai" in args[args.index("--webui-config") + 1]
     server.start(tmp_path / "llama-server.exe", [])
     assert "--webui-config" not in seen["args"]
+
+
+def test_the_chat_answers_in_the_person_s_language():
+    assert "language the person writes in" in router.chat_settings(False)["systemMessage"]

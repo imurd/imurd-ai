@@ -99,7 +99,7 @@ options.state = {"moe": True, "mtp": True, "ngram": True, "q8": True, "disk": Fa
 out = [console.short_pc(hw)] + [r.plain for r in rows] + [ui.footer(console.KEYS).plain]
 out += [t + " " + g for _, t, g in options.rows()]
 for name in [p.name for p in here] + [e["file"] for e in missing]:
-    out += [console.purpose(Path(name)), " ".join(router.tags(Path(name)))]
+    out.append(console.purpose(Path(name)))
 print("\\n".join(out))
 """
 

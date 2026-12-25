@@ -489,7 +489,6 @@
 ". Запустить их напрямую можно только с разрешения человека.": ". Running them directly needs the person's permission.",
 "Проверки прошли.": "Checks passed.",
 "Проверка не прошла, код {code}.": "A check failed, code {code}.",
-"фото": "photo",
 "видит фото": "reads photos",
 "Фото: выберите в списке «{name}», прикрепите картинку скрепкой или перетащите её в поле ввода и спросите, что на ней.": "Photos: pick \"{name}\" in the list, attach a picture with the paper clip or drop it on the input field, and ask what is in it.",
 "Модель может описывать фото, если докачать к ней файл mmproj ({gib:.1f} ГБ). Докачать?": "The model can describe photos with its mmproj file ({gib:.1f} GB). Download it?",
