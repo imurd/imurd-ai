@@ -521,5 +521,7 @@
 "защищённый файл": "a protected file",
 "нет такого файла": "no such file",
 "Не удалён {name}: {why}": "Not deleted {name}: {why}",
-"Удалён {name}": "Deleted {name}"
+"Удалён {name}": "Deleted {name}",
+"Перенести правки в {source}? [Д/н] ": "Apply the edits to {source}? [Y/n] ",
+"… и ещё строк: {n}": "… and {n} more lines"
 }

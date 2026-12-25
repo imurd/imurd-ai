@@ -438,9 +438,9 @@ def run_task(session):
         solve(session, *chosen)
 
 
-def solve(session, source, task):
+def solve(session, source, task, demo=False):
     """The task in a copy of source: the agent, then the checks of the project for up to 3 attempts, then the edits
-    after a yes."""
+    after a yes. In the demo the edits are shown line by line and Enter applies them: the project is ours."""
     import threading
 
     import packages
@@ -488,10 +488,10 @@ def solve(session, source, task):
     else:
         say(tr("Итог: ") + str(result.get("text", tr("остановлено"))))
     say(tr("Время: {m} мин · попыток: {n}", m=round((time.monotonic() - clock) / 60, 1), n=stats.get("attempts", "?")))
-    offer_changes(folder, source)
+    offer_changes(folder, source, demo)
 
 
-def offer_changes(folder, source):
+def offer_changes(folder, source, demo=False):
     stats = work.changes(folder).strip()
     if not stats:
         say(tr("Правок нет. Папка проекта не изменилась."))
@@ -499,7 +499,16 @@ def offer_changes(folder, source):
     say()
     say(tr("Правки:"))
     say(stats)
-    if ask(tr("Перенести правки в {source}? [д/Н] ", source=source)).lower() in YES:
+    if demo:
+        say()
+        for line in edited_lines(folder.parent / "changes.patch"):
+            say("  " + line)
+        say()
+    if demo:
+        apply = ask(tr("Перенести правки в {source}? [Д/н] ", source=source)).lower() not in NO
+    else:
+        apply = ask(tr("Перенести правки в {source}? [д/Н] ", source=source)).lower() in YES
+    if apply:
         target, _ = work.apply_patch(folder.parent)
         say(tr("Перенесено в ") + str(target))
         page = Path(target) / "index.html"
@@ -507,6 +516,18 @@ def offer_changes(folder, source):
             webbrowser.open(page.as_uri())
     else:
         say(tr("Не перенесено. Копия с правками: ") + str(folder))
+
+
+def edited_lines(patch, limit=40):
+    """The added and removed lines of a patch, with the file they are in: what the agent changed, without git's
+    headers."""
+    lines = []
+    for line in patch.read_text(encoding="utf8", errors="replace").splitlines():
+        if line.startswith("diff --git "):
+            lines.append(line.split(" b/", 1)[-1])
+        elif line[:1] in "+-" and not line.startswith(("+++ ", "--- ")):
+            lines.append(line)
+    return lines[:limit] + ([tr("… и ещё строк: {n}", n=len(lines) - limit)] if len(lines) > limit else [])
 
 
 def get(picked):
@@ -933,7 +954,7 @@ def offer_demo(session):
     source, task = starters.demo()
     say(tr("Учебный проект: ") + str(source))
     say(tr("Задание: ") + task)
-    solve(session, source, task)
+    solve(session, source, task, demo=True)
     say()
     say(tr("Так работает клавиша t: задание, проверки, правки после «да». Enter — работа с проектом вместе с моделью."))
     ask(tr("Нажмите Enter, чтобы продолжить."))
