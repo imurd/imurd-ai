@@ -87,8 +87,26 @@ def folder(name):
     return home() / f"{name}-{pin(name)[1][:12]}"
 
 
+def wsl():
+    """Linux in WSL: Windows programs are on its PATH too."""
+    if os.name == "nt":
+        return False
+    return "microsoft" in platform.release().lower() or Path("/proc/sys/fs/binfmt_misc/WSLInterop").exists()
+
+
+def without_windows(path):
+    """PATH without the folders of Windows drives (/mnt/c/…): in WSL they hold Windows programs, and OpenCode, Git,
+    node or python from there would run as Windows programs, in Windows folders."""
+    # Only for Linux, whose separator is ":": the checks run on Windows too, where os.pathsep is ";".
+    keep = [p for p in path.split(":") if not (len(p) > 6 and p.startswith("/mnt/") and p[5].isalpha() and p[6] == "/")]
+    return ":".join(keep)
+
+
 def activate():
-    """Adds the program's own copies to the end of PATH of this process, so the rest of the code finds them as usual."""
+    """Adds the program's own copies to the end of PATH of this process, so the rest of the code finds them as usual.
+    In WSL the folders of Windows drives are taken off it first."""
+    if wsl():
+        os.environ["PATH"] = without_windows(os.environ.get("PATH", ""))
     for name in NAMES:
         if not pin(name):
             continue
