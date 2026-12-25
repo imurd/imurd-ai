@@ -358,7 +358,7 @@ READ_ONLY = [
 ]
 
 
-def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
+def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False, live=False):
     # Edits go into the copy, OpenCode's rule keeps them inside it, and the source changes only after a yes: a question
     # for every edit protects nothing.
     access = "deny" if mode == "read" else "allow"
@@ -383,6 +383,8 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False):
     # Later rules override earlier ones, as with the protected files below.
     for command in READ_ONLY if mode == "assist" else test_commands(mode, test, checks):
         rules.append(dict(action="shell", resource=command, effect="allow"))
+    if live and mode == "assist":
+        rules.append(dict(action="shell", resource=LIVE, effect="allow"))
     for name in [*GUARDED, "LOCALAI_JOB.md", ".git/", *locked]:
         rules.append(dict(action="edit", resource=name, effect="deny"))
         if name.endswith("/"):
@@ -525,8 +527,15 @@ def reopen(folder, model, url, ctx, web=False):
     """A copy opened again for its conversation: OpenCode's config of today's model, window and web option."""
     agents = folder / "AGENTS.md"
     locked = protected(agents.read_text(encoding="utf8", errors="replace")) if agents.exists() else []
+    try:
+        source = Path((folder.parent / "source.txt").read_text(encoding="utf8").strip())
+    except OSError:
+        source = folder
+    live = freeze_checks(folder.parent, source if source.is_dir() else folder)
     (folder.parent / "opencode.json").write_text(
-        json.dumps(settings(model, url, ctx, "assist", locked=locked, web=web), ensure_ascii=False, indent=2),
+        json.dumps(
+            settings(model, url, ctx, "assist", locked=locked, web=web, live=live), ensure_ascii=False, indent=2
+        ),
         encoding="utf8",
     )
     return folder
@@ -624,9 +633,10 @@ def prepare(
             report(tr("Приёмочные проверки не написаны: ") + str(e)[:200])
         if name:
             (root / "accept.txt").write_text(rescue.summary(folder), encoding="utf8")
+    live = mode == "assist" and freeze_checks(root, folder)
     # Outside the copy: the agent can neither read nor change it. environment() points OpenCode to it.
     (root / "opencode.json").write_text(
-        json.dumps(settings(model, url, ctx, mode, test, locked, checks, web), ensure_ascii=False, indent=2),
+        json.dumps(settings(model, url, ctx, mode, test, locked, checks, web, live), ensure_ascii=False, indent=2),
         encoding="utf8",
     )
     # The task file is for the runs without a person; with one the model took it for a file of the project.
@@ -908,6 +918,49 @@ NOTES = """# imurd AI
 """
 
 
+LIVE_NOTE = """- To run the project's checks (tests, linters), run the command `imurd-check` with no arguments. imurd runs them
+  without network and personal files, and the person is not asked. Other commands that run tests need their permission.
+"""
+
+# The checks of an interactive session, run by the agent itself through one command. Only isolated: the code they run
+# was written by the model. The list is fixed when the copy is made, from the person's folder and outside the copy, so
+# the agent can change the code the checks test but not which commands run.
+LIVE = "imurd-check"
+LIVE_FILE = "live-checks.json"
+
+
+def freeze_checks(root, folder):
+    """Writes the checks of folder for imurd-check; True when there are any."""
+    checks = project_checks(folder)
+    (root / LIVE_FILE).write_text(json.dumps(checks, ensure_ascii=False), encoding="utf8")
+    return bool(checks)
+
+
+def frozen_checks(root):
+    try:
+        checks = json.loads((root / LIVE_FILE).read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return []
+    return [c for c in checks if isinstance(c, str)] if isinstance(checks, list) else []
+
+
+def live_command(root):
+    """The folder with imurd-check for PATH: a .cmd for cmd and PowerShell, a script for sh and Git Bash. Python of the
+    program with -E and the script's own path: neither PYTHONPATH nor a work.py of the copy can replace the code."""
+    bin_dir = root / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    python, script = Path(sys.executable), BASE / "imurd_check.py"
+    (bin_dir / (LIVE + ".cmd")).write_bytes(f'@"{python}" -B -E -X utf8 "{script}" "{root}"\r\n'.encode("utf8"))
+    (bin_dir / LIVE).write_bytes(
+        f'#!/bin/sh\nexec "{python.as_posix()}" -B -E -X utf8 "{script.as_posix()}" "{root.as_posix()}"\n'.encode(
+            "utf8"
+        )
+    )
+    if os.name != "nt":
+        (bin_dir / LIVE).chmod(0o755)
+    return bin_dir
+
+
 def environment(folder):
     env = os.environ.copy()
     for k in [k for k in env if k.startswith(("OPENCODE_", "LAB_"))]:
@@ -918,7 +971,8 @@ def environment(folder):
     home = folder.parent / "opencode-home"
     (home / "opencode").mkdir(parents=True, exist_ok=True)
     logs = Path(os.environ.get("IMURD_HOME") or BASE) / "logs"
-    (home / "opencode" / "AGENTS.md").write_text(NOTES.format(logs=logs), encoding="utf8")
+    live = frozen_checks(folder.parent)
+    (home / "opencode" / "AGENTS.md").write_text(NOTES.format(logs=logs) + (LIVE_NOTE if live else ""), encoding="utf8")
     # Sessions go to the history of the project, not to ~/.local/share/opencode with the person's own sessions.
     data = history(folder.parent) or home
     data.mkdir(parents=True, exist_ok=True)
@@ -934,6 +988,9 @@ def environment(folder):
         OPENCODE_TEST_HOME=str(home),
         OPENCODE_DISABLE_AUTOUPDATE="1",
     )
+    if live:
+        bin_dir = live_command(folder.parent)
+        env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
     return env
 
 
@@ -1398,8 +1455,9 @@ def link_modules_possible(root):
     return not (package.get("dependencies") or package.get("devDependencies"))
 
 
-def run_checks(checks, folder, root, name, abort, report):
-    """Runs the checks in order and stops at the first failure: (exit code, output for the agent)."""
+def run_checks(checks, folder, root, name, abort, report, only_isolated=False):
+    """Runs the checks in order and stops at the first failure: (exit code, output for the agent).
+    only_isolated: a check that cannot run isolated is skipped with a note instead of running as before."""
     modules = attach_modules(folder, root, report, abort) if any(c.startswith(NODE) for c in checks) else None
     if modules:
         # The packages must never reach git status or a patch.
@@ -1416,6 +1474,9 @@ def run_checks(checks, folder, root, name, abort, report):
             report(tr("проверка {i}/{checks} · {check}", i=i, checks=len(checks), check=check))
             args = check_args(check, root, folder)
             safe = isolated(root) and sandbox.suits(args)
+            if not safe and only_isolated:
+                outputs.append(f"$ {check}\n" + SKIPPED)
+                continue
             if not safe:
                 alone.append(check)
             code, output = execute(args, folder, root / f"{name}-check{i}.log", abort, report, 600, isolate=safe)
@@ -1428,6 +1489,40 @@ def run_checks(checks, folder, root, name, abort, report):
         return 0, "\n\n".join(outputs)
     finally:
         packages.detach(modules)
+
+
+SKIPPED = tr("Пропущена: на этой системе эта проверка не работает в песочнице. Её запустит человек.")
+
+
+def live_check(root):
+    """imurd-check: the frozen checks of the session, isolated or not at all. Prints their output, returns the code."""
+    root = Path(root)
+    checks = frozen_checks(root)
+    if not checks:
+        print(tr("У проекта нет проверок: их задаёт раздел «Проверка» в AGENTS.md."))
+        return 2
+    try:
+        if not isolated(root):
+            print(
+                tr("Песочница здесь недоступна, поэтому проверки не запущены. Команды проверок: ")
+                + "; ".join(checks)
+                + tr(". Запустить их напрямую можно только с разрешения человека.")
+            )
+            return 3
+        folder = copy_folder(root)
+        if not any(sandbox.suits(check_args(c, root, folder)) for c in checks):
+            print("\n".join(f"$ {c}\n{SKIPPED}" for c in checks))
+            return 3
+        try:
+            code, output = run_checks(checks, folder, root, "live", threading.Event(), lambda m: None, True)
+        except InterruptedError as e:
+            code, output = 1, str(e)
+    finally:
+        # The probe and the checks gave the container access to the copy: taken back after each run.
+        sandbox.release(root)
+    print(output.replace("\r\n", "\n"))
+    print(tr("Проверки прошли.") if code == 0 else tr("Проверка не прошла, код {code}.", code=code))
+    return code
 
 
 def run_steps(folder, task, steps, mode, test, abort, report, stats=None):
