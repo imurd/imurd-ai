@@ -344,6 +344,18 @@ CATALOG = [
         gpu_only=True,
         note=tr("MoE · видеокарта от 40 ГБ: целиком в ней, 4 бита вместо 3; на 8 ГБ в 5 раз медленнее Q3_K"),
     ),
+    # A niche model is never the recommended default and is not offered to download on its own: it is reached through
+    # its profile. WhiteRabbitNeo is a Qwen 2.5 Coder 7B fine-tuned on offensive and defensive security data; it does
+    # not refuse to write an exploit or analyse a vulnerability. Only for authorized testing: your own systems or a
+    # bug-bounty scope. Apache-2.0 on the GGUF repository, with the vendor's own usage restrictions on top.
+    dict(
+        repo="mitkox/WhiteRabbitNeo-2.5-Qwen-2.5-Coder-7B-Q4_0-GGUF",
+        file="whiterabbitneo-2.5-qwen-2.5-coder-7b-q4_0.gguf",
+        gib=4.13,
+        active_gib=4.13,
+        niche="security",
+        note=tr("пентест и баг-баунти · только авторизованные цели · видеокарта 8 ГБ"),
+    ),
 ]
 RESERVE_GIB = 2.5
 
@@ -454,7 +466,10 @@ def recommend(hw, backend):
     rated = [(e, *rate(e, hw, backend)) for e in CATALOG]
     ram, vram = budget(hw, backend)
     # The recommendation leaves room for at least an 8K context.
-    good = [r for r in rated if r[1] and r[2] and ram + vram * 0.9 - resident(r[0]) * 1.1 >= 2.5]
+    # A niche model (security) is never the default: it is chosen through its profile, not recommended on its own.
+    good = [
+        r for r in rated if r[1] and r[2] and not r[0].get("niche") and ram + vram * 0.9 - resident(r[0]) * 1.1 >= 2.5
+    ]
     # A gpu_only model is the best only where all of it fits in video memory with room for the context; elsewhere a
     # smaller quant of it does as well, faster.
     whole = [r for r in good if r[0].get("gpu_only") and vram and resident(r[0]) * 1.1 + 2.5 <= vram * 0.9]

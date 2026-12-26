@@ -149,6 +149,9 @@ def offer(hw, backend, extra=None):
         key = Path(e["file"]).name.lower()
         if key in seen or key in names or provision_local(e):
             continue
+        # A niche model (security) is reached through its profile, not offered among the downloads for this PC.
+        if e.get("niche"):
+            continue
         # A model a newer one on the disk replaces is not worth a download: Qwen3.6 35B beside Qwen4 35B.
         if newer(Path(e["file"]), here):
             continue

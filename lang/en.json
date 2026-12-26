@@ -567,5 +567,6 @@
 "Список {name} пуст.": "The list {name} is empty.",
 "Песочница здесь недоступна, поэтому команды не запущены.": "The sandbox is not available here, so the commands did not run.",
 "Не запущена: не больше {n} команд за раз.": "Not run: at most {n} commands at a time.",
-"(код {code})": "(code {code})"
+"(код {code})": "(code {code})",
+"пентест и баг-баунти · только авторизованные цели · видеокарта 8 ГБ": "pentest and bug bounty · authorized targets only · 8 GB video card"
 }

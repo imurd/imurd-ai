@@ -31,3 +31,14 @@ def test_recommended_by_hardware(vram, ram, file):
 )
 def test_prompt_cache_follows_ram(ram, mib):
     assert hardware.cache_ram(ram) == (mib or None)
+
+
+def test_a_niche_security_model_is_never_recommended_or_offered():
+    import shelf
+
+    wrn = next(e for e in hardware.CATALOG if e.get("niche") == "security")
+    # A tiny PC where the 4 GB model would otherwise win by size: still not the default.
+    assert hardware.recommend(pc(0, 8), "cpu")[1] is not wrn
+    assert hardware.recommend(pc(8, 32), "cuda")[1] is not wrn
+    offered = shelf.offer(pc(8, 32), "cuda")[4]
+    assert all(e.get("niche") != "security" for e in offered)
