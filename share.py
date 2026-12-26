@@ -92,6 +92,38 @@ def owner(path):
     return None
 
 
+def ours(path):
+    """Whether path is a name the program itself gave a model in LM Studio (to_lmstudio: the folder imurd/)."""
+    path = Path(path).resolve()
+    for base in lmstudio_dirs():
+        try:
+            if path.is_relative_to((base / "imurd").resolve()):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def our_names(path):
+    """The other names of the file path that the program made in LM Studio (hard links in imurd/)."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return []
+    if st.st_nlink < 2:
+        return []
+    found = []
+    for base in lmstudio_dirs():
+        for q in (base / "imurd").glob("**/*.gguf"):
+            try:
+                s = q.stat()
+            except OSError:
+                continue
+            if (s.st_dev, s.st_ino) == (st.st_dev, st.st_ino) and q.resolve() != Path(path).resolve():
+                found.append(q)
+    return found
+
+
 def lms():
     return shutil.which("lms") or next(
         (

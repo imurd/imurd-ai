@@ -983,7 +983,7 @@ def remove(session, item):
         return tr("Эта модель ещё не скачана.")
     if item == session.model:
         return tr("Выбранную модель удалить нельзя: сначала выберите другую.")
-    gib = sum(f.stat().st_size for f in storage.erasable(item)) / 2**30
+    gib = storage.freed_bytes(storage.erasable(item)) / 2**30
     if not ui.confirm(tr("Удалить {name} ({gib:.1f} ГБ) с диска?", name=router.short_name(item), gib=gib)):
         return None
     # The checks first: a refused removal leaves the model running. The router serves only the chosen model, so a

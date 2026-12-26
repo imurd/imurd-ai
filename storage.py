@@ -67,7 +67,8 @@ def removable(p, running=None):
     tabs are not read: they named models nothing in the console can change any more."""
     if p not in core.models():
         raise ValueError(tr("Файла нет на диске: перезапустите Искин, список моделей обновится."))
-    if share.owner(p):
+    # A model in LM Studio's folder belongs to LM Studio, unless the program put it there itself (imurd/).
+    if share.owner(p) and not share.ours(p):
         raise ValueError(tr("Файл принадлежит {share}. Удалите модель в этой программе.", share=share.owner(p)))
     m = core.PART.search(p.name)
     if m and m[1] != "00001":
@@ -109,15 +110,32 @@ def remove(p):
         core.save_settings()
         return 0
     files = erasable(p)
-    freed = sum(f.stat().st_size for f in files)
+    freed = freed_bytes(files)
     for f in files:
         f.unlink()
+    for f in files:
+        # An emptied folder the program made in LM Studio goes too: LM Studio would list it as a model without files.
+        if share.ours(f):
+            for folder in [f.parent, f.parent.parent]:
+                if share.ours(folder) and folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
     return freed
+
+
+def freed_bytes(files):
+    """Bytes the removal of files gives back: a file with a name left elsewhere (a hard link) frees nothing."""
+    seen = {}
+    for f in files:
+        st = f.stat()
+        seen.setdefault((st.st_dev, st.st_ino), [st.st_size, st.st_nlink, 0])[2] += 1
+    return sum(size for size, links, names in seen.values() if names >= links)
 
 
 def erasable(p):
     """Files that go with the model p: its parts, and its projector when no other model is left to use it."""
     files = core.parts(p)
+    # The names the program gave the same file in LM Studio go with it: else the space is not freed.
+    files = [*files, *[q for f in files for q in share.our_names(f) if q not in files]]
     proj = core.projector(p)
     if proj:
         others = [
