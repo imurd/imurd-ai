@@ -384,7 +384,8 @@ class Session:
         entries = chat_list(self.options, self.model)
         chat = router.chat_settings(self.options.state["web"]) if "--webui-config" in self.options.flags else None
         # imurd's chat page in place of llama.cpp's, unless settings.json says "webchat": "llama".
-        page = webchat.prepare(entries[0][0], router.LANGUAGE, PHOTO) if webchat.wanted() else None
+        web = self.options.state["web"]
+        page = webchat.prepare(entries[0][0], router.LANGUAGE, PHOTO, web) if webchat.wanted() else None
         start_router(self.server, self.exe, entries, entries[0][0], chat, page)
         self.model_id = entries[0][0]
         self.ctx = router.context(self.model_id)
@@ -745,10 +746,9 @@ def chat(session):
             note += " " + tr(
                 "Фото: прикрепите плюсом, вставьте или перетащите в поле ввода, модель для фото выберется сама."
             )
-        if session.options.state["web"]:
-            note += " " + tr(
-                'Поиска в интернете в этом чате пока нет. Чат llama.cpp с поиском Exa: "webchat": "llama" в settings.json.'
-            )
+        note += " " + tr(
+            "Поиск в интернете: кнопка «Интернет» под полем ввода, модель сама ищет через Exa. Запросы уходят в Exa и на сайты."
+        )
         return note
     note = tr("Чат открыт в браузере: {url}. Модель меняется в списке над полем ввода.", url=core.URL)
     if core.projector(session.model):

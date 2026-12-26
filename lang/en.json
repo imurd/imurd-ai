@@ -558,5 +558,5 @@
 "Кладу фото на новый фон…": "Putting the photos on the new background…",
 "Чат открыт в браузере: {url}. Разговоры хранятся в этом браузере, модель меняется под полем ввода.": "The chat is open in the browser: {url}. Conversations are kept in this browser; the model is changed below the input field.",
 "Фото: прикрепите плюсом, вставьте или перетащите в поле ввода, модель для фото выберется сама.": "Photos: attach with the plus, paste or drop them into the input field; the model for photos is picked by itself.",
-"Поиска в интернете в этом чате пока нет. Чат llama.cpp с поиском Exa: \"webchat\": \"llama\" в settings.json.": "This chat has no web search yet. llama.cpp's chat with Exa search: \"webchat\": \"llama\" in settings.json."
+"Поиск в интернете: кнопка «Интернет» под полем ввода, модель сама ищет через Exa. Запросы уходят в Exa и на сайты.": "Web search: the “Web” button under the input field, the model searches through Exa itself. The queries go to Exa and to the sites."
 }

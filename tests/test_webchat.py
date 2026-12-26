@@ -16,7 +16,8 @@ def test_the_page_is_copied_with_the_settings_of_this_start(monkeypatch, tmp_pat
     monkeypatch.setattr(webchat.i18n, "LANG", "en")
     (tmp_path / "webchat-page").mkdir()
     (tmp_path / "webchat-page" / "old.js").write_text("left from an older version")
-    folder = webchat.prepare("Qwen4 35B", "Answer in the person's language.", " (photo)")
+    monkeypatch.setitem(webchat.core.CFG, "exa_key", " key-1 ")
+    folder = webchat.prepare("Qwen4 35B", "Answer in the person's language.", " (photo)", web=True)
     assert (
         folder == tmp_path / "webchat-page" and (folder / "index.html").is_file() and not (folder / "old.js").exists()
     )
@@ -27,6 +28,8 @@ def test_the_page_is_copied_with_the_settings_of_this_start(monkeypatch, tmp_pat
         "system": "Answer in the person's language.",
         "model": "Qwen4 35B",
         "photo": " (photo)",
+        "web": True,
+        "exaKey": "key-1",
     }
 
 

@@ -2,7 +2,7 @@
 // OpenAI API on the same address. No build step and no internet: the libraries are in vendor/.
 "use strict";
 
-const CFG = Object.assign({ lang: "ru", system: "", model: "", photo: " (photo)" }, window.IMURD || {});
+const CFG = Object.assign({ lang: "ru", system: "", model: "", photo: " (photo)", web: false, exaKey: "" }, window.IMURD || {});
 const TEXT = {
   ru: {
     new: "＋ Новый разговор", search: "Поиск по разговорам", today: "Сегодня", yesterday: "Вчера", week: "За неделю",
@@ -12,9 +12,15 @@ const TEXT = {
     thinking: "Размышляет…", stopped: "Остановлено.", noModels: "Сервер не отвечает: запустите чат из imurd (клавиша c).",
     photoModel: "Для фото выбрана модель {m}.", noPhoto: "Эта модель не читает фото: в imurd нужна модель с файлом mmproj.",
     hint: "Enter — отправить, Shift+Enter — новая строка. Всё работает на этом компьютере.",
+    hintWeb: "Enter — отправить, Shift+Enter — новая строка. Поиск в интернете включён: запросы уходят в Exa.",
     theme: { auto: "Тема: как в системе", light: "Тема: светлая", dark: "Тема: тёмная" },
     tokens: "{n} ток. · {s} ток/с", error: "Ошибка: ", attach: "Прикрепить фото", hide: "Скрыть список",
     show: "Показать список", send: "Отправить", stop: "Остановить",
+    web: "Интернет", webOn: "Поиск в интернете включён: модель сама ищет через Exa, запросы и адреса страниц уходят туда.",
+    webOff: "Поиск в интернете выключен: всё остаётся на этом компьютере.", searched: "Искал: «{q}»",
+    read: "Читал: {u}", steps: "Интернет: {n}", offline: "Нет связи с поиском Exa: нужен интернет.",
+    limit: "Бесплатный лимит поиска Exa исчерпан. Подождите несколько минут или впишите свой ключ Exa в settings.json: \"exa_key\". Ключ бесплатный: dashboard.exa.ai/api-keys.",
+    badKey: "Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json.",
   },
   en: {
     new: "＋ New chat", search: "Search chats", today: "Today", yesterday: "Yesterday", week: "This week",
@@ -24,9 +30,15 @@ const TEXT = {
     stopped: "Stopped.", noModels: "The server does not answer: open the chat from imurd (key c).",
     photoModel: "Model {m} picked for the photo.", noPhoto: "This model does not read photos: imurd needs a model with its mmproj file.",
     hint: "Enter to send, Shift+Enter for a new line. Everything runs on this computer.",
+    hintWeb: "Enter to send, Shift+Enter for a new line. Web search is on: the queries go to Exa.",
     theme: { auto: "Theme: system", light: "Theme: light", dark: "Theme: dark" },
     tokens: "{n} tok · {s} tok/s", error: "Error: ", attach: "Attach a photo", hide: "Hide the list",
     show: "Show the list", send: "Send", stop: "Stop",
+    web: "Web", webOn: "Web search is on: the model searches through Exa itself, the queries and page addresses go there.",
+    webOff: "Web search is off: everything stays on this computer.", searched: "Searched: “{q}”",
+    read: "Read: {u}", steps: "Web: {n}", offline: "No connection to Exa search: the internet is needed.",
+    limit: "Exa's free search limit is used up. Wait a few minutes or put your own Exa key in settings.json: \"exa_key\". The key is free: dashboard.exa.ai/api-keys.",
+    badKey: "The Exa key did not work: check \"exa_key\" in settings.json.",
   },
 };
 const T = TEXT[CFG.lang] || TEXT.en;
@@ -63,7 +75,7 @@ const store = {
   del(id) { return this.run("readwrite", (s) => s.delete(id)); },
 };
 
-const state = { chats: [], chat: null, models: [], busy: null, images: [] };
+const state = { chats: [], chat: null, models: [], busy: null, images: [], web: CFG.web };
 
 // Markdown: marked, then DOMPurify; links open beside the chat.
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
@@ -187,6 +199,7 @@ function fillMessage(view, m, i) {
       d.append(el("summary", "", m.done || m.content ? T.think : T.thinking), el("div", "", m.reasoning));
       view.append(d);
     }
+    if (m.steps && m.steps.length) view.append(stepsView(m.steps));
     const body = el("div", "body");
     markdown(body, m.content);
     if (!m.done) body.classList.add("cursor");
@@ -242,7 +255,113 @@ function photoModel(id) {
   if (id.endsWith(CFG.photo)) return id;
   return state.models.includes(id + CFG.photo) ? id + CFG.photo : null;
 }
-function note(text) { $("note").textContent = text || T.hint; }
+function note(text) { $("note").textContent = text || (state.web ? T.hintWeb : T.hint); }
+
+// What the model did on the web: folded like the thinking, its sources as links.
+function stepsView(steps) {
+  const d = el("details", "steps");
+  d.append(el("summary", "", say("steps", { n: steps.map((s) => s.query ? "«" + s.query + "»" : s.url).join(", ") })));
+  for (const s of steps) {
+    const row = el("div", "step");
+    row.append(el("div", "what", s.query ? say("searched", { q: s.query }) : say("read", { u: s.url })));
+    if (s.error) row.append(el("div", "error", s.error));
+    for (const src of s.sources || []) {
+      const a = el("a", "", src.title || src.url);
+      a.href = src.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.title = src.url;
+      row.append(a);
+    }
+    d.append(row);
+  }
+  return d;
+}
+
+// Web search through Exa's MCP server, which answers browsers itself (Access-Control-Allow-Origin: *).
+const EXA = "https://mcp.exa.ai/mcp";
+const TOOLS = [
+  { type: "function", function: {
+    name: "web_search", description: "Search the web. Returns pages with their title, URL, date and highlights.",
+    parameters: { type: "object", properties: { query: { type: "string", description: "What to search for" } }, required: ["query"] },
+  } },
+  { type: "function", function: {
+    name: "web_fetch", description: "Read the text of one web page by its URL.",
+    parameters: { type: "object", properties: { url: { type: "string", description: "The page's URL" } }, required: ["url"] },
+  } },
+];
+const ROUNDS = 6; // searches and readings in one answer; the last round answers without tools
+const KEEP = 8000; // characters of one result for the model, its context is small
+async function exa(tool, args, signal) {
+  const headers = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+  if (CFG.exaKey) headers["x-api-key"] = CFG.exaKey;
+  let raw;
+  try {
+    const r = await fetch(EXA, {
+      method: "POST", headers, signal,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } }),
+    });
+    raw = await r.text();
+    if (r.status === 429) throw new Error(T.limit);
+    if (r.status === 401) throw new Error(T.badKey);
+  } catch (e) {
+    if (e.name === "AbortError" || e.message === T.limit || e.message === T.badKey) throw e;
+    throw new Error(T.offline);
+  }
+  // A JSON body or server-sent events with one.
+  for (const chunk of [raw, ...raw.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim())]) {
+    let reply;
+    try { reply = JSON.parse(chunk); } catch { continue; }
+    const result = reply.result || {};
+    const text = reply.error ? String(reply.error.message || reply.error)
+      : (result.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    if (reply.error || result.isError) {
+      if (/rate limit|\b429\b/i.test(text)) throw new Error(T.limit);
+      if (/\b401\b|invalid api key/i.test(text)) throw new Error(T.badKey);
+      throw new Error("Exa: " + text.slice(0, 300));
+    }
+    return text;
+  }
+  throw new Error("Exa: " + raw.slice(0, 200));
+}
+// Exa's result list: blocks split by "---", each with Title: and URL:.
+function sources(text) {
+  const found = [];
+  for (const block of text.split(/\n\s*---\s*\n/)) {
+    const url = block.match(/^URL:\s*(\S+)/m);
+    if (!url) continue;
+    const title = block.match(/^Title:\s*(.+)$/m);
+    found.push({ url: url[1], title: title ? title[1].trim() : url[1] });
+  }
+  return found;
+}
+// One call of the model: the step for the person, the text for the model.
+async function runTool(call, signal) {
+  let args = {};
+  try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* the model's broken arguments */ }
+  const step = call.function.name === "web_fetch" ? { url: String(args.url || "") } : { query: String(args.query || "") };
+  try {
+    if (call.function.name === "web_fetch") {
+      if (!/^https?:\/\//.test(step.url)) throw new Error("web_fetch needs a full http(s) URL");
+      const text = await exa("web_fetch_exa", { urls: [step.url], maxCharacters: KEEP }, signal);
+      step.sources = [{ url: step.url, title: (text.match(/^Title:\s*(.+)$/m) || [])[1] || step.url }];
+      return { step, text: text.slice(0, KEEP) };
+    }
+    if (call.function.name !== "web_search" || !step.query) throw new Error("unknown tool or empty query");
+    const text = await exa("web_search_exa", { query: step.query, numResults: 5 }, signal);
+    step.sources = sources(text);
+    return { step, text: text.slice(0, KEEP) };
+  } catch (e) {
+    if (e.name === "AbortError") throw e;
+    step.error = e.message;
+    return { step, text: "Error: " + e.message };
+  }
+}
+function webSystem() {
+  return "Today is " + new Date().toISOString().slice(0, 10) + ". You can search the web with web_search and read a page with "
+    + "web_fetch: use them for recent facts, news, prices, versions or anything you are not sure of. Cite the pages you used "
+    + "as Markdown links. Do not search for what you know well.";
+}
 
 // Sending and the streamed answer.
 async function send(text) {
@@ -261,8 +380,9 @@ async function send(text) {
   renderTitle();
   await answer(chat.messages.length);
 }
-function apiMessages(messages) {
-  const out = CFG.system ? [{ role: "system", content: CFG.system }] : [];
+function apiMessages(messages, web) {
+  const system = [CFG.system, web ? webSystem() : ""].filter(Boolean).join("\n\n");
+  const out = system ? [{ role: "system", content: system }] : [];
   for (const m of messages) {
     if (m.role === "user" && m.images && m.images.length) {
       out.push({ role: "user", content: [
@@ -304,38 +424,20 @@ async function answer(at) {
     });
   };
   try {
-    const r = await fetch("/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model, messages: apiMessages(chat.messages.slice(0, at)), stream: true }),
-      signal: control.signal,
-    });
-    if (!r.ok) {
-      const body = await r.text();
-      let text = body;
-      try { text = JSON.parse(body).error.message; } catch { /* the plain text */ }
-      throw new Error(text || r.status + " " + r.statusText);
-    }
-    const reader = r.body.getReader();
-    const decoder = new TextDecoder();
-    let rest = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      rest += decoder.decode(value, { stream: true });
-      const lines = rest.split("\n");
-      rest = lines.pop();
-      for (const line of lines) {
-        if (!line.startsWith("data:")) continue;
-        const data = line.slice(5).trim();
-        if (!data || data === "[DONE]") continue;
-        const chunk = JSON.parse(data);
-        const delta = (chunk.choices && chunk.choices[0] && chunk.choices[0].delta) || {};
-        if (delta.reasoning_content) m.reasoning += delta.reasoning_content;
-        if (delta.content) m.content += delta.content;
-        if (chunk.timings && chunk.timings.predicted_n) {
-          m.stats = { n: chunk.timings.predicted_n, s: chunk.timings.predicted_per_second.toFixed(1) };
-        }
+    const web = state.web;
+    const history = apiMessages(chat.messages.slice(0, at), web);
+    for (let round = 1; ; round++) {
+      const body = { model, messages: history, stream: true };
+      if (web && round < ROUNDS) body.tools = TOOLS;
+      const calls = await stream(body, m, draw, control.signal);
+      if (!calls.length || round >= ROUNDS) break;
+      // The model's calls, then their results: for the model only, the person sees the steps.
+      history.push({ role: "assistant", content: m.content, tool_calls: calls });
+      m.content = "";
+      for (const call of calls) {
+        const done = await runTool(call, control.signal);
+        (m.steps = m.steps || []).push(done.step);
+        history.push({ role: "tool", tool_call_id: call.id, content: done.text });
         draw();
       }
     }
@@ -351,6 +453,49 @@ async function answer(at) {
   await store.put(chat);
   if (state.chat === chat) { cancelAnimationFrame(drawn); fillMessage(view, m, at); }
   renderList();
+}
+// One streamed reply of llama-server: text and thinking into m, the tool calls it asked for returned.
+async function stream(body, m, draw, signal) {
+  const r = await fetch("/v1/chat/completions", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (!r.ok) {
+    const text = await r.text();
+    let message = text;
+    try { message = JSON.parse(text).error.message; } catch { /* the plain text */ }
+    throw new Error(message || r.status + " " + r.statusText);
+  }
+  const calls = [];
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    rest += decoder.decode(value, { stream: true });
+    const lines = rest.split("\n");
+    rest = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      const chunk = JSON.parse(data);
+      const delta = (chunk.choices && chunk.choices[0] && chunk.choices[0].delta) || {};
+      if (delta.reasoning_content) m.reasoning += delta.reasoning_content;
+      if (delta.content) m.content += delta.content;
+      for (const t of delta.tool_calls || []) {
+        const call = (calls[t.index || 0] = calls[t.index || 0] || { id: "", type: "function", function: { name: "", arguments: "" } });
+        if (t.id) call.id = t.id;
+        if (t.function && t.function.name) call.function.name += t.function.name;
+        if (t.function && t.function.arguments) call.function.arguments += t.function.arguments;
+      }
+      if (chunk.timings && chunk.timings.predicted_n) {
+        m.stats = { n: chunk.timings.predicted_n, s: chunk.timings.predicted_per_second.toFixed(1) };
+      }
+      draw();
+    }
+  }
+  return calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || "call" + i }));
 }
 // A model whose thinking came inside the text (<think>…</think>) rather than apart.
 function splitThinking(m) {
@@ -407,7 +552,6 @@ async function start() {
   $("show-side").title = T.show;
   $("send").title = T.send;
   $("stop").title = T.stop;
-  note();
   applyTheme(localStorage.getItem("imurd.theme") || "auto");
   $("theme").onclick = () => {
     const order = ["auto", "light", "dark"];
@@ -420,6 +564,19 @@ async function start() {
   $("new-chat").onclick = () => openChat(null);
   $("search").oninput = renderList;
   $("model").onchange = () => localStorage.setItem("imurd.model", $("model").value);
+  // The web switch: imurd's web option gives the first value, then the person's own choice in this browser.
+  const kept = localStorage.getItem("imurd.web");
+  if (kept) state.web = kept === "on";
+  const web = (on) => {
+    state.web = on;
+    $("web").classList.toggle("on", on);
+    $("web").title = on ? T.webOn : T.webOff;
+    $("web").setAttribute("aria-pressed", on);
+  };
+  $("web").textContent = "🌐 " + T.web;
+  web(state.web);
+  note();
+  $("web").onclick = () => { web(!state.web); localStorage.setItem("imurd.web", state.web ? "on" : "off"); note(); };
   const input = $("input");
   const grow = () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; };
   input.oninput = grow;

@@ -104,7 +104,7 @@ The report is shown on screen and, after a yes, saved into the project folder as
 
 The question and the page addresses go to Exa. When the web option is off, the program asks before the first research. The model sometimes slips in a word of another language; check the facts against the links.
 
-**Exa key.** Without a key Exa limits the number of requests: when the limit runs out, the program asks to wait a few minutes. Your own free key (no card) lifts the limit: create it at dashboard.exa.ai/api-keys and put it in `settings.json`: `"exa_key": "…"`. Research, OpenCode's search and the browser chat use it. The chat takes it on its first visit; if the chat was opened before, add the key in the chat's settings, MCP.
+**Exa key.** Without a key Exa limits the number of requests: when the limit runs out, the program asks to wait a few minutes. Your own free key (no card) lifts the limit: create it at dashboard.exa.ai/api-keys and put it in `settings.json`: `"exa_key": "…"`. Research, OpenCode's search and the browser chat use it. imurd's chat takes it at each opening (llama.cpp's chat on its first visit only, later the key goes in its settings, MCP).
 
 ## Chat in the browser (`c`)
 
@@ -114,7 +114,9 @@ Conversations are kept only in this browser, on this computer. Models are switch
 
 **Photos.** Models marked "reads photos" in the list describe pictures: what is in a photo, the text on it, the error on a screenshot. Attach a picture with the plus, paste it or drop it on the input field: the chat switches to the model's "(photo)" entry by itself. The plain entry takes no pictures, but OpenCode is faster on it: the picture file (mmproj) takes video memory, and on 8 GB text is about 20 % slower with it. When a downloaded model lacks this file, opening the chat offers to download it (0.5–1 GB). The ISTA Qwen4 gets the file of the same model from ggml-org.
 
-**Web search** is not in this chat yet. llama.cpp's own chat searches with Exa: put `"webchat": "llama"` in `settings.json` and open the chat again. There the model searches and reads pages itself and asks "Allow once" or "Deny" before each request. The requests go from the browser straight to Exa; do not allow one that holds personal data. Search is turned on and off in that chat's settings, MCP.
+**Web search.** The "🌐 Web" button under the input field. When it is on, the model decides itself whether to search: fresh news, prices, program versions it searches with Exa and reads the pages it needs (up to five searches and readings per answer), what it knows well it answers at once. What it searched and which pages it found shows in the folded "Web" line above the answer, the sources as links. The queries and page addresses go from the browser straight to Exa: keep search off for conversations with personal data. The button starts as the "agent searches and reads the web" option, then the browser remembers your choice. Small models search worse: if the model does not search, ask it plainly "search the web for…".
+
+llama.cpp's former chat comes back with `"webchat": "llama"` in `settings.json`.
 
 ## A checked task (`t`)
 
