@@ -165,3 +165,42 @@ def test_the_sandbox_gives_node_its_flags_only_where_node_knows_them(monkeypatch
     assert env["NODE_OPTIONS"] == " ".join([*work.sandbox.NODE_FLAGS, "--max-old-space-size=512"])
     monkeypatch.setattr(work.sandbox, "node_version", lambda env=None: (20, 11))
     assert "NODE_OPTIONS" not in work.sandbox.environment({}, tmp_path)
+
+
+def test_imurd_run_comes_with_the_sandbox_and_edits_only():
+    assert "imurd-run" in allowed(work.settings("m", "http://x", 32768, "assist", live=True))
+    assert "imurd-run" not in allowed(work.settings("m", "http://x", 32768, "assist"))
+    assert "imurd-run" not in allowed(work.settings("m", "http://x", 32768, "read", live=True))
+
+
+def test_imurd_run_runs_the_listed_commands_isolated_and_only_five(monkeypatch, tmp_path, capsys):
+    root = tmp_path / "run"
+    folder = root / "project"
+    folder.mkdir(parents=True)
+    ran = []
+    monkeypatch.setattr(work, "isolated", lambda root: True)
+    monkeypatch.setattr(work.sandbox, "suits", lambda args, folder=None: "vite" not in str(args))
+    monkeypatch.setattr(work.sandbox, "release", lambda root: ran.append("released"))
+
+    def execute(args, folder, log, abort, report, timeout, isolate=False):
+        ran.append((str(args), timeout, isolate))
+        return (1 if "fail" in str(args) else 0), "out"
+
+    monkeypatch.setattr(work, "execute", execute)
+    lines = ['python -c "print(1)"', "# a comment", "", "npx vite build", "python fail.py", "a", "b", "c"]
+    (folder / ".imurd-run").write_text("\n".join(lines), encoding="utf8")
+    assert work.run_listed(root) == 3
+    out = capsys.readouterr().out
+    assert [r[1:] for r in ran[:-1]] == [(120, True)] * 4 and ran[-1] == "released"
+    assert "Пропущена" in out and "не больше 5" in out and "(код 1)" in out
+    assert not (folder / ".imurd-run").exists() and work.run_listed(root) == 2
+
+
+def test_imurd_run_runs_nothing_without_the_sandbox(monkeypatch, tmp_path, capsys):
+    folder = tmp_path / "run" / "project"
+    folder.mkdir(parents=True)
+    (folder / ".imurd-run").write_text('python -c "print(1)"', encoding="utf8")
+    monkeypatch.setattr(work, "isolated", lambda root: False)
+    monkeypatch.setattr(work, "execute", lambda *a, **k: pytest.fail("ran without the sandbox"))
+    monkeypatch.setattr(work.sandbox, "release", lambda root: None)
+    assert work.run_listed(tmp_path / "run") == 3 and "недоступна" in capsys.readouterr().out

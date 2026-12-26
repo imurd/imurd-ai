@@ -562,5 +562,10 @@
 "Подходящих этому ПК моделей для скачивания сейчас нет.": "There are no models to download that suit this PC now.",
 "Скачать модель · подобраны по памяти этого ПК": "Download a model · picked by the memory of this PC",
 "＋ Скачать другую модель…": "＋ Download another model…",
-"подходящих этому ПК: {n}": "suiting this PC: {n}"
+"подходящих этому ПК: {n}": "suiting this PC: {n}",
+"Нет списка {name}: впишите в него команды, по одной в строке.": "No list {name}: write the commands into it, one per line.",
+"Список {name} пуст.": "The list {name} is empty.",
+"Песочница здесь недоступна, поэтому команды не запущены.": "The sandbox is not available here, so the commands did not run.",
+"Не запущена: не больше {n} команд за раз.": "Not run: at most {n} commands at a time.",
+"(код {code})": "(code {code})"
 }

@@ -386,7 +386,9 @@ def settings(model, url, ctx, mode, test="no", locked=(), checks=(), web=False, 
     # Later rules override earlier ones, as with the protected files below. With imurd-check a job runs the tests
     # isolated through it, not as the commands themselves with the person's rights.
     tests = [] if live else test_commands(mode, test, checks)
-    for command in [*READ_ONLY, *tests, *([LIVE] if live else []), *([RM] if access == "allow" else [])]:
+    # imurd-run with the checks: the same sandbox, for the commands the agent writes itself.
+    own = [LIVE, *([RUN] if access == "allow" else [])] if live else []
+    for command in [*READ_ONLY, *tests, *own, *([RM] if access == "allow" else [])]:
         rules.append(dict(action="shell", resource=command, effect="allow"))
     for name in [*GUARDED, "LOCALAI_JOB.md", ".git/", *locked]:
         rules.append(dict(action="edit", resource=name, effect="deny"))
@@ -988,6 +990,62 @@ RM_NOTE = """- To delete files of the project, write their paths relative to the
 RM = "imurd-rm"
 RM_LIST = ".imurd-delete"
 
+RUN_NOTE = """- To run any other command (python -c "...", a script of the project, node), write it into the file `.imurd-run`,
+  one command per line, at most 5, then run the command `imurd-run` with no arguments. imurd runs them in the copy
+  without network and personal files, up to 2 minutes each, and prints their output. Other commands are refused.
+"""
+
+# Commands the model writes itself: python -c, a script of the project, node. They run like the checks, isolated or not
+# at all; the lines come in a file of the copy for the same reason as with imurd-rm.
+RUN = "imurd-run"
+RUN_LIST = ".imurd-run"
+RUN_MAX = 5
+RUN_SECONDS = 120
+
+
+def run_listed(root):
+    """imurd-run: runs the commands listed in .imurd-run of the copy in the sandbox, then deletes the list. Prints their
+    output; returns the first non-zero code, 3 where the sandbox is not available."""
+    root = Path(root)
+    folder = copy_folder(root)
+    listing = folder / RUN_LIST
+    if not listing.is_file() or listing.is_symlink():
+        print(tr("Нет списка {name}: впишите в него команды, по одной в строке.", name=RUN_LIST))
+        return 2
+    commands = [c.strip() for c in listing.read_text(encoding="utf8", errors="replace").splitlines()]
+    commands = [c for c in commands if c and not c.startswith("#")]
+    listing.unlink()
+    if not commands:
+        print(tr("Список {name} пуст.", name=RUN_LIST))
+        return 2
+    out, code = [], 0
+    try:
+        if not isolated(root):
+            print(tr("Песочница здесь недоступна, поэтому команды не запущены."))
+            return 3
+        for i, command in enumerate(commands, 1):
+            if i > RUN_MAX:
+                out.append(f"$ {command}\n" + tr("Не запущена: не больше {n} команд за раз.", n=RUN_MAX))
+                code = code or 2
+                continue
+            args = check_args(command, root, folder)
+            if not sandbox.suits(args, folder):
+                out.append(f"$ {command}\n{SKIPPED}")
+                code = code or 3
+                continue
+            try:
+                rc, text = execute(
+                    args, folder, root / f"run{i}.log", threading.Event(), lambda m: None, RUN_SECONDS, isolate=True
+                )
+            except InterruptedError as e:
+                rc, text = 1, str(e)
+            out.append(f"$ {command}\n{text.rstrip()}\n" + tr("(код {code})", code=rc))
+            code = code or rc
+    finally:
+        sandbox.release(root)
+    print("\n\n".join(out).replace("\r\n", "\n"))
+    return code
+
 
 def remove_listed(root):
     """imurd-rm: deletes the files listed in .imurd-delete of the copy, then the list. Only files inside the copy, not
@@ -1050,7 +1108,7 @@ def live_command(root):
     bin_dir = root / "bin"
     bin_dir.mkdir(exist_ok=True)
     python, script = Path(sys.executable), BASE / "imurd_check.py"
-    for name, extra in [(LIVE, ""), (RM, " --rm")]:
+    for name, extra in [(LIVE, ""), (RM, " --rm"), (RUN, " --run")]:
         (bin_dir / (name + ".cmd")).write_bytes(
             f'@"{python}" -B -E -X utf8 "{script}"{extra} "{root}"\r\n'.encode("utf8")
         )
@@ -1064,13 +1122,13 @@ def live_command(root):
     return bin_dir
 
 
-def may_remove(root):
-    """Whether the OpenCode config of the run allows imurd-rm (not in the read-only mode)."""
+def may_remove(root, command=RM):
+    """Whether the OpenCode config of the run allows command: imurd-rm (not in the read-only mode), imurd-run."""
     try:
         rules = json.loads((root / "opencode.json").read_text(encoding="utf8")).get("permissions", [])
     except (OSError, ValueError):
         return False
-    return any(r.get("resource") == RM and r.get("effect") == "allow" for r in rules)
+    return any(r.get("resource") == command and r.get("effect") == "allow" for r in rules)
 
 
 def core_cfg():
@@ -1092,7 +1150,11 @@ def environment(folder):
     live = frozen_checks(folder.parent)
     remove = may_remove(folder.parent)
     (home / "opencode" / "AGENTS.md").write_text(
-        NOTES.format(logs=logs) + (LIVE_NOTE if live else "") + (RM_NOTE if remove else ""), encoding="utf8"
+        NOTES.format(logs=logs)
+        + (LIVE_NOTE if live else "")
+        + (RUN_NOTE if live and may_remove(folder.parent, RUN) else "")
+        + (RM_NOTE if remove else ""),
+        encoding="utf8",
     )
     # Sessions go to the history of the project, not to ~/.local/share/opencode with the person's own sessions.
     data = history(folder.parent) or home
