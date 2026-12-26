@@ -770,9 +770,15 @@ def photo(session):
     key = choose_cutout()
     if key is None:
         return None
+    kind, value = choose_background()
+    if kind == "back":
+        return None
+    if kind == "error":
+        return value
+    background = None if kind == "none" else (kind, value)
     model = cutout.MODELS[key]
     where = Path(answer).expanduser()
-    folder = (where if where.is_dir() else where.parent) / tr("без фона")
+    folder = (where if where.is_dir() else where.parent) / (tr("с новым фоном") if background else tr("без фона"))
     typed = ask(tr("Куда сохранить (Enter — {folder}): ", folder=folder)).strip().strip('"')
     folder = Path(typed).expanduser() if typed else folder
     if not cutout.ready(key):
@@ -815,7 +821,9 @@ def photo(session):
             )
         )
     with ui.spinner(tr("Убираю фон…")) as update:
-        done = cutout.remove(files, key, update, folder=folder)
+        done = cutout.remove(files, key, update, folder=folder, background=background)
+    if background:
+        return tr("Готово: {n} фото с новым фоном в {folder}", n=len(done), folder=folder)
     return tr("Готово: {n} фото без фона в {folder}", n=len(done), folder=folder)
 
 
@@ -845,6 +853,41 @@ def choose_cutout():
     title = Text(tr("Фото без фона · модель"), style="bold cyan")
     action, index = ui.choose(title, rows, PHOTO_KEYS, {"enter": "take", "q": "back"}, keys.index(cutout.DEFAULT))
     return keys[index] if action == "take" else None
+
+
+def choose_background():
+    """The background of the result, with arrows: transparent (a PNG, as before), white, a colour typed, the photo's
+    own background blurred, or another picture. (kind, value); ("back", None) to go back, ("error", text) for a colour
+    or a picture that is not one."""
+    import cutout
+
+    kinds = ["none", "white", "color", "blur", "picture"]
+    rows = [
+        Text("  " + tr("прозрачный · PNG")),
+        Text("  " + tr("белый · JPG")),
+        Text("  " + tr("свой цвет · JPG")),
+        Text("  " + tr("размытый фон самого фото · JPG")),
+        Text("  " + tr("другое фото как фон · JPG")),
+    ]
+    title = Text(tr("Фото без фона · новый фон"), style="bold cyan")
+    keys = [("↑↓", tr("фон")), ("Enter", tr("выбрать")), ("q", tr("назад"))]
+    action, index = ui.choose(title, rows, keys, {"enter": "take", "q": "back"})
+    if action != "take":
+        return "back", None
+    kind = kinds[index]
+    if kind == "white":
+        return "color", (255, 255, 255)
+    if kind == "color":
+        typed = ask(tr("Цвет: #RRGGBB, R,G,B или имя по-английски (например #F2F2F2, 240,240,240, lightgray): "))
+        rgb = cutout.color(typed)
+        return ("color", rgb) if rgb else ("error", tr("Не понял цвет: ") + typed.strip())
+    if kind == "picture":
+        typed = ask(tr("Фото для фона (вставьте путь): ")).strip().strip('"')
+        picture = Path(typed).expanduser()
+        if not (picture.is_file() and picture.suffix.lower() in cutout.PICTURES):
+            return "error", tr("Нет такого фото: ") + typed
+        return "picture", picture
+    return kind, None
 
 
 def offer_photos(session):

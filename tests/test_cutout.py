@@ -28,7 +28,7 @@ class Model:
 
 
 def test_photos_of_a_folder_skip_the_results(tmp_path):
-    for name in ["a.jpg", "b.PNG", "notes.txt", "a-no-bg.png"]:
+    for name in ["a.jpg", "b.PNG", "notes.txt", "a-no-bg.png", "a-new-bg.jpg"]:
         (tmp_path / name).write_bytes(b"x")
     assert [p.name for p in cutout.photos(tmp_path)] == ["a.jpg", "b.PNG"]
     assert cutout.photos(tmp_path / "a.jpg") == [tmp_path / "a.jpg"]
@@ -130,7 +130,7 @@ def test_the_chat_model_can_make_room(monkeypatch, screen):
     monkeypatch.setattr(console.psutil, "virtual_memory", lambda: types.SimpleNamespace(available=3 * 2**30))
     monkeypatch.setattr(console.ui, "confirm", lambda text, default=False: screen.asked.append(text) or True)
     done = []
-    monkeypatch.setattr(cutout, "remove", lambda files, key, report, folder: done.append(files) or files)
+    monkeypatch.setattr(cutout, "remove", lambda files, key, report, folder, background: done.append(files) or files)
     answers(monkeypatch, str(screen.folder), "")
     assert "1" in console.photo(screen.session)
     assert screen.session.stopped == [1] and "7" in screen.asked[0]
@@ -142,7 +142,9 @@ def test_the_photos_go_into_their_own_folder(monkeypatch, screen, typed, where):
     monkeypatch.setattr(cutout, "ready", lambda key: True)
     monkeypatch.setattr(console.psutil, "virtual_memory", lambda: types.SimpleNamespace(available=64 * 2**30))
     folders = []
-    monkeypatch.setattr(cutout, "remove", lambda files, key, report, folder: folders.append(folder) or files)
+    monkeypatch.setattr(
+        cutout, "remove", lambda files, key, report, folder, background: folders.append(folder) or files
+    )
     answers(monkeypatch, str(screen.folder / "p.jpg"), str(screen.folder / typed) if typed else "")
     assert str(screen.folder / where) in console.photo(screen.session) and folders == [screen.folder / where]
 
@@ -154,3 +156,93 @@ def test_the_result_lands_in_the_folder_and_never_replaces_a_file(tmp_path):
     out.mkdir()
     (out / "p-no-bg.png").write_bytes(b"x")
     assert cutout.target(photo, out) == out / "p-no-bg-2.png"
+
+
+@pytest.mark.parametrize(
+    "typed, rgb",
+    [
+        ("#102030", (16, 32, 48)),
+        ("102030", (16, 32, 48)),
+        ("240, 240, 240", (240, 240, 240)),
+        ("white", (255, 255, 255)),
+    ],
+)
+def test_a_colour_as_a_person_types_it(typed, rgb):
+    assert cutout.color(typed) == rgb
+
+
+@pytest.mark.parametrize("typed", ["", "зелёный", "300,0,0", "#12345", "1,2"])
+def test_not_a_colour(typed):
+    assert cutout.color(typed) is None
+
+
+def test_the_object_on_a_new_colour(tmp_path):
+    photo = tmp_path / "p.png"
+    Image.new("RGB", (200, 100), (200, 30, 30)).save(photo)
+    [out] = cutout.remove([photo], "birefnet", lambda m: None, Model(), background=("color", (16, 32, 48)))
+    assert out == tmp_path / "p-new-bg.jpg"
+    with Image.open(out) as img:
+        assert img.format == "JPEG" and img.mode == "RGB" and img.size == (200, 100)
+        # JPEG keeps colours within a few levels.
+        assert all(abs(a - b) <= 4 for a, b in zip(img.getpixel((20, 50)), (200, 30, 30), strict=True))
+        assert all(abs(a - b) <= 4 for a, b in zip(img.getpixel((180, 50)), (16, 32, 48), strict=True))
+
+
+def test_the_photo_blurred_and_another_picture_as_backgrounds(tmp_path):
+    photo = Image.new("RGB", (300, 200), (0, 0, 0))
+    photo.paste((255, 255, 255), (0, 0, 150, 200))
+    blurred = cutout.backdrop(photo, photo.size, ("blur", None))
+    assert blurred.size == (300, 200) and 0 < blurred.getpixel((150, 100))[0] < 255
+    other = tmp_path / "beach.jpg"
+    Image.new("RGB", (1000, 1000), (10, 120, 200)).save(other)
+    filled = cutout.backdrop(photo, photo.size, ("picture", other))
+    assert filled.size == (300, 200) and all(
+        abs(a - b) <= 4 for a, b in zip(filled.getpixel((5, 5)), (10, 120, 200), strict=True)
+    )
+
+
+def pick(monkeypatch, *indexes):
+    """The model, then the background, picked with the arrows."""
+    it = iter(indexes)
+    monkeypatch.setattr(console.ui, "choose", lambda *a, **k: ("take", next(it)))
+
+
+def test_a_colour_goes_to_its_own_folder(monkeypatch, screen):
+    monkeypatch.setattr(cutout, "ready", lambda key: True)
+    monkeypatch.setattr(console.psutil, "virtual_memory", lambda: types.SimpleNamespace(available=64 * 2**30))
+    calls = []
+    monkeypatch.setattr(
+        cutout, "remove", lambda files, key, report, folder, background: calls.append((folder, background)) or files
+    )
+    it = iter([str(screen.folder / "p.jpg"), "#102030", ""])
+    monkeypatch.setattr(console, "ask", lambda prompt="": next(it))
+    pick(monkeypatch, 1, 2)
+    said = console.photo(screen.session)
+    assert calls == [(screen.folder / "с новым фоном", ("color", (16, 32, 48)))] and "с новым фоном" in said
+
+
+@pytest.mark.parametrize("index, typed, says", [(2, "серо-буро", "Не понял цвет"), (4, "gone.jpg", "Нет такого фото")])
+def test_a_wrong_colour_or_picture_is_said_and_nothing_runs(monkeypatch, screen, index, typed, says):
+    monkeypatch.setattr(cutout, "remove", lambda *a, **k: pytest.fail("ran"))
+    it = iter([str(screen.folder / "p.jpg"), typed])
+    monkeypatch.setattr(console, "ask", lambda prompt="": next(it))
+    pick(monkeypatch, 0, index)
+    assert says in console.photo(screen.session)
+
+
+def test_back_from_the_background_list(monkeypatch, screen):
+    monkeypatch.setattr(console, "ask", lambda prompt="": str(screen.folder))
+    choices = iter([("take", 0), ("back", 0)])
+    monkeypatch.setattr(console.ui, "choose", lambda *a, **k: next(choices))
+    assert console.photo(screen.session) is None and screen.asked == []
+
+
+def test_the_blurred_background_has_no_glow_of_the_object(tmp_path):
+    """A white object on black: next to it the blurred background stays black, as the photo was."""
+    photo = tmp_path / "p.png"
+    img = Image.new("RGB", (200, 100), (0, 0, 0))
+    img.paste((255, 255, 255), (0, 0, 100, 100))
+    img.save(photo)
+    [out] = cutout.remove([photo], "birefnet", lambda m: None, Model(), background=("blur", None))
+    with Image.open(out) as result:
+        assert max(result.getpixel((110, 50))) <= 6 and min(result.getpixel((20, 50))) >= 250

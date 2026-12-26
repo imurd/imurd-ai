@@ -1,6 +1,7 @@
 """Photos without the background: the models of rembg (RMBG 2.0 of BRIA by default, BiRefNet lite) with rembg's own
 steps, on onnxruntime, without rembg and its 345 MB of dependencies. Everything runs on this computer: the photos go
-nowhere. The result is a PNG with a transparent background beside each photo; the photo itself does not change."""
+nowhere. The result is a PNG with a transparent background beside each photo, or a JPEG on a new background (a colour,
+the photo's own background blurred, another picture); the photo itself does not change."""
 
 from pathlib import Path
 
@@ -38,6 +39,8 @@ MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
 PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 SUFFIX = "-no-bg"
+# A photo on a new background: a JPEG, as shops and profiles take it.
+NEW = "-new-bg"
 
 
 def folder():
@@ -72,20 +75,57 @@ def photos(where):
         return [where] if where.suffix.lower() in PICTURES else []
     if where.is_dir():
         return sorted(
-            p for p in where.iterdir() if p.is_file() and p.suffix.lower() in PICTURES and not p.stem.endswith(SUFFIX)
+            p
+            for p in where.iterdir()
+            if p.is_file() and p.suffix.lower() in PICTURES and not p.stem.endswith((SUFFIX, NEW))
         )
     return []
 
 
-def target(photo, folder=None):
-    """photo-no-bg.png in folder, beside the photo without one; an existing file is never replaced."""
+def target(photo, folder=None, suffix=SUFFIX, ext=".png"):
+    """photo-no-bg.png (or photo-new-bg.jpg) in folder, beside the photo without one; an existing file is never
+    replaced."""
     folder = Path(folder) if folder else photo.parent
-    out = folder / (photo.stem + SUFFIX + ".png")
+    out = folder / (photo.stem + suffix + ext)
     n = 2
     while out.exists():
-        out = folder / f"{photo.stem}{SUFFIX}-{n}.png"
+        out = folder / f"{photo.stem}{suffix}-{n}{ext}"
         n += 1
     return out
+
+
+def color(text):
+    """A colour typed by a person: #RRGGBB, RRGGBB, R,G,B or an English name (white, lightgray); None when it is not
+    one."""
+    from PIL import ImageColor
+
+    text = text.strip()
+    if len(text) == 6 and all(c in "0123456789abcdefABCDEF" for c in text):
+        text = "#" + text
+    if text.count(",") == 2:
+        try:
+            rgb = tuple(int(x) for x in text.split(","))
+        except ValueError:
+            return None
+        return rgb if all(0 <= x <= 255 for x in rgb) else None
+    try:
+        return ImageColor.getrgb(text)[:3]
+    except ValueError:
+        return None
+
+
+def backdrop(photo, size, background, mask=None):
+    """The new background of a photo, of its size: ("color", (r, g, b)), ("blur", None) — the photo's own background
+    blurred, or ("picture", path) — another picture filling the frame, cut to its proportions. mask: the object, white."""
+    from PIL import Image, ImageOps
+
+    kind, value = background
+    if kind == "color":
+        return Image.new("RGB", size, value)
+    if kind == "blur":
+        return blurred(photo.convert("RGB"), mask)
+    with Image.open(value) as opened:
+        return ImageOps.fit(ImageOps.exif_transpose(opened).convert("RGB"), size, Image.Resampling.LANCZOS)
 
 
 def tensor(img):
@@ -115,6 +155,25 @@ def mask(raw, size, sigmoid):
     return Image.fromarray((pred * 255).astype("uint8"), mode="L").resize(size, Image.Resampling.LANCZOS)
 
 
+def blurred(photo, mask=None):
+    """The background of the photo blurred without the object: a blur of the whole photo spread the object's colours
+    around it as a glow. Each pixel is the average of the background near it only (the object weighs nothing)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    radius = max(photo.size) / 30
+    if mask is None:
+        return photo.filter(ImageFilter.GaussianBlur(radius))
+    # Pillow blurs only 8-bit pictures: the background premultiplied by its weight, and the weight, blurred apart.
+    weight = 1 - np.asarray(mask, dtype=np.float32) / 255
+    rgb = (np.asarray(photo, dtype=np.float32) * weight[..., None]).round().astype("uint8")
+    blur = ImageFilter.GaussianBlur(radius)
+    top = np.asarray(Image.fromarray(rgb, mode="RGB").filter(blur), dtype=np.float32)
+    w = np.asarray(Image.fromarray((weight * 255).round().astype("uint8"), mode="L").filter(blur), dtype=np.float32)
+    out = top * 255 / np.maximum(w, 1)[..., None]
+    return Image.fromarray(np.clip(out, 0, 255).astype("uint8"), mode="RGB")
+
+
 def session(key):
     import onnxruntime as ort
 
@@ -127,9 +186,9 @@ def session(key):
     return ort.InferenceSession(str(path(key)), options, providers=["CPUExecutionProvider"])
 
 
-def remove(files, key, report, run=None, folder=None):
+def remove(files, key, report, run=None, folder=None, background=None):
     """Writes each photo without its background into folder (made when missing), beside it without one; returns the
-    new files. run: the model, for tests."""
+    new files. background: a new one (see backdrop), the photo then a JPEG on it. run: the model, for tests."""
     from PIL import Image, ImageOps
 
     run = run or session(key)
@@ -142,8 +201,13 @@ def remove(files, key, report, run=None, folder=None):
         with Image.open(photo) as opened:
             img = ImageOps.exif_transpose(opened).convert("RGBA")
         m = mask(run.run(None, {name: tensor(img)})[0], img.size, MODELS[key]["sigmoid"])
-        result = Image.composite(img, Image.new("RGBA", img.size, 0), m)
-        dest = target(photo, folder)
-        result.save(dest)
+        if background:
+            result = Image.composite(img.convert("RGB"), backdrop(img, img.size, background, m), m)
+            dest = target(photo, folder, NEW, ".jpg")
+            result.save(dest, quality=95)
+        else:
+            result = Image.composite(img, Image.new("RGBA", img.size, 0), m)
+            dest = target(photo, folder)
+            result.save(dest)
         out.append(dest)
     return out

@@ -138,6 +138,12 @@ The model is picked with the arrows, Enter to choose. The models of [rembg](http
 
 A model is downloaded once, after a yes. It removes the background; it does not redraw or enhance the photo.
 
+After the model comes the background, with the arrows too:
+- **transparent**: a PNG, as above;
+- **white**, **a colour of your own** (`#F2F2F2`, `240,240,240` or a name such as `lightgray`), **the photo's own background, blurred** or **another picture** (it fills the frame, cut to its proportions): a JPG `name-new-bg.jpg` in a folder "new background".
+
+The new background is put in without AI: the person or the object stays as in the photo, nothing is drawn.
+
 ## Files
 
 - `settings.json` — the settings; made from `settings.example.json`.

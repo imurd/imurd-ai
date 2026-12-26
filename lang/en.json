@@ -541,5 +541,18 @@
 "скачана": "downloaded",
 "скачать {mb:.0f} МБ": "download {mb:.0f} MB",
 "Фото без фона · модель": "Photos without the background · model",
-"выбрать": "choose"
+"выбрать": "choose",
+"Готово: {n} фото с новым фоном в {folder}": "Done: {n} photos on a new background in {folder}",
+"Фото без фона · новый фон": "Photos without the background · new background",
+"с новым фоном": "new background",
+"фон": "background",
+"Цвет: #RRGGBB, R,G,B или имя по-английски (например #F2F2F2, 240,240,240, lightgray): ": "Colour: #RRGGBB, R,G,B or a name (for example #F2F2F2, 240,240,240, lightgray): ",
+"Не понял цвет: ": "Not a colour: ",
+"Фото для фона (вставьте путь): ": "Picture for the background (paste its path): ",
+"Нет такого фото: ": "No such picture: ",
+"прозрачный · PNG": "transparent · PNG",
+"белый · JPG": "white · JPG",
+"свой цвет · JPG": "a colour of your own · JPG",
+"размытый фон самого фото · JPG": "the photo's own background, blurred · JPG",
+"другое фото как фон · JPG": "another picture as the background · JPG"
 }
