@@ -767,60 +767,71 @@ def photo(session):
     files = cutout.photos(Path(answer).expanduser())
     if not files:
         return tr("Нет фото JPG, PNG, WebP, BMP или TIFF: ") + answer
-    key = choose_cutout()
-    if key is None:
-        return None
-    kind, value = choose_background()
+    # Photos without their background already (the results of f, a PNG from elsewhere) take their own transparency:
+    # no model, no download.
+    ready = [cutout.cut(f) for f in files]
+    key = None
+    if not all(ready):
+        key = choose_cutout()
+        if key is None:
+            return None
+    # Transparent is nothing new for photos cut already; their own background is gone, nothing to blur.
+    kind, value = choose_background(transparent=not all(ready), blur=not any(ready))
     if kind == "back":
         return None
     if kind == "error":
         return value
     background = None if kind == "none" else (kind, value)
-    model = cutout.MODELS[key]
     where = Path(answer).expanduser()
-    folder = (where if where.is_dir() else where.parent) / (tr("с новым фоном") if background else tr("без фона"))
+    here = where if where.is_dir() else where.parent
+    # From the folder "no background" the new one goes beside it, not into it.
+    if all(ready) and here.name == tr("без фона"):
+        here = here.parent
+    folder = here / (tr("с новым фоном") if background else tr("без фона"))
     typed = ask(tr("Куда сохранить (Enter — {folder}): ", folder=folder)).strip().strip('"')
     folder = Path(typed).expanduser() if typed else folder
-    if not cutout.ready(key):
-        if not model["free"]:
+    if key:
+        model = cutout.MODELS[key]
+        if not cutout.ready(key):
+            if not model["free"]:
+                say(
+                    tr(
+                        "Лицензия RMBG 2.0 (BRIA, CC BY-NC 4.0): только некоммерческое использование. Для работы на заказ, магазина или рекламы нужна лицензия BRIA или модель 2."
+                    )
+                )
+            if not ui.confirm(
+                tr(
+                    "Скачать {title} ({mb:.0f} МБ)? Один раз, нужен интернет.",
+                    title=model["title"],
+                    mb=model["size"] / 2**20,
+                ),
+                True,
+            ):
+                return None
+            with ui.spinner(tr("Скачиваю {name}…", name=model["title"])) as update:
+                cutout.fetch(key, update)
+        free = psutil.virtual_memory().available / 2**30
+        if free < model["need_gib"] and session.server.alive():
+            if ui.confirm(
+                tr(
+                    "Для {title} нужно около {need} ГБ памяти, свободно {free:.1f} ГБ. Остановить модель чата, чтобы освободить память?",
+                    title=model["title"],
+                    need=model["need_gib"],
+                    free=free,
+                ),
+                True,
+            ):
+                session.stop()
+                free = psutil.virtual_memory().available / 2**30
+        if free < model["need_gib"]:
             say(
                 tr(
-                    "Лицензия RMBG 2.0 (BRIA, CC BY-NC 4.0): только некоммерческое использование. Для работы на заказ, магазина или рекламы нужна лицензия BRIA или модель 2."
+                    "Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.",
+                    free=free,
+                    need=model["need_gib"],
                 )
             )
-        if not ui.confirm(
-            tr(
-                "Скачать {title} ({mb:.0f} МБ)? Один раз, нужен интернет.",
-                title=model["title"],
-                mb=model["size"] / 2**20,
-            ),
-            True,
-        ):
-            return None
-        with ui.spinner(tr("Скачиваю {name}…", name=model["title"])) as update:
-            cutout.fetch(key, update)
-    free = psutil.virtual_memory().available / 2**30
-    if free < model["need_gib"] and session.server.alive():
-        if ui.confirm(
-            tr(
-                "Для {title} нужно около {need} ГБ памяти, свободно {free:.1f} ГБ. Остановить модель чата, чтобы освободить память?",
-                title=model["title"],
-                need=model["need_gib"],
-                free=free,
-            ),
-            True,
-        ):
-            session.stop()
-            free = psutil.virtual_memory().available / 2**30
-    if free < model["need_gib"]:
-        say(
-            tr(
-                "Памяти мало ({free:.1f} из {need} ГБ): фото будут обрабатываться медленно.",
-                free=free,
-                need=model["need_gib"],
-            )
-        )
-    with ui.spinner(tr("Убираю фон…")) as update:
+    with ui.spinner(tr("Убираю фон…") if key else tr("Кладу фото на новый фон…")) as update:
         done = cutout.remove(files, key, update, folder=folder, background=background)
     if background:
         return tr("Готово: {n} фото с новым фоном в {folder}", n=len(done), folder=folder)
@@ -855,20 +866,21 @@ def choose_cutout():
     return keys[index] if action == "take" else None
 
 
-def choose_background():
+def choose_background(transparent=True, blur=True):
     """The background of the result, with arrows: transparent (a PNG, as before), white, a colour typed, the photo's
     own background blurred, or another picture. (kind, value); ("back", None) to go back, ("error", text) for a colour
-    or a picture that is not one."""
+    or a picture that is not one. transparent, blur: whether those are offered (not for photos cut already)."""
     import cutout
 
-    kinds = ["none", "white", "color", "blur", "picture"]
-    rows = [
-        Text("  " + tr("прозрачный · PNG")),
-        Text("  " + tr("белый · JPG")),
-        Text("  " + tr("свой цвет · JPG")),
-        Text("  " + tr("размытый фон самого фото · JPG")),
-        Text("  " + tr("другое фото как фон · JPG")),
+    offered = [
+        ("none", tr("прозрачный · PNG"), transparent),
+        ("white", tr("белый · JPG"), True),
+        ("color", tr("свой цвет · JPG"), True),
+        ("blur", tr("размытый фон самого фото · JPG"), blur),
+        ("picture", tr("другое фото как фон · JPG"), True),
     ]
+    kinds = [k for k, _, on in offered if on]
+    rows = [Text("  " + text) for _, text, on in offered if on]
     title = Text(tr("Фото без фона · новый фон"), style="bold cyan")
     keys = [("↑↓", tr("фон")), ("Enter", tr("выбрать")), ("q", tr("назад"))]
     action, index = ui.choose(title, rows, keys, {"enter": "take", "q": "back"})

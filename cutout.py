@@ -3,6 +3,7 @@ steps, on onnxruntime, without rembg and its 345 MB of dependencies. Everything 
 nowhere. The result is a PNG with a transparent background beside each photo, or a JPEG on a new background (a colour,
 the photo's own background blurred, another picture); the photo itself does not change."""
 
+import re
 from pathlib import Path
 
 import core
@@ -69,27 +70,52 @@ def fetch(key, report):
 
 
 def photos(where):
-    """The photos to process: the file, or the pictures of the folder without the results of earlier runs."""
+    """The photos to process: the file, or the pictures of the folder without the results of earlier runs beside their
+    photos. A folder of results alone (the folder "no background") gives them: they go on a new background."""
     where = Path(where)
     if where.is_file():
         return [where] if where.suffix.lower() in PICTURES else []
-    if where.is_dir():
-        return sorted(
-            p
-            for p in where.iterdir()
-            if p.is_file() and p.suffix.lower() in PICTURES and not p.stem.endswith((SUFFIX, NEW))
-        )
-    return []
+    if not where.is_dir():
+        return []
+    pictures = sorted(p for p in where.iterdir() if p.is_file() and p.suffix.lower() in PICTURES)
+    stems = {p.stem.lower() for p in pictures}
+    return [p for p in pictures if not (result(p) and base(p).lower() in stems)]
+
+
+def result(photo):
+    """Whether the file is a result of the program: name-no-bg.png, name-new-bg.jpg, name-no-bg-2.png and so on."""
+    return re.search(f"({SUFFIX}|{NEW})(-\\d+)?$", photo.stem) is not None
+
+
+def base(photo):
+    """The name of the photo a result came from."""
+    return re.sub(f"({SUFFIX}|{NEW})(-\\d+)?$", "", photo.stem)
+
+
+def cut(photo):
+    """Whether the picture already has a transparent background: a channel of transparency with some pixels see-through.
+    Such a photo needs no model: its transparency is the mask."""
+    from PIL import Image
+
+    try:
+        with Image.open(photo) as img:
+            return ("A" in img.getbands() or "transparency" in img.info) and img.convert("RGBA").getchannel(
+                "A"
+            ).getextrema()[0] < 255
+    except OSError:
+        return False
 
 
 def target(photo, folder=None, suffix=SUFFIX, ext=".png"):
     """photo-no-bg.png (or photo-new-bg.jpg) in folder, beside the photo without one; an existing file is never
     replaced."""
     folder = Path(folder) if folder else photo.parent
-    out = folder / (photo.stem + suffix + ext)
+    # A result on a new background is named after the photo it came from: cat-new-bg.jpg, not cat-no-bg-new-bg.jpg.
+    stem = base(photo)
+    out = folder / (stem + suffix + ext)
     n = 2
     while out.exists():
-        out = folder / f"{photo.stem}{suffix}-{n}{ext}"
+        out = folder / f"{stem}{suffix}-{n}{ext}"
         n += 1
     return out
 
@@ -188,11 +214,11 @@ def session(key):
 
 def remove(files, key, report, run=None, folder=None, background=None):
     """Writes each photo without its background into folder (made when missing), beside it without one; returns the
-    new files. background: a new one (see backdrop), the photo then a JPEG on it. run: the model, for tests."""
+    new files. background: a new one (see backdrop), the photo then a JPEG on it. A photo with a transparent background
+    already takes its transparency as the mask, without the model; the model is loaded only for the others. run: the
+    model, for tests."""
     from PIL import Image, ImageOps
 
-    run = run or session(key)
-    name = run.get_inputs()[0].name
     out = []
     if folder:
         Path(folder).mkdir(parents=True, exist_ok=True)
@@ -200,7 +226,11 @@ def remove(files, key, report, run=None, folder=None, background=None):
         report(tr("Фото {i}/{n} · {name}", i=i, n=len(files), name=photo.name))
         with Image.open(photo) as opened:
             img = ImageOps.exif_transpose(opened).convert("RGBA")
-        m = mask(run.run(None, {name: tensor(img)})[0], img.size, MODELS[key]["sigmoid"])
+        if cut(photo):
+            m = img.getchannel("A")
+        else:
+            run = run or session(key)
+            m = mask(run.run(None, {run.get_inputs()[0].name: tensor(img)})[0], img.size, MODELS[key]["sigmoid"])
         if background:
             result = Image.composite(img.convert("RGB"), backdrop(img, img.size, background, m), m)
             dest = target(photo, folder, NEW, ".jpg")

@@ -246,3 +246,60 @@ def test_the_blurred_background_has_no_glow_of_the_object(tmp_path):
     [out] = cutout.remove([photo], "birefnet", lambda m: None, Model(), background=("blur", None))
     with Image.open(out) as result:
         assert max(result.getpixel((110, 50))) <= 6 and min(result.getpixel((20, 50))) >= 250
+
+
+def cut_photo(path, size=(200, 100)):
+    """A photo without its background: the left half red and opaque, the right half see-through."""
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.paste((200, 30, 30, 255), (0, 0, size[0] // 2, size[1]))
+    img.save(path)
+    return path
+
+
+def test_which_pictures_are_cut_already(tmp_path):
+    assert cutout.cut(cut_photo(tmp_path / "a.png"))
+    Image.new("RGBA", (10, 10), (1, 2, 3, 255)).save(tmp_path / "opaque.png")
+    Image.new("RGB", (10, 10)).save(tmp_path / "plain.jpg")
+    (tmp_path / "broken.png").write_bytes(b"x")
+    assert not any(cutout.cut(tmp_path / n) for n in ["opaque.png", "plain.jpg", "broken.png", "gone.png"])
+
+
+def test_a_cut_photo_takes_its_own_transparency_without_the_model(monkeypatch, tmp_path):
+    monkeypatch.setattr(cutout, "session", lambda key: pytest.fail("the model was loaded"))
+    photo = cut_photo(tmp_path / "cat-no-bg.png")
+    [out] = cutout.remove([photo], None, lambda m: None, folder=tmp_path / "new", background=("color", (16, 32, 48)))
+    assert out == tmp_path / "new" / "cat-new-bg.jpg"
+    with Image.open(out) as img:
+        assert all(abs(a - b) <= 4 for a, b in zip(img.getpixel((20, 50)), (200, 30, 30), strict=True))
+        assert all(abs(a - b) <= 4 for a, b in zip(img.getpixel((180, 50)), (16, 32, 48), strict=True))
+
+
+def test_a_folder_of_results_alone_gives_them(tmp_path):
+    for name in ["a-no-bg.png", "b-no-bg-2.png"]:
+        (tmp_path / name).write_bytes(b"x")
+    assert [p.name for p in cutout.photos(tmp_path)] == ["a-no-bg.png", "b-no-bg-2.png"]
+    (tmp_path / "a.jpg").write_bytes(b"x")
+    assert [p.name for p in cutout.photos(tmp_path)] == ["a.jpg", "b-no-bg-2.png"]
+
+
+def test_photos_cut_already_skip_the_model_list(monkeypatch, tmp_path):
+    cuts = tmp_path / "без фона"
+    cuts.mkdir()
+    cut_photo(cuts / "p-no-bg.png")
+    monkeypatch.setattr(console, "say", lambda text="": None)
+    monkeypatch.setattr(cutout, "ready", lambda key: pytest.fail("the model was checked"))
+    lists, calls = [], []
+
+    def choose(title, rows, *a, **k):
+        lists.append([r.plain.strip() for r in rows])
+        return "take", 0
+
+    monkeypatch.setattr(console.ui, "choose", choose)
+    monkeypatch.setattr(
+        cutout, "remove", lambda files, key, report, folder, background: calls.append((key, folder)) or files
+    )
+    it = iter([str(cuts), ""])
+    monkeypatch.setattr(console, "ask", lambda prompt="": next(it))
+    said = console.photo(types.SimpleNamespace(server=types.SimpleNamespace(alive=lambda: False)))
+    assert len(lists) == 1 and not any("PNG" in r or "размытый" in r for r in lists[0])
+    assert calls == [(None, tmp_path / "с новым фоном")] and "с новым фоном" in said

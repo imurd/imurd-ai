@@ -144,6 +144,8 @@ After the model comes the background, with the arrows too:
 
 The new background is put in without AI: the person or the object stays as in the photo, nothing is drawn.
 
+Photos without their background already (a PNG with transparency, from the folder "no background" for example) go straight onto the new background: no model is needed or downloaded, a fraction of a second per photo. For them the list has no "transparent" and no "blurred" background: their own background is gone.
+
 ## Files
 
 - `settings.json` — the settings; made from `settings.example.json`.
