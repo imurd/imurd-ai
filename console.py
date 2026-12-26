@@ -980,7 +980,7 @@ def offer_photos(session):
 
 def remove(session, item):
     if not isinstance(item, Path):
-        return tr("Эта модель ещё не скачана.")
+        return tr("Эта модель не скачана — удалять нечего.")
     if item == session.model:
         return tr("Выбранную модель удалить нельзя: сначала выберите другую.")
     gib = storage.freed_bytes(storage.erasable(item)) / 2**30
@@ -1117,11 +1117,19 @@ def switch_build(session, exe):
     session.options = Options(session.hw, exe, session.model, session.backend)
 
 
+def near(items, at):
+    """The downloaded model closest to the row at, the one below first: where the cursor stays after a removal."""
+    order = sorted(range(len(items)), key=lambda i: (abs(i - at), i < at))
+    return next((i for i in order if isinstance(items[i], Path)), 0)
+
+
 def start_screen(session):
     note = None
+    stay = None
     while True:
         items, rows = model_rows(session.hw, session.backend, session.model)
-        index = items.index(session.model) if session.model in items else 0
+        index = near(items, stay) if stay is not None else items.index(session.model) if session.model in items else 0
+        stay = None
         # The version, its commit and the folder of the program: which copy of imurd runs is seen at once.
         title = Text(f"{core.NAME} {core.VERSION}", style="bold cyan")
         title.append("".join(" · " + x for x in (core.commit(), str(core.ROOT)) if x), style="dim")
@@ -1147,6 +1155,7 @@ def start_screen(session):
                 return
             if action == "delete":
                 note = remove(session, item)
+                stay = index
                 continue
             if action == "photo":
                 note = photo(session)

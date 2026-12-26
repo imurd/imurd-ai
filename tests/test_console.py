@@ -203,11 +203,20 @@ def test_old_files_of_the_window_do_not_block_a_delete(monkeypatch, tmp_path):
     console.storage.removable(model)
 
 
+def test_after_a_removal_the_cursor_stays_on_a_downloaded_model_nearby(tmp_path):
+    a, b, c = tmp_path / "a.gguf", tmp_path / "b.gguf", tmp_path / "c.gguf"
+    offer = {"file": "x.gguf", "gib": 1}
+    # The removed row was 2: the list now has c there; a row to download is skipped for the next downloaded one.
+    assert console.near([a, b, c, offer], 2) == 2
+    assert console.near([a, b, offer, offer], 2) == 1
+    assert console.near([a, offer, offer, c], 1) == 0
+
+
 def test_delete_refuses_the_chosen_and_not_downloaded(monkeypatch, options, tmp_path):
     session = session_for(options, tmp_path, [])
     monkeypatch.setattr(console.storage, "remove", lambda p: pytest.fail("removed"))
     assert "нельзя" in console.remove(session, options.model)
-    assert "не скачана" in console.remove(session, {"file": "x.gguf", "gib": 1})
+    assert "удалять нечего" in console.remove(session, {"file": "x.gguf", "gib": 1})
 
 
 def test_take_downloads_after_yes_and_switches(monkeypatch, options, tmp_path):

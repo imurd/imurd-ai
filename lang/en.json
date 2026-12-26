@@ -409,7 +409,6 @@
 "без видеокарты": "no graphics card",
 "ОЗУ {gib:.0f} ГБ": "RAM {gib:.0f} GB",
 "Папка проекта:": "Project folder:",
-"Эта модель ещё не скачана.": "This model is not downloaded yet.",
 "модель": "model",
 "код в OpenCode": "code in OpenCode",
 "чат в браузере": "chat in the browser",
@@ -558,5 +557,6 @@
 "Другие разговоры этого проекта — в списке Искина по Enter. В OpenCode не переключайте их через /sessions: правки уйдут в другую копию.": "Other conversations of this project are in Iskin's list on Enter. Do not switch them in OpenCode with /sessions: the edits would go to another copy.",
 "Показать, как работает Искин? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут.": "See how Iskin works? The agent fixes a bug in a demo project and the program checks its work with tests, about 2 minutes.",
 "Файла нет на диске: перезапустите Искин, список моделей обновится.": "The file is not on the disk: start Iskin again, the list of models is refreshed.",
-"Искин": "Iskin"
+"Искин": "Iskin",
+"Эта модель не скачана — удалять нечего.": "This model is not downloaded: there is nothing to delete."
 }
