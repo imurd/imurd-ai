@@ -36,7 +36,10 @@ def test_the_page_is_copied_with_the_settings_of_this_start(monkeypatch, tmp_pat
 def test_the_page_s_source_survives_a_home_in_the_program_folder(monkeypatch):
     """The home folder is the program's own by default: the copy must not land on the source and remove it."""
     monkeypatch.setattr(webchat.core, "HOME", webchat.SOURCE.parent)
-    monkeypatch.setattr(webchat.shutil, "rmtree", lambda path: pytest.fail("removed " + str(path)))
+    # The program folder may hold a real webchat-page from a start of imurd: only the source must not go.
+    monkeypatch.setattr(
+        webchat.shutil, "rmtree", lambda path: path == webchat.SOURCE and pytest.fail("removed the source")
+    )
     monkeypatch.setattr(webchat.shutil, "copytree", lambda src, dst: None)
     monkeypatch.setattr(webchat.core.Path, "write_bytes", lambda self, data: None)
     assert webchat.prepare("m", "", " (photo)") != webchat.SOURCE
@@ -79,3 +82,11 @@ def test_the_libraries_are_the_files_their_list_names():
     assert len(rows) == 5
     for name, digest in rows:
         assert hashlib.sha256((webchat.SOURCE / "vendor" / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_every_element_the_script_looks_up_is_on_the_page():
+    """app.js finds its elements by id: one missing from index.html breaks the page at its start."""
+    script = (webchat.SOURCE / "app.js").read_text(encoding="utf8")
+    page = (webchat.SOURCE / "index.html").read_text(encoding="utf8")
+    used = set(re.findall(r'\$\("([\w-]+)"\)', script)) | set(re.findall(r'\["([\w-]+)", "\w+"\]', script))
+    assert used and sorted(i for i in used if f'id="{i}"' not in page) == []

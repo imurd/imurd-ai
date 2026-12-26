@@ -116,6 +116,8 @@ Conversations are kept only in this browser, on this computer. Models are switch
 
 **Web search.** The "🌐 Web" button under the input field. When it is on, the model decides itself whether to search: fresh news, prices, program versions it searches with Exa and reads the pages it needs (up to five searches and readings per answer), what it knows well it answers at once. What it searched and which pages it found shows in the folded "Web" line above the answer, the sources as links. The queries and page addresses go from the browser straight to Exa: keep search off for conversations with personal data. The button starts as the "agent searches and reads the web" option, then the browser remembers your choice. Small models search worse: if the model does not search, ask it plainly "search the web for…".
 
+**The panel on the right**, as Claude's artifacts. When the model writes a page, a game, an SVG picture or a Markdown document, the answer shows a card in place of the code, and the panel opens on the right: the page runs right in it. The "Code" tab shows the text, ⧉ copies, ⤓ downloads the file (`.html`, `.svg`, `.md`). Long code (40 lines and more) stays in the answer with an "Open in the panel" button. The ‹ › arrows go through all such results of the conversation, a card opens its own. The page in the panel is shut off from the chat: it does not see your conversations. The model is told to keep everything inside one file, without links to other sites, so the page works without the internet too.
+
 llama.cpp's former chat comes back with `"webchat": "llama"` in `settings.json`.
 
 ## A checked task (`t`)

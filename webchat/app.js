@@ -21,6 +21,8 @@ const TEXT = {
     read: "Читал: {u}", steps: "Интернет: {n}", offline: "Нет связи с поиском Exa: нужен интернет.",
     limit: "Бесплатный лимит поиска Exa исчерпан. Подождите несколько минут или впишите свой ключ Exa в settings.json: \"exa_key\". Ключ бесплатный: dashboard.exa.ai/api-keys.",
     badKey: "Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json.",
+    view: "Просмотр", code: "Код", open: "Открыть в панели", lines: "{n} строк", page: "Страница", picture: "Рисунок",
+    doc: "Документ", close: "Закрыть", save: "Скачать", prev: "Предыдущий", next: "Следующий", writing: "пишется…",
   },
   en: {
     new: "＋ New chat", search: "Search chats", today: "Today", yesterday: "Yesterday", week: "This week",
@@ -39,6 +41,8 @@ const TEXT = {
     read: "Read: {u}", steps: "Web: {n}", offline: "No connection to Exa search: the internet is needed.",
     limit: "Exa's free search limit is used up. Wait a few minutes or put your own Exa key in settings.json: \"exa_key\". The key is free: dashboard.exa.ai/api-keys.",
     badKey: "The Exa key did not work: check \"exa_key\" in settings.json.",
+    view: "Preview", code: "Code", open: "Open in the panel", lines: "{n} lines", page: "Page", picture: "Picture",
+    doc: "Document", close: "Close", save: "Download", prev: "Previous", next: "Next", writing: "writing…",
   },
 };
 const T = TEXT[CFG.lang] || TEXT.en;
@@ -81,23 +85,146 @@ const state = { chats: [], chat: null, models: [], busy: null, images: [], web: 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
 });
-function markdown(target, text) {
+function markdown(target, text, done = true, plain = false) {
   target.innerHTML = DOMPurify.sanitize(marked.parse(text || "", { gfm: true }));
+  if (plain) {
+    for (const code of target.querySelectorAll("pre > code")) {
+      const lang = ((code.className.match(/language-([\w+#.-]+)/) || [])[1] || "").toLowerCase();
+      if (lang && hljs.getLanguage(lang)) hljs.highlightElement(code);
+    }
+    return;
+  }
   for (const code of target.querySelectorAll("pre > code")) {
     const pre = code.parentElement;
     const lang = ((code.className.match(/language-([\w+#.-]+)/) || [])[1] || "").toLowerCase();
     const box = el("div", "code");
     const bar = el("div", "bar");
     bar.append(el("span", "", lang || "text"));
+    const text = code.textContent;
+    const kind = artifactKind(lang, text);
+    if (kind && kind !== "code") { pre.replaceWith(artifactCard({ lang, text, kind }, done)); continue; }
+    if (kind === "code") {
+      const open = el("button", "", T.open);
+      open.type = "button";
+      open.onclick = () => openArtifact({ lang, text, kind });
+      bar.append(open);
+    }
     const copy = el("button", "", T.copy);
     copy.type = "button";
-    copy.onclick = () => copyText(code.textContent, copy);
+    copy.onclick = () => copyText(text, copy);
     bar.append(copy);
     pre.replaceWith(box);
     box.append(bar, pre);
     if (lang && hljs.getLanguage(lang)) hljs.highlightElement(code);
   }
 }
+
+// The panel on the right, as Claude's artifacts: a page or a picture shown live, a document read, long code apart.
+// Pages run in a sandboxed frame without the chat's origin: they cannot read the conversations.
+const LONG = 40; // lines of code that get their own place in the panel
+function artifactKind(lang, text) {
+  if (lang === "html" || (!lang && /^\s*<!doctype html|^\s*<html[\s>]/i.test(text))) return "html";
+  if (lang === "svg" || ((lang === "xml" || !lang) && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(text))) return "svg";
+  if ((lang === "markdown" || lang === "md") && text.split("\n").length >= 8) return "doc";
+  if (text.split("\n").length >= LONG) return "code";
+  return null;
+}
+function artifactTitle(a) {
+  const found = a.kind === "html" ? a.text.match(/<title[^>]*>([^<]*)<\/title>/i)
+    : a.kind === "doc" ? a.text.match(/^#{1,3}\s+(.+)$/m) : a.kind === "svg" ? a.text.match(/<title[^>]*>([^<]*)<\/title>/i) : null;
+  const name = { html: T.page, svg: T.picture, doc: T.doc }[a.kind] || a.lang || "code";
+  return (found && found[1].trim()) || name;
+}
+function artifactCard(a, done) {
+  const card = el("div", "card");
+  card.artifact = a;
+  const icon = el("span", "kind", { html: "▣", svg: "◐", doc: "☰" }[a.kind] || "{}");
+  const text = el("span");
+  text.append(el("b", "", artifactTitle(a)),
+    el("small", "", ({ html: T.page, svg: T.picture, doc: T.doc }[a.kind]) + " · " + (done ? say("lines", { n: a.text.split("\n").length }) : T.writing)));
+  card.append(icon, text);
+  card.onclick = () => openArtifact(a);
+  if (panel.shown && panel.shown.text === a.text) card.classList.add("on");
+  return card;
+}
+const panel = { shown: null, tab: "view" };
+function allArtifacts() {
+  // In the order of the conversation: the cards, and the long code blocks by their open buttons.
+  const found = [];
+  for (const c of $("messages").querySelectorAll(".card, .code")) {
+    if (c.artifact) found.push(c.artifact);
+    else if (c.querySelector(".bar button") && c.querySelector(".bar button").textContent === T.open) {
+      const code = c.querySelector("code");
+      found.push({ lang: (c.querySelector(".bar span") || {}).textContent, text: code.textContent, kind: "code" });
+    }
+  }
+  return found;
+}
+function openArtifact(a, tab) {
+  panel.shown = a;
+  panel.tab = tab || (a.kind === "code" ? "code" : "view");
+  $("panel").hidden = false;
+  renderPanel();
+}
+function closePanel() {
+  panel.shown = null;
+  $("panel").hidden = true;
+  $("art-body").textContent = "";
+  for (const c of document.querySelectorAll(".card.on")) c.classList.remove("on");
+}
+function renderPanel() {
+  const a = panel.shown;
+  if (!a) return;
+  const list = allArtifacts();
+  const at = list.findIndex((x) => x.text === a.text);
+  $("art-count").textContent = list.length > 1 ? (at + 1) + "/" + list.length : "";
+  $("art-prev").hidden = $("art-next").hidden = list.length < 2;
+  $("art-prev").disabled = at <= 0;
+  $("art-next").disabled = at < 0 || at >= list.length - 1;
+  $("art-title").textContent = artifactTitle(a);
+  $("art-view").hidden = $("art-code").hidden = a.kind === "code";
+  $("art-view").classList.toggle("on", panel.tab === "view");
+  $("art-code").classList.toggle("on", panel.tab === "code");
+  for (const c of document.querySelectorAll(".card")) c.classList.toggle("on", c.artifact && c.artifact.text === a.text);
+  const body = $("art-body");
+  body.textContent = "";
+  if (panel.tab === "code" || a.kind === "code") {
+    const pre = el("pre");
+    const code = el("code", a.lang ? "language-" + a.lang : "", a.text);
+    pre.append(code);
+    body.append(pre);
+    const lang = a.kind === "svg" ? "xml" : a.kind === "doc" ? "markdown" : a.lang;
+    if (lang && hljs.getLanguage(lang)) hljs.highlightElement(code);
+  } else if (a.kind === "doc") {
+    const doc = el("div", "doc msg assistant");
+    const inner = el("div", "body");
+    markdown(inner, a.text, true, true);
+    doc.append(inner);
+    body.append(doc);
+  } else {
+    const frame = el("iframe");
+    frame.sandbox = "allow-scripts allow-forms allow-modals allow-popups";
+    frame.srcdoc = a.kind === "svg"
+      ? "<!doctype html><meta charset=utf-8><body style=\"margin:0;display:grid;place-items:center;min-height:100vh\">" + a.text
+      : a.text;
+    body.append(frame);
+  }
+}
+function saveArtifact(a) {
+  const ext = { html: "html", svg: "svg", doc: "md" }[a.kind] || EXT[a.lang] || "txt";
+  const name = artifactTitle(a).replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 60) || "imurd";
+  const link = el("a");
+  link.href = URL.createObjectURL(new Blob([a.text], { type: "text/plain;charset=utf-8" }));
+  link.download = name + "." + ext;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+const EXT = {
+  python: "py", py: "py", javascript: "js", js: "js", typescript: "ts", ts: "ts", json: "json", css: "css", bash: "sh",
+  sh: "sh", powershell: "ps1", ps1: "ps1", c: "c", cpp: "cpp", "c++": "cpp", csharp: "cs", "c#": "cs", cs: "cs",
+  java: "java", go: "go", rust: "rs", rs: "rs", sql: "sql", yaml: "yaml", yml: "yaml", toml: "toml", xml: "xml",
+  php: "php", ruby: "rb", rb: "rb", kotlin: "kt", swift: "swift", lua: "lua", jsx: "jsx", tsx: "tsx", vue: "vue",
+};
 function copyText(text, button) {
   navigator.clipboard.writeText(text).then(() => {
     const was = button.textContent;
@@ -157,6 +284,7 @@ function renderTitle() {
 // The conversation.
 function openChat(chat) {
   if (state.busy) state.busy.abort();
+  closePanel();
   state.chat = chat;
   renderMessages();
   renderList();
@@ -201,7 +329,7 @@ function fillMessage(view, m, i) {
     }
     if (m.steps && m.steps.length) view.append(stepsView(m.steps));
     const body = el("div", "body");
-    markdown(body, m.content);
+    markdown(body, m.content, m.done);
     if (!m.done) body.classList.add("cursor");
     view.append(body);
     if (m.error) view.append(el("p", "error", T.error + m.error));
@@ -380,8 +508,12 @@ async function send(text) {
   renderTitle();
   await answer(chat.messages.length);
 }
+// The page shows a complete page or picture live beside the chat: the model is told to give one whole file.
+const ARTIFACTS = "When asked for a web page, an app, a game, a chart or a drawing, give one complete self-contained HTML file "
+  + "(or SVG) in a single code block: it is shown live beside the chat. Keep scripts and styles inside the file, without "
+  + "links to other sites: the computer may be offline.";
 function apiMessages(messages, web) {
-  const system = [CFG.system, web ? webSystem() : ""].filter(Boolean).join("\n\n");
+  const system = [CFG.system, ARTIFACTS, web ? webSystem() : ""].filter(Boolean).join("\n\n");
   const out = system ? [{ role: "system", content: system }] : [];
   for (const m of messages) {
     if (m.role === "user" && m.images && m.images.length) {
@@ -451,7 +583,14 @@ async function answer(at) {
   busy(false);
   chat.updated = Date.now();
   await store.put(chat);
-  if (state.chat === chat) { cancelAnimationFrame(drawn); fillMessage(view, m, at); }
+  if (state.chat === chat) {
+    cancelAnimationFrame(drawn);
+    fillMessage(view, m, at);
+    // A new page or picture opens by itself, as at Claude; an open panel follows the newest one.
+    const cards = view.querySelectorAll(".card");
+    if (cards.length) openArtifact(cards[cards.length - 1].artifact);
+    else if (panel.shown) renderPanel();
+  }
   renderList();
 }
 // One streamed reply of llama-server: text and thinking into m, the tool calls it asked for returned.
@@ -551,6 +690,21 @@ async function start() {
   $("hide-side").title = T.hide;
   $("show-side").title = T.show;
   $("send").title = T.send;
+  $("art-view").textContent = T.view;
+  $("art-code").textContent = T.code;
+  for (const [id, key] of [["art-copy", "copy"], ["art-save", "save"], ["art-close", "close"], ["art-prev", "prev"], ["art-next", "next"]]) $(id).title = T[key];
+  $("art-view").onclick = () => { panel.tab = "view"; renderPanel(); };
+  $("art-code").onclick = () => { panel.tab = "code"; renderPanel(); };
+  $("art-close").onclick = closePanel;
+  $("art-copy").onclick = () => panel.shown && copyText(panel.shown.text, $("art-copy"));
+  $("art-save").onclick = () => panel.shown && saveArtifact(panel.shown);
+  const step = (by) => {
+    const list = allArtifacts();
+    const at = list.findIndex((x) => x.text === panel.shown.text);
+    if (list[at + by]) openArtifact(list[at + by], list[at + by].kind === "code" ? "code" : panel.tab);
+  };
+  $("art-prev").onclick = () => step(-1);
+  $("art-next").onclick = () => step(1);
   $("stop").title = T.stop;
   applyTheme(localStorage.getItem("imurd.theme") || "auto");
   $("theme").onclick = () => {

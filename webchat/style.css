@@ -127,4 +127,26 @@ details.steps .step a:hover { text-decoration: underline; }
 #attached button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
   border: 1px solid var(--line); background: var(--field); font-size: 11px; line-height: 1; padding: 0; }
 #note { text-align: center; font-size: 12px; color: var(--muted); margin: 0 0 10px; min-height: 18px; padding: 0 16px; }
+/* The panel on the right: a page, a picture, a document or code from the answer, as Claude's artifacts. */
+#panel { width: 48%; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; background: var(--bg); }
+#panel[hidden] { display: none; }
+.panel-top { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.panel-top .grow { flex: 1; }
+#art-count { color: var(--muted); font-size: 12px; }
+#art-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 6px; }
+.tabs { display: flex; background: var(--side); border-radius: 9px; padding: 2px; }
+.tab { border: 0; background: none; border-radius: 7px; padding: 3px 10px; font-size: 13px; color: var(--muted); }
+.tab.on { background: var(--field); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+#art-body { flex: 1; overflow: auto; }
+#art-body iframe { width: 100%; height: 100%; border: 0; background: #fff; display: block; }
+#art-body pre { margin: 0; padding: 14px 16px; font-family: var(--mono); font-size: 13.5px; line-height: 1.5; }
+#art-body .doc { padding: 20px 28px; max-width: 760px; }
+.card { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px;
+  margin: 0 0 12px; font-family: var(--ui); cursor: pointer; background: var(--field); max-width: 460px; }
+.card:hover { border-color: var(--accent); }
+.card .kind { width: 38px; height: 38px; border-radius: 9px; background: var(--side); display: grid; place-items: center; font-size: 18px; flex: none; }
+.card b { display: block; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card small { color: var(--muted); font-size: 12.5px; }
+.card.on { border-color: var(--accent); }
+@media (max-width: 1000px) { #panel { position: absolute; right: 0; z-index: 3; height: 100%; width: 100%; } }
 @media (max-width: 760px) { #side { position: absolute; z-index: 2; height: 100%; } }
