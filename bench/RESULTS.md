@@ -36,6 +36,25 @@ as many tasks, about three times slower; a slow SSD or a hard disk is
 not measured. MTP on the processor alone: answers 7-32 % faster,
 reading the prompt 7 % slower (two requests each, 2026-12-26).
 
+## Emulated weak PC: the agent and the window (gemma-4-E2B, first 5 Python tasks)
+
+The small model the program picks for 8 GB without a video card, run with
+the video card hidden and 4 threads, on bench/tasks (config, duration,
+sales, todo, words). One run each, 2026-12-26.
+
+| Agent | Window | Solved (hidden) | Visible checks kept | Errors | Note |
+|---|---|---|---|---|---|
+| pi | 16K | 2/5 | 2/5 | 3 | faster, but three runs end after three failed attempts |
+| OpenCode | 24K | 2/5 | 5/5 | 0 | finishes every run, no loops; slower, more tokens |
+
+At 16K OpenCode only looped (re-reading the job file); at 24K it runs to
+the end and keeps every visible check intact. The window was the block,
+not the agent: a q8_0 24K cache is about 1 GB, which fits beside a 2.6 GB
+model even on 8 GB of RAM. The model itself is still weak for agent coding
+(2 of 5 either way). Open question for a follow-up with more runs: give
+the 8 GB profile 24K for OpenCode instead of 16K, or default such PCs to
+pi.
+
 ## Speculative decoding (bench/spec_speed.py)
 
 | Model | Setting | Effect |
