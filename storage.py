@@ -1,7 +1,6 @@
 """Removal of a model with its parts, refused while the model is in use."""
 
 from i18n import tr
-import json
 import shutil
 from pathlib import Path
 from collections import defaultdict
@@ -62,13 +61,10 @@ def summary(paths):
     ), notes
 
 
-def removable(p, running=None, projectdb=None):
+def removable(p, running=None):
     """Refuses (ValueError) to remove a model that is in use; returns a token that changes when the file does.
-    running: the model the program's own server has loaded. projectdb: the models saved for projects (work.PREF)."""
-    if projectdb is None:
-        import work
-
-        projectdb = json.loads(work.PREF.read_text(encoding="utf8")) if work.PREF.exists() else {}
+    running: the model the program's own server has loaded. projects.json and default.json of the removed window with
+    tabs are not read: they named models nothing in the console can change any more."""
     if p not in core.models():
         raise ValueError(tr("Файла нет на диске: перезапустите imurd, список моделей обновится."))
     if share.owner(p):
@@ -78,8 +74,6 @@ def removable(p, running=None, projectdb=None):
         raise ValueError(tr("Удаление отдельной части модели отключено: удаляйте модель целиком, по первой части."))
     if running and Path(running).samefile(p):
         raise ValueError(tr("Модель работает. Сначала остановите сервер."))
-    if any(v.get("model") == str(p) for v in projectdb.values()):
-        raise ValueError(tr("Модель сохранена для проекта. Сначала сохраните проект с другой моделью."))
     for proc in psutil.process_iter(["name"]):
         if (proc.info["name"] or "").lower() not in ("llama-server.exe", "llama-server", "llama-cli.exe", "llama-cli"):
             continue

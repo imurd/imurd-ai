@@ -183,7 +183,6 @@
 "Файл принадлежит {share}. Удалите модель в этой программе.": "The file belongs to {share}. Delete the model in that program.",
 "Удаление отдельной части модели отключено: удаляйте модель целиком, по первой части.": "Deleting a single part of a model is off: delete the whole model by its first part.",
 "Модель работает. Сначала остановите сервер.": "The model is running. Stop the server first.",
-"Модель сохранена для проекта. Сначала сохраните проект с другой моделью.": "The model is saved for a project. First save the project with another model.",
 "Моделей {paths}  /  {sizes:.2f} ГиБ": "Models {paths}  /  {sizes:.2f} GiB",
 "Для удаления откройте настоящий каталог без ссылок.": "To delete, open the real folder without links.",
 "Неизвестная активная модель. Закройте внешний llama.cpp.": "Unknown active model. Close the external llama.cpp.",

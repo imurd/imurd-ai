@@ -57,7 +57,7 @@ def main(t):
     assert share.owner(blob) == "Ollama" and share.owner(f) == "LM Studio" and share.owner(ours) is None
 
     try:
-        storage.removable(blob, None, {})
+        storage.removable(blob, None)
         raise AssertionError("foreign model must not be deleted")
     except ValueError as e:
         assert "Ollama" in str(e)

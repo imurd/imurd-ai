@@ -187,16 +187,20 @@ def test_a_refused_delete_leaves_the_model_running(monkeypatch, options, tmp_pat
     assert session.server.stops == 0
 
 
-def test_an_old_default_json_does_not_block_a_delete(monkeypatch, tmp_path):
-    """default.json of the removed window with tabs named a model; nothing can clear it now, so it must not count."""
+def test_old_files_of_the_window_do_not_block_a_delete(monkeypatch, tmp_path):
+    """default.json and projects.json of the removed window with tabs named models; nothing can change them now."""
     model = tmp_path / "old.gguf"
     model.write_bytes(b"GGUF")
     (tmp_path / "default.json").write_text('{"model": "%s"}' % str(model).replace("\\", "\\\\"), encoding="utf8")
+    (tmp_path / "projects.json").write_text(
+        '{"C:/p": {"model": "%s"}}' % str(model).replace("\\", "\\\\"), encoding="utf8"
+    )
     monkeypatch.setattr(console.storage.core, "ROOT", tmp_path)
+    monkeypatch.setattr(console.work, "PREF", tmp_path / "projects.json")
     monkeypatch.setattr(console.storage.core, "models", lambda: [model])
     monkeypatch.setattr(console.storage.share, "owner", lambda p: None)
     monkeypatch.setattr(console.storage.psutil, "process_iter", lambda attrs: [])
-    console.storage.removable(model, projectdb={})
+    console.storage.removable(model)
 
 
 def test_delete_refuses_the_chosen_and_not_downloaded(monkeypatch, options, tmp_path):
