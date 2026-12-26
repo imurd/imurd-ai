@@ -42,3 +42,17 @@ def test_a_niche_security_model_is_never_recommended_or_offered():
     assert hardware.recommend(pc(8, 32), "cuda")[1] is not wrn
     offered = shelf.offer(pc(8, 32), "cuda")[4]
     assert all(e.get("niche") != "security" for e in offered)
+
+
+@pytest.mark.parametrize(
+    "vram, ram, model_gib, ctx",
+    [
+        (0, 8, 2.6, 24576),  # 8 GB, no GPU, a small model: OpenCode needs 24K, and it fits.
+        (8, 32, 20.0, 32768),  # room to spare: the full window.
+        (0, 8, 3.5, 8192),  # the model leaves little: a small window, OpenCode is out of reach.
+    ],
+)
+def test_profile_gives_opencode_at_least_24k_where_it_fits(vram, ram, model_gib, ctx):
+    backend = "cuda" if vram else "cpu"
+    args = hardware.profile(pc(vram, ram), backend, model_gib)[1]
+    assert args[args.index("-c") + 1] == str(ctx)

@@ -482,9 +482,11 @@ def profile(hw, backend, model_gib):
     """Launch arguments for this machine: context from spare memory, quantized KV cache when memory is tight."""
     ram, vram = budget(hw, backend)
     spare = ram + vram * 0.9 - model_gib * 1.1
-    # Jobs need 24K with OpenCode (12K with pi): its own prompt takes about 9K. With a q8_0 KV cache 24K fits in
-    # about 3 GiB of spare memory, 16K in 2 GiB.
-    ctx = 32768 if spare >= 8 else 24576 if spare >= 3 else 16384 if spare >= 2 else 8192 if spare >= 1 else 4096
+    # Jobs need 24K with OpenCode (12K with pi): its own prompt takes about 9K, and below 24K it compacts the history
+    # at once and a small model loops instead of working (measured on gemma-4-E2B, bench/RESULTS.md, 2026-12-26). A
+    # q8_0 KV cache for 24K is about 1 GiB, so it fits once about 2 GiB of memory is spare; a tighter PC gets less and
+    # OpenCode is out of reach there anyway (window_advice warns).
+    ctx = 32768 if spare >= 8 else 24576 if spare >= 2 else 8192 if spare >= 1 else 4096
     args = ["-c", str(ctx)]
     if backend == "cpu":
         args += ["-t", str(hw["cores"]), "-tb", str(hw["threads"])]
