@@ -9,6 +9,7 @@ versions/
 companions/
 results.db
 state.json
+engine-update.json
 projects.json
 last-project.json
 default.json
