@@ -31,7 +31,8 @@ jobs:
       - name: OpenCode
         env:
           PYTHONUTF8: '1'
-        run: python -c "import companions as c; f = c.folder('opencode') / c.pin('opencode')[3]; f.is_file() or c.install(lambda *a, **k: None); print(f, f.is_file())"
+        run: |
+          python -c "import companions as c; f = c.folder('opencode') / c.pin('opencode')[3]; f.is_file() or c.install(lambda *a, **k: None); print(f, f.is_file())"
       - name: Self-checks
         shell: pwsh
         env:
@@ -57,7 +58,8 @@ jobs:
       - name: OpenCode
         env:
           PYTHONUTF8: '1'
-        run: python -c "import companions as c; f = c.folder('opencode') / c.pin('opencode')[3]; f.is_file() or c.install(lambda *a, **k: None); print(f, f.is_file())"
+        run: |
+          python -c "import companions as c; f = c.folder('opencode') / c.pin('opencode')[3]; f.is_file() or c.install(lambda *a, **k: None); print(f, f.is_file())"
       - name: Self-checks
         env:
           PYTHONUTF8: '1'
