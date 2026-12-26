@@ -17,16 +17,17 @@ def wanted():
     return str(core.CFG.get("webchat") or "imurd").lower() != "llama"
 
 
-def prepare(model, system, photo, web=False):
+def prepare(model, system, photo, web=False, embed=None):
     """The folder llama-server serves: the page and its config.js. Returns it. web: the first value of the page's web
-    switch, imurd's web option; the page searches through Exa itself, with the person's key from "exa_key"."""
+    switch, imurd's web option; the page searches through Exa itself, with the person's key from "exa_key". embed: the
+    address of the embedding server for the workspaces (docsearch.py), None without it."""
     # Not "webchat": the home folder is the program's own by default, and the page's source is there.
     target = core.HOME / "webchat-page"
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(SOURCE, target)
     exa_key = str(core.CFG.get("exa_key") or "").strip()
-    settings = dict(lang=i18n.LANG, system=system, model=model, photo=photo, web=bool(web), exaKey=exa_key)
+    settings = dict(lang=i18n.LANG, system=system, model=model, photo=photo, web=bool(web), exaKey=exa_key, embed=embed)
     (target / "config.js").write_bytes(
         ("window.IMURD = " + json.dumps(settings, ensure_ascii=False) + ";\n").encode("utf8")
     )

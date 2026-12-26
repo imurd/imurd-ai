@@ -4,9 +4,11 @@ chat of llama.cpp back with "webchat": "llama"."""
 import hashlib
 import json
 import re
+from pathlib import Path
 
 import pytest
 
+import docsearch
 import router
 import webchat
 
@@ -30,6 +32,7 @@ def test_the_page_is_copied_with_the_settings_of_this_start(monkeypatch, tmp_pat
         "photo": " (photo)",
         "web": True,
         "exaKey": "key-1",
+        "embed": None,
     }
 
 
@@ -67,6 +70,22 @@ def test_the_router_serves_the_page_in_place_of_llama_s_chat(monkeypatch, tmp_pa
     assert args[args.index("--path") + 1] == str(page) and "--webui-config" not in args
 
 
+def test_the_search_server_embeds_on_the_processor_beside_the_chat():
+    """Its own port and no video memory: the chat model keeps the card; pooling "last" as Qwen3-Embedding asks."""
+    args = docsearch.args(Path("llama-server.exe"), Path("e.gguf"))
+    assert args[args.index("--port") + 1] == str(router.core.PORT + 1)
+    assert args[args.index("-ngl") + 1] == "0" and args[args.index("--pooling") + 1] == "last" and "--embedding" in args
+
+
+def test_the_search_model_is_not_a_chat_model(tmp_path):
+    assert docsearch.FILE.lower().startswith(router.core.AUXILIARY)
+
+
+def test_without_its_model_the_chat_opens_without_search(monkeypatch):
+    monkeypatch.setattr(docsearch, "model", lambda: None)
+    assert docsearch.Server().start(Path("llama-server.exe")) is False
+
+
 def test_every_file_the_page_loads_is_there():
     html = (webchat.SOURCE / "index.html").read_text(encoding="utf8")
     files = re.findall(r'(?:src|href)="([^":]+)"', html)
@@ -79,7 +98,7 @@ def test_the_libraries_are_the_files_their_list_names():
     """vendor/README.md pins each library by SHA-256: a file changed by hand, or half copied, fails here."""
     table = (webchat.SOURCE / "vendor" / "README.md").read_text(encoding="utf8")
     rows = re.findall(r"^\| (\S+\.(?:js|css)) \|.*\| ([0-9a-f]{64}) \|$", table, re.M)
-    assert len(rows) == 5
+    assert len(rows) == 7
     for name, digest in rows:
         assert hashlib.sha256((webchat.SOURCE / "vendor" / name).read_bytes()).hexdigest() == digest, name
 

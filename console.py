@@ -20,6 +20,7 @@ from rich.text import Text
 
 import companions
 import core
+import docsearch
 import hardware
 import i18n
 import provision
@@ -367,8 +368,9 @@ class Session:
         self.hw, self.exe, self.backend, self.model, self.prefs = hw, exe, backend, model, prefs
         self.options = Options(hw, exe, model, backend)
         self.server = router.Router()
+        self.search = docsearch.Server()
         self.model_id = self.ctx = None
-        self.asked_photos = False
+        self.asked_photos = self.asked_search = False
         # (tag, bytes, offer) of a newer llama.cpp build, found in the background after the start.
         self.engine_offer = None
 
@@ -385,7 +387,11 @@ class Session:
         chat = router.chat_settings(self.options.state["web"]) if "--webui-config" in self.options.flags else None
         # imurd's chat page in place of llama.cpp's, unless settings.json says "webchat": "llama".
         web = self.options.state["web"]
-        page = webchat.prepare(entries[0][0], router.LANGUAGE, PHOTO, web) if webchat.wanted() else None
+        page = None
+        if webchat.wanted():
+            # The document search of the workspaces: its own small server on the processor, when its model is here.
+            embed = docsearch.URL if self.search.start(self.exe) else None
+            page = webchat.prepare(entries[0][0], router.LANGUAGE, PHOTO, web, embed)
         start_router(self.server, self.exe, entries, entries[0][0], chat, page)
         self.model_id = entries[0][0]
         self.ctx = router.context(self.model_id)
@@ -394,6 +400,7 @@ class Session:
         if self.server.alive():
             say(tr("Останавливаю модель…"))
             self.server.stop()
+        self.search.stop()
         self.model_id = self.ctx = None
 
     def use(self, model):
@@ -733,8 +740,32 @@ def after_session(session):
     return context_note(use)[2] if use else None
 
 
+def offer_search(session):
+    """Once per start: the embedding model of the workspaces, search over the person's documents in the chat."""
+    if session.asked_search or not webchat.wanted() or docsearch.model() is not None:
+        return
+    session.asked_search = True
+    if not ui.confirm(
+        tr(
+            "Рабочие области в чате ищут по вашим документам с помощью модели поиска Qwen3-Embedding ({gib:.1f} ГБ, работает на процессоре). Скачать?",
+            gib=docsearch.SIZE / 2**30,
+        ),
+        True,
+    ):
+        return
+    try:
+        with ui.spinner(tr("Скачиваю {name}…", name=docsearch.FILE)) as update:
+            docsearch.fetch(update)
+    except (OSError, ValueError) as e:
+        say(tr("Не скачано: ") + str(e))
+        return
+    # The page gets the address of the search server: the chat starts again with it.
+    session.stop()
+
+
 def chat(session):
     offer_photos(session)
+    offer_search(session)
     session.ready()
     webbrowser.open(core.URL)
     if webchat.wanted():

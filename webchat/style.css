@@ -127,6 +127,30 @@ details.steps .step a:hover { text-decoration: underline; }
 #attached button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
   border: 1px solid var(--line); background: var(--field); font-size: 11px; line-height: 1; padding: 0; }
 #note { text-align: center; font-size: 12px; color: var(--muted); margin: 0 0 10px; min-height: 18px; padding: 0 16px; }
+/* Workspaces: in the list on the left, and the page of one with its documents and conversations. */
+.side-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 8px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.side-head .icon { font-size: 14px; padding: 0 6px; }
+#spaces { display: flex; flex-direction: column; gap: 1px; max-height: 30vh; overflow-y: auto; }
+#main.in-space #empty { display: none; }
+#space { flex: 1; overflow-y: auto; width: 100%; max-width: 760px; margin: 0 auto; padding: 28px 16px 12px; }
+#space[hidden] { display: none; }
+#space h1 { font-family: var(--read); font-weight: 400; font-size: 28px; margin: 0 0 6px; }
+#space h4 { margin: 18px 0 6px; font-size: 12px; color: var(--muted); }
+.muted { color: var(--muted); font-size: 14px; }
+.space-bar { display: flex; gap: 8px; margin: 10px 0 4px; }
+.space-bar .chip { padding: 4px 12px; font-size: 14px; }
+.space-bar .chip:disabled { opacity: 0.5; cursor: default; }
+#space-note { font-size: 13px; color: var(--muted); min-height: 18px; margin: 4px 0; }
+.doc-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 4px; background: var(--field); }
+.doc-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-row small { color: var(--muted); }
+.doc-row button { background: none; border: 0; color: var(--muted); border-radius: 6px; }
+.doc-row button:hover { color: var(--text); background: var(--hover); }
+#space-tag { margin-right: 8px; white-space: nowrap; flex: none; }
+details.steps .source .what { font-size: 13px; }
+.cite { border: 0; background: var(--bubble); color: var(--accent); font: 600 11px var(--ui); border-radius: 5px; padding: 0 5px; margin: 0 1px; vertical-align: super; }
+.cite:hover { background: var(--accent); color: var(--accent-text); }
+.source-text { white-space: pre-wrap; font-family: var(--read); font-size: 15.5px; line-height: 1.6; }
 /* The panel on the right: a page, a picture, a document or code from the answer, as Claude's artifacts. */
 #panel { width: 48%; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; background: var(--bg); }
 #panel[hidden] { display: none; }

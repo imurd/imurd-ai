@@ -119,7 +119,8 @@ def save_settings():
 
 
 # Projectors and draft heads for speculative decoding are published next to models but are not chat models.
-AUXILIARY = ("mmproj", "mtp-", "dflash-", "dspark-", "eagle3-")
+# Not chat models: projectors, drafters and the embedding model of the document search (docsearch.py).
+AUXILIARY = ("mmproj", "mtp-", "dflash-", "dspark-", "eagle3-", "qwen3-embedding")
 # A large model published in parts: name-00001-of-00003.gguf … llama.cpp is given the first part and finds the rest.
 PART = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", re.I)
 

@@ -558,5 +558,6 @@
 "Кладу фото на новый фон…": "Putting the photos on the new background…",
 "Чат открыт в браузере: {url}. Разговоры хранятся в этом браузере, модель меняется под полем ввода.": "The chat is open in the browser: {url}. Conversations are kept in this browser; the model is changed below the input field.",
 "Фото: прикрепите плюсом, вставьте или перетащите в поле ввода, модель для фото выберется сама.": "Photos: attach with the plus, paste or drop them into the input field; the model for photos is picked by itself.",
-"Поиск в интернете: кнопка «Интернет» под полем ввода, модель сама ищет через Exa. Запросы уходят в Exa и на сайты.": "Web search: the “Web” button under the input field, the model searches through Exa itself. The queries go to Exa and to the sites."
+"Поиск в интернете: кнопка «Интернет» под полем ввода, модель сама ищет через Exa. Запросы уходят в Exa и на сайты.": "Web search: the “Web” button under the input field, the model searches through Exa itself. The queries go to Exa and to the sites.",
+"Рабочие области в чате ищут по вашим документам с помощью модели поиска Qwen3-Embedding ({gib:.1f} ГБ, работает на процессоре). Скачать?": "Workspaces in the chat search your documents with the Qwen3-Embedding search model ({gib:.1f} GB, runs on the processor). Download it?"
 }

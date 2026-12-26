@@ -21,6 +21,8 @@
       <button id="hide-side" class="icon" data-title="hide">⟨</button>
     </div>
     <button id="new-chat" class="new"></button>
+    <div class="side-head"><span id="spaces-title"></span><button id="new-space" class="icon">＋</button></div>
+    <nav id="spaces"></nav>
     <input id="search" type="search" autocomplete="off">
     <nav id="chats"></nav>
     <div class="side-bottom">
@@ -30,9 +32,25 @@
   <main id="main">
     <header id="top">
       <button id="show-side" class="icon" data-title="show">☰</button>
+      <button id="space-tag" class="chip" hidden></button>
       <span id="chat-title"></span>
     </header>
     <section id="messages"></section>
+    <section id="space" hidden>
+      <h1 id="space-name"></h1>
+      <p id="space-hint" class="muted"></p>
+      <div class="space-bar">
+        <button type="button" id="space-add" class="chip"></button>
+        <button type="button" id="space-folder" class="chip"></button>
+        <input type="file" id="space-files" multiple hidden accept=".pdf,.docx,.txt,.md,.markdown,.html,.htm,.csv,.json,.xml">
+        <input type="file" id="space-dir" webkitdirectory hidden>
+      </div>
+      <p id="space-note"></p>
+      <h4 id="space-docs-title"></h4>
+      <div id="space-docs"></div>
+      <h4 id="space-chats-title"></h4>
+      <div id="space-chats"></div>
+    </section>
     <div id="empty">
       <h1 id="hello"></h1>
     </div>
@@ -66,6 +84,7 @@
     <div id="art-body"></div>
   </aside>
 </div>
+<script src="docs.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

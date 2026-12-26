@@ -2,7 +2,7 @@
 // OpenAI API on the same address. No build step and no internet: the libraries are in vendor/.
 "use strict";
 
-const CFG = Object.assign({ lang: "ru", system: "", model: "", photo: " (photo)", web: false, exaKey: "" }, window.IMURD || {});
+const CFG = Object.assign({ lang: "ru", system: "", model: "", photo: " (photo)", web: false, exaKey: "", embed: null }, window.IMURD || {});
 const TEXT = {
   ru: {
     new: "＋ Новый разговор", search: "Поиск по разговорам", today: "Сегодня", yesterday: "Вчера", week: "За неделю",
@@ -23,6 +23,15 @@ const TEXT = {
     badKey: "Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json.",
     view: "Просмотр", code: "Код", open: "Открыть в панели", lines: "{n} строк", page: "Страница", picture: "Рисунок",
     doc: "Документ", close: "Закрыть", save: "Скачать", prev: "Предыдущий", next: "Следующий", writing: "пишется…",
+    spaces: "Рабочие области", spaceNew: "Новая рабочая область", spaceName: "Название рабочей области:",
+    spaceDefault: "Мои документы", spaceRemove: "Удалить рабочую область «{t}» и её документы из чата? Разговоры останутся, файлы на диске не тронуты.",
+    spaceChats: "Разговоры", spaceHint: "Добавьте документы и спросите о них: ответ будет по ним, со ссылками на фрагменты. PDF, Word (docx), TXT, Markdown, HTML.",
+    docs: "Документы", docAdd: "＋ Файлы", docFolder: "＋ Папка", docNone: "Документов пока нет. Добавьте файлы или перетащите их сюда.",
+    docPieces: "{n} фрагм.", docReading: "Читаю {i}/{n}: {f}…", docIndexing: "Индексирую {i}/{n}: {f} · {p}/{all}",
+    docReady: "Готово. Документов: {n}.", docFailed: "Не прочитаны:", docEmpty: "{f}: текста нет",
+    docUnknown: "{f}: такой формат не читается", docScan: "{f}: в PDF нет текста (скан?), его нужно распознать",
+    docRemove: "Убрать документ «{f}» из рабочей области?", docPage: "стр. {n}", docSources: "Документы: {n} фрагм.",
+    docServer: "Поиск по документам не ответил:", docNoServer: "Поиск по документам не запущен: откройте чат из imurd (клавиша c), он предложит скачать модель поиска.",
   },
   en: {
     new: "＋ New chat", search: "Search chats", today: "Today", yesterday: "Yesterday", week: "This week",
@@ -43,6 +52,15 @@ const TEXT = {
     badKey: "The Exa key did not work: check \"exa_key\" in settings.json.",
     view: "Preview", code: "Code", open: "Open in the panel", lines: "{n} lines", page: "Page", picture: "Picture",
     doc: "Document", close: "Close", save: "Download", prev: "Previous", next: "Next", writing: "writing…",
+    spaces: "Workspaces", spaceNew: "New workspace", spaceName: "Name of the workspace:", spaceDefault: "My documents",
+    spaceRemove: "Delete the workspace “{t}” and its documents from the chat? The conversations stay, the files on the disk are not touched.",
+    spaceChats: "Conversations", spaceHint: "Add documents and ask about them: the answer comes from them, with links to the pieces. PDF, Word (docx), TXT, Markdown, HTML.",
+    docs: "Documents", docAdd: "＋ Files", docFolder: "＋ Folder", docNone: "No documents yet. Add files or drop them here.",
+    docPieces: "{n} pieces", docReading: "Reading {i}/{n}: {f}…", docIndexing: "Indexing {i}/{n}: {f} · {p}/{all}",
+    docReady: "Done. Documents: {n}.", docFailed: "Not read:", docEmpty: "{f}: no text",
+    docUnknown: "{f}: this format is not read", docScan: "{f}: the PDF has no text (a scan?), it needs recognition first",
+    docRemove: "Remove the document “{f}” from the workspace?", docPage: "p. {n}", docSources: "Documents: {n} pieces",
+    docServer: "The document search did not answer:", docNoServer: "The document search is not running: open the chat from imurd (key c), it offers to download the search model.",
   },
 };
 const T = TEXT[CFG.lang] || TEXT.en;
@@ -55,31 +73,39 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-// Storage: one record per conversation.
+// Storage: one record per conversation; the workspaces and the pieces of their documents (docs.js) beside them.
 const store = {
   db: null,
   open() {
     return new Promise((ok, fail) => {
-      const r = indexedDB.open("imurd-chat", 1);
-      r.onupgradeneeded = () => r.result.createObjectStore("chats", { keyPath: "id" });
+      const r = indexedDB.open("imurd-chat", 2);
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains("chats")) db.createObjectStore("chats", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("spaces")) db.createObjectStore("spaces", { keyPath: "id" });
+        if (!db.objectStoreNames.contains("pieces")) db.createObjectStore("pieces", { keyPath: "id" }).createIndex("space", "space");
+      };
       r.onsuccess = () => ok((this.db = r.result));
       r.onerror = () => fail(r.error);
     });
   },
-  run(mode, work) {
+  run(name, mode, work) {
     return new Promise((ok, fail) => {
-      const t = this.db.transaction("chats", mode);
-      const r = work(t.objectStore("chats"));
+      const t = this.db.transaction(name, mode);
+      const r = work(t.objectStore(name));
       t.oncomplete = () => ok(r && r.result);
       t.onerror = () => fail(t.error);
     });
   },
-  all() { return this.run("readonly", (s) => s.getAll()); },
-  put(chat) { return this.run("readwrite", (s) => s.put(chat)); },
-  del(id) { return this.run("readwrite", (s) => s.delete(id)); },
+  all(name = "chats") { return this.run(name, "readonly", (s) => s.getAll()); },
+  put(item, name = "chats") { return this.run(name, "readwrite", (s) => s.put(item)); },
+  del(id, name = "chats") { return this.run(name, "readwrite", (s) => s.delete(id)); },
+  index(name, index, value) { return this.run(name, "readonly", (s) => s.index(index).getAll(value)); },
+  putAll(name, items) { return this.run(name, "readwrite", (s) => { for (const i of items) s.put(i); }); },
+  delAll(name, ids) { return this.run(name, "readwrite", (s) => { for (const i of ids) s.delete(i); }); },
 };
 
-const state = { chats: [], chat: null, models: [], busy: null, images: [], web: CFG.web };
+const state = { chats: [], chat: null, models: [], busy: null, images: [], web: CFG.web, space: null };
 
 // Markdown: marked, then DOMPurify; links open beside the chat.
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
@@ -130,6 +156,7 @@ function artifactKind(lang, text) {
   return null;
 }
 function artifactTitle(a) {
+  if (a.title) return a.title;
   const found = a.kind === "html" ? a.text.match(/<title[^>]*>([^<]*)<\/title>/i)
     : a.kind === "doc" ? a.text.match(/^#{1,3}\s+(.+)$/m) : a.kind === "svg" ? a.text.match(/<title[^>]*>([^<]*)<\/title>/i) : null;
   const name = { html: T.page, svg: T.picture, doc: T.doc }[a.kind] || a.lang || "code";
@@ -182,13 +209,16 @@ function renderPanel() {
   $("art-prev").disabled = at <= 0;
   $("art-next").disabled = at < 0 || at >= list.length - 1;
   $("art-title").textContent = artifactTitle(a);
-  $("art-view").hidden = $("art-code").hidden = a.kind === "code";
+  $("art-view").hidden = $("art-code").hidden = a.kind === "code" || a.kind === "source";
   $("art-view").classList.toggle("on", panel.tab === "view");
   $("art-code").classList.toggle("on", panel.tab === "code");
   for (const c of document.querySelectorAll(".card")) c.classList.toggle("on", c.artifact && c.artifact.text === a.text);
   const body = $("art-body");
   body.textContent = "";
-  if (panel.tab === "code" || a.kind === "code") {
+  if (a.kind === "source") {
+    // A piece of a document the answer was given: its text as it was found.
+    body.append(el("div", "doc source-text", a.text));
+  } else if (panel.tab === "code" || a.kind === "code") {
     const pre = el("pre");
     const code = el("code", a.lang ? "language-" + a.lang : "", a.text);
     pre.append(code);
@@ -253,7 +283,9 @@ function renderList() {
     const g = group(c.updated);
     if (g !== last) { box.append(el("h4", "", g)); last = g; }
     const row = el("div", "chat" + (state.chat && state.chat.id === c.id ? " on" : ""));
-    row.append(el("span", "", c.title));
+    const space = c.space && spaces.list.find((s) => s.id === c.space);
+    row.append(el("span", "", (space ? "📁 " : "") + c.title));
+    if (space) row.title = space.name;
     const rename = el("button", "", "✎");
     rename.title = T.rename;
     rename.onclick = (e) => {
@@ -286,6 +318,9 @@ function openChat(chat) {
   if (state.busy) state.busy.abort();
   closePanel();
   state.chat = chat;
+  state.space = chat ? chat.space || null : null;
+  renderSpaces();
+  renderSpace();
   renderMessages();
   renderList();
   renderTitle();
@@ -327,9 +362,11 @@ function fillMessage(view, m, i) {
       d.append(el("summary", "", m.done || m.content ? T.think : T.thinking), el("div", "", m.reasoning));
       view.append(d);
     }
+    if (m.sources && m.sources.length) view.append(sourcesView(m.sources));
     if (m.steps && m.steps.length) view.append(stepsView(m.steps));
     const body = el("div", "body");
     markdown(body, m.content, m.done);
+    linkCitations(body, m.sources);
     if (!m.done) body.classList.add("cursor");
     view.append(body);
     if (m.error) view.append(el("p", "error", T.error + m.error));
@@ -499,6 +536,7 @@ async function send(text) {
   if (!state.chat) {
     const now = Date.now();
     state.chat = { id: now.toString(36) + Math.random().toString(36).slice(2, 6), title: "", created: now, updated: now, messages: [] };
+    if (state.space) state.chat.space = state.space;
     state.chats.push(state.chat);
   }
   const chat = state.chat;
@@ -506,14 +544,15 @@ async function send(text) {
   chat.messages.push({ role: "user", content: text, images });
   renderMessages();
   renderTitle();
+  renderSpace();
   await answer(chat.messages.length);
 }
 // The page shows a complete page or picture live beside the chat: the model is told to give one whole file.
 const ARTIFACTS = "When asked for a web page, an app, a game, a chart or a drawing, give one complete self-contained HTML file "
   + "(or SVG) in a single code block: it is shown live beside the chat. Keep scripts and styles inside the file, without "
   + "links to other sites: the computer may be offline.";
-function apiMessages(messages, web) {
-  const system = [CFG.system, ARTIFACTS, web ? webSystem() : ""].filter(Boolean).join("\n\n");
+function apiMessages(messages, web, sources) {
+  const system = [CFG.system, ARTIFACTS, web ? webSystem() : "", sources ? sourcesSystem(sources) : ""].filter(Boolean).join("\n\n");
   const out = system ? [{ role: "system", content: system }] : [];
   for (const m of messages) {
     if (m.role === "user" && m.images && m.images.length) {
@@ -557,7 +596,15 @@ async function answer(at) {
   };
   try {
     const web = state.web;
-    const history = apiMessages(chat.messages.slice(0, at), web);
+    // A conversation of a workspace: the pieces of its documents closest to the question, the last two questions
+    // together so that "and in the second chapter?" is found too.
+    if (chat.space) {
+      if (!CFG.embed) throw new Error(T.docNoServer);
+      const asked = chat.messages.slice(0, at).filter((x) => x.role === "user").slice(-2).map((x) => x.content);
+      m.sources = await findPieces(chat.space, asked.join("\n"));
+      draw();
+    }
+    const history = apiMessages(chat.messages.slice(0, at), web, m.sources);
     for (let round = 1; ; round++) {
       const body = { model, messages: history, stream: true };
       if (web && round < ROUNDS) body.tools = TOOLS;
@@ -752,8 +799,17 @@ async function start() {
   const form = $("composer");
   document.ondragover = (e) => { e.preventDefault(); form.classList.add("drop"); };
   document.ondragleave = () => form.classList.remove("drop");
-  document.ondrop = (e) => { e.preventDefault(); form.classList.remove("drop"); addImages([...e.dataTransfer.files]); };
+  document.ondrop = (e) => {
+    e.preventDefault();
+    form.classList.remove("drop");
+    const files = [...e.dataTransfer.files];
+    // Documents dropped on a workspace go into it; pictures are attached to the message as before.
+    const space = currentSpace();
+    if (space && files.some((f) => !f.type.startsWith("image/"))) addFiles(space, files);
+    addImages(files);
+  };
   await store.open();
+  await setupSpaces();
   state.chats = await store.all();
   // An answer cut by a closed page stays as it was, marked as done.
   for (const c of state.chats) for (const m of c.messages) if (m.role === "assistant") m.done = true;

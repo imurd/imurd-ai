@@ -137,6 +137,7 @@ def session_for(options, tmp_path, items):
     session = console.Session.__new__(console.Session)
     session.hw, session.exe, session.backend, session.prefs = HW, options.exe, "cuda", {}
     session.model, session.options, session.server, session.model_id = options.model, options, FakeServer(), None
+    session.search = FakeServer()
     return session
 
 
