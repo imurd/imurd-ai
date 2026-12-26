@@ -23,6 +23,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest pytest-xdist
+      # The pinned OpenCode, as the program downloads it (SHA-256 checked), for tests/test_opencode_config.py.
+      - uses: actions/cache@v4
+        with:
+          path: companions
+          key: opencode-${{ runner.os }}-${{ hashFiles('companions.py') }}
+      - name: OpenCode
+        env:
+          PYTHONUTF8: '1'
+        run: python -c "import companions as c; f = c.folder('opencode') / c.pin('opencode')[3]; f.is_file() or c.install(lambda *a, **k: None); print(f, f.is_file())"
       - name: Self-checks
         shell: pwsh
         env:
@@ -40,6 +49,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest pytest-xdist
+      # The pinned OpenCode, as the program downloads it (SHA-256 checked), for tests/test_opencode_config.py.
+      - uses: actions/cache@v4
+        with:
+          path: companions
+          key: opencode-${{ runner.os }}-${{ hashFiles('companions.py') }}
+      - name: OpenCode
+        env:
+          PYTHONUTF8: '1'
+        run: python -c "import companions as c; f = c.folder('opencode') / c.pin('opencode')[3]; f.is_file() or c.install(lambda *a, **k: None); print(f, f.is_file())"
       - name: Self-checks
         env:
           PYTHONUTF8: '1'

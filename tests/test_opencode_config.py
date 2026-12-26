@@ -1,7 +1,7 @@
 """OpenCode drops what it does not know without a word: a top-level "policies", a misspelled key, a rule with an
 unknown effect. These checks ask OpenCode itself (opencode debug config) what it kept of every config imurd writes,
-so an OpenCode that reads them differently fails here, not in the hands of a person. Skipped without the pinned
-OpenCode."""
+so an OpenCode that reads them differently fails here, not in the hands of a person. CI downloads the pinned OpenCode
+for them; elsewhere they are skipped without it."""
 
 import json
 import shutil
@@ -12,7 +12,7 @@ import pytest
 import companions
 import work
 
-PINNED = "2.0.15"
+PINNED = companions.OPENCODE
 
 
 def opencode():
@@ -44,18 +44,34 @@ def kept(tmp_path, config):
     (folder.parent / "opencode.json").write_bytes(json.dumps(config, ensure_ascii=False).encode("utf8"))
     env = work.environment(folder)
     out = folder.parent / "debug-config.json"
+    err = folder.parent / "debug-config.err"
     # debug config starts OpenCode's background server, which keeps a pipe open: the output goes to a file, and the
-    # server of this home is stopped after it.
-    try:
-        with out.open("wb") as f:
+    # server of this home is stopped after it. On Windows under load that server sometimes cannot rename its own
+    # service.json (EPERM) and exits: a race of OpenCode, not of the config, tried again. Jobs and conversations of imurd
+    # run with --standalone, without that server.
+    for _ in range(3):
+        try:
+            with out.open("wb") as f, err.open("wb") as e:
+                code = subprocess.run(
+                    [EXE, "debug", "config"],
+                    cwd=folder,
+                    env=env,
+                    stdout=f,
+                    stderr=e,
+                    stdin=subprocess.DEVNULL,
+                    timeout=60,
+                ).returncode
+        finally:
             subprocess.run(
-                [EXE, "debug", "config"], cwd=folder, env=env, stdout=f, stdin=subprocess.DEVNULL, timeout=60
+                [EXE, "service", "stop"], cwd=folder, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=30
             )
-    finally:
-        subprocess.run(
-            [EXE, "service", "stop"], cwd=folder, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=30
-        )
-    sources = json.loads(out.read_bytes().decode("utf8"))
+        text = out.read_bytes().decode("utf8")
+        if code == 0 or b"EPERM" not in err.read_bytes():
+            break
+    assert text.strip(), (
+        f"opencode debug config gave nothing, code {code}: " + err.read_bytes().decode(errors="replace")[-800:]
+    )
+    sources = json.loads(text)
     return next(s["info"] for s in sources if s["type"] == "document" and s["path"].endswith("opencode.json"))
 
 

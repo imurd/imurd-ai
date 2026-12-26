@@ -18,7 +18,8 @@ NAMES = {"git": "Git", "opencode": "OpenCode"}
 # OpenCode comes from its npm packages: GitHub keeps no release of the version the program is tested with. The regular
 # Windows build is the very file the program was measured with. The baseline builds are for processors without AVX2,
 # which old weak computers have.
-NPM = "https://registry.npmjs.org/@opencode/cli-{0}/-/cli-{0}-2.0.15.tgz"
+OPENCODE = "2.0.15"
+NPM = "https://registry.npmjs.org/@opencode/cli-{0}/-/cli-{0}-" + OPENCODE + ".tgz"
 PINS = {
     ("git", "win32", "amd64"): (
         "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
