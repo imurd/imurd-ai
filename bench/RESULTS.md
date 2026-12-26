@@ -5,6 +5,37 @@ runs; with n below 10 a difference of one or two solved tasks is
 within noise. A feature becomes a default only when its result is
 clearly better at a sufficient n.
 
+## The computer
+
+All numbers below come from one laptop: Intel Core i9-14900HX, NVIDIA
+GeForce RTX 4070 Laptop GPU with 8 GB, 32 GB of RAM, an NVMe SSD,
+Windows 11, llama.cpp with CUDA. "No GPU" means the same laptop with
+the video card hidden (CUDA_VISIBLE_DEVICES=-1). Other processors,
+AMD and Intel video cards and 16 GB of RAM are not measured yet.
+
+## 15 agent tasks × 2 (bench/harness_ab.py, OpenCode, profile "Qwen Coding 32K")
+
+The tasks of bench/tasks, tasks2 and tasks_new: Python, Node.js and
+web pages, each judged by hidden checks the agent never sees. Time is
+the whole run, all 30 tasks one after another.
+
+| Date | Model | Setting | Solved | Time |
+|---|---|---|---|---|
+| 2026-12-19 | Qwen3.8 35B A3B Q4_K_M | | 20/30 | 137 min |
+| 2026-12-19 | Qwen3.8 35B A3B Q4_K_M | the same, again | 21/30 | 156 min |
+| 2026-12-21 | Qwen4 35B A3B Q4_K_M (ggml-org) | | 28/30 | 327 min |
+| 2026-12-22 | ISTA Qwen4 35B A3B GSQ-RCO Q3_K | without MTP, old sandbox | 26/30 | 98 min |
+| 2026-12-22 | ISTA Qwen4 35B A3B GSQ-RCO Q3_K | MTP | 28/30 | 58 min |
+| 2026-12-23 | ISTA Qwen4 35B A3B GSQ-RCO Q3_K | MTP + ngram, page check that plays with the page | 27/30 | 81 min |
+| 2026-12-25 | ISTA Qwen4 35B A3B GSQ-RCO Q3_K | today's code (0.1.0-alpha.4), no GPU | 29/30 | 198 min |
+| 2026-12-25 | ISTA Qwen4 35B A3B GSQ-RCO Q3_K | today's code (0.1.0-alpha.4) | 30/30 | 69 min |
+
+Without the video card the ISTA model (38 GB) does not fit in 32 GB of
+RAM: llama.cpp reads the rest from the NVMe disk as it goes. It solved
+as many tasks, about three times slower; a slow SSD or a hard disk is
+not measured. MTP on the processor alone: answers 7-32 % faster,
+reading the prompt 7 % slower (two requests each, 2026-12-26).
+
 ## Speculative decoding (bench/spec_speed.py)
 
 | Model | Setting | Effect |
