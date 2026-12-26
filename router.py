@@ -161,8 +161,9 @@ class Router:
     def alive(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def start(self, exe, entries, chat=None):
-        """chat: settings of the browser chat (chat_settings), for builds that take --webui-config."""
+    def start(self, exe, entries, chat=None, page=None):
+        """chat: settings of the browser chat (chat_settings), for builds that take --webui-config. page: a folder
+        served in place of llama.cpp's chat (webchat.prepare)."""
         with socket.socket() as s:
             s.settimeout(0.35)
             if s.connect_ex(("127.0.0.1", core.PORT)) == 0:
@@ -182,7 +183,8 @@ class Router:
             "127.0.0.1",
             "--port",
             str(core.PORT),
-            *(["--webui-config", json.dumps(chat, ensure_ascii=False)] if chat else []),
+            *(["--webui-config", json.dumps(chat, ensure_ascii=False)] if chat and not page else []),
+            *(["--path", str(page)] if page else []),
         ]
         core.LOGS.mkdir(parents=True, exist_ok=True)
         self.log = core.LOGS / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-router.log")

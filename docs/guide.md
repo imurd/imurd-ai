@@ -108,11 +108,13 @@ The question and the page addresses go to Exa. When the web option is off, the p
 
 ## Chat in the browser (`c`)
 
-Opens the llama.cpp chat in the browser. The models of this computer are switched in the list by the message field (a new model loads in 4–20 seconds: memory holds one), old chats are kept in the browser. Answer parameters (temperature and so on) are in the chat's own settings.
+Opens imurd's chat in the browser. On the left, the conversations by day with a search; on the right, the answer: Markdown, code with highlighting and a Copy button, the model's thinking folded. Your own message can be edited and sent again, the last answer retried, an answer stopped with ■. Enter sends, Shift+Enter starts a new line. The theme follows the system, or is light or dark (bottom left).
 
-**Web search.** The chat has the same Exa search as OpenCode and the research (no key needed). The model searches and reads pages itself, and the chat asks before each request: "Allow once" allows it once, "Deny" refuses. The requests go from the browser straight to Exa; do not allow one that holds personal data. On the chat's first visit, search is on if "the agent searches and reads the web" is on in the settings (`s`). Afterwards it is turned on and off in the chat's own settings, MCP: the chat remembers its choice.
+Conversations are kept only in this browser, on this computer. Models are switched in the list below the input field: a new model loads in 4–20 seconds, memory holds one. The chat works without the internet: everything the page needs is in the program's folder `webchat`.
 
-**Photos.** Models marked "reads photos" in the list describe pictures: what is in a photo, the text on it, the error on a screenshot. In the chat's list such a model comes twice: plain and "(photo)". For photos pick "(photo)" and attach a picture with the paper clip or drop it on the input field. The plain entry takes no pictures, but OpenCode is faster on it: the picture file (mmproj) takes video memory, and on 8 GB text is about 20 % slower with it. When a downloaded model lacks this file, opening the chat offers to download it (0.5–1 GB). The ISTA Qwen4 gets the file of the same model from ggml-org.
+**Photos.** Models marked "reads photos" in the list describe pictures: what is in a photo, the text on it, the error on a screenshot. Attach a picture with the plus, paste it or drop it on the input field: the chat switches to the model's "(photo)" entry by itself. The plain entry takes no pictures, but OpenCode is faster on it: the picture file (mmproj) takes video memory, and on 8 GB text is about 20 % slower with it. When a downloaded model lacks this file, opening the chat offers to download it (0.5–1 GB). The ISTA Qwen4 gets the file of the same model from ggml-org.
+
+**Web search** is not in this chat yet. llama.cpp's own chat searches with Exa: put `"webchat": "llama"` in `settings.json` and open the chat again. There the model searches and reads pages itself and asks "Allow once" or "Deny" before each request. The requests go from the browser straight to Exa; do not allow one that holds personal data. Search is turned on and off in that chat's settings, MCP.
 
 ## A checked task (`t`)
 

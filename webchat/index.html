@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>imurd AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23c96442%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/code-light.css" media="(prefers-color-scheme: light)" id="code-light">
+<link rel="stylesheet" href="vendor/code-dark.css" media="(prefers-color-scheme: dark)" id="code-dark">
+<script src="config.js"></script>
+<script src="vendor/marked.js"></script>
+<script src="vendor/purify.js"></script>
+<script src="vendor/highlight.js"></script>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="side-top">
+      <span class="brand">imurd AI</span>
+      <button id="hide-side" class="icon" data-title="hide">⟨</button>
+    </div>
+    <button id="new-chat" class="new"></button>
+    <input id="search" type="search" autocomplete="off">
+    <nav id="chats"></nav>
+    <div class="side-bottom">
+      <button id="theme" class="link"></button>
+    </div>
+  </aside>
+  <main id="main">
+    <header id="top">
+      <button id="show-side" class="icon" data-title="show">☰</button>
+      <span id="chat-title"></span>
+    </header>
+    <section id="messages"></section>
+    <div id="empty">
+      <h1 id="hello"></h1>
+    </div>
+    <form id="composer">
+      <div id="attached"></div>
+      <textarea id="input" rows="1"></textarea>
+      <div class="row">
+        <button type="button" id="attach" class="icon">＋</button>
+        <input type="file" id="file" accept="image/*" multiple hidden>
+        <select id="model"></select>
+        <span class="grow"></span>
+        <button type="submit" id="send" class="send">↑</button>
+        <button type="button" id="stop" class="send" hidden>■</button>
+      </div>
+    </form>
+    <p id="note"></p>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

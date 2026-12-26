@@ -31,6 +31,7 @@ import ui
 import updates
 import userpath
 import starters
+import webchat
 import work
 from i18n import tr
 
@@ -293,10 +294,10 @@ def best_on_disk(options):
 PHOTO = " (photo)"
 
 
-def start_router(server, exe, entries, name, chat=None):
+def start_router(server, exe, entries, name, chat=None, page=None):
     """Starts the router and loads the chosen model, with a spinner."""
     with ui.spinner(tr("Запускаю сервер…")) as update:
-        server.start(exe, entries, chat)
+        server.start(exe, entries, chat, page)
         for _ in range(60):
             if not server.alive():
                 raise RuntimeError(tr("Сервер остановился:\n") + tail(server))
@@ -382,7 +383,9 @@ class Session:
         self.options.save()
         entries = chat_list(self.options, self.model)
         chat = router.chat_settings(self.options.state["web"]) if "--webui-config" in self.options.flags else None
-        start_router(self.server, self.exe, entries, entries[0][0], chat)
+        # imurd's chat page in place of llama.cpp's, unless settings.json says "webchat": "llama".
+        page = webchat.prepare(entries[0][0], router.LANGUAGE, PHOTO) if webchat.wanted() else None
+        start_router(self.server, self.exe, entries, entries[0][0], chat, page)
         self.model_id = entries[0][0]
         self.ctx = router.context(self.model_id)
 
@@ -733,6 +736,20 @@ def chat(session):
     offer_photos(session)
     session.ready()
     webbrowser.open(core.URL)
+    if webchat.wanted():
+        note = tr(
+            "Чат открыт в браузере: {url}. Разговоры хранятся в этом браузере, модель меняется под полем ввода.",
+            url=core.URL,
+        )
+        if core.projector(session.model):
+            note += " " + tr(
+                "Фото: прикрепите плюсом, вставьте или перетащите в поле ввода, модель для фото выберется сама."
+            )
+        if session.options.state["web"]:
+            note += " " + tr(
+                'Поиска в интернете в этом чате пока нет. Чат llama.cpp с поиском Exa: "webchat": "llama" в settings.json.'
+            )
+        return note
     note = tr("Чат открыт в браузере: {url}. Модель меняется в списке над полем ввода.", url=core.URL)
     if core.projector(session.model):
         note += " " + tr(
