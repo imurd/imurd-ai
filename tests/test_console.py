@@ -473,3 +473,27 @@ def effect(config, action, resource):
 def test_assist_edits_freely_and_asks_before_commands(action, resource, answer):
     config = console.work.settings("m", "http://x", 32768, "assist")
     assert effect(config, action, resource) == answer
+
+
+def test_the_start_screen_says_which_copy_of_imurd_runs(monkeypatch, options, tmp_path):
+    session = session_for(options, tmp_path, [])
+    monkeypatch.setattr(console, "model_rows", lambda hw, b, cur: ([options.model], ["m"]))
+    monkeypatch.setattr(core, "commit", lambda root=None: "3fc3ebe")
+    titles = []
+    monkeypatch.setattr(console.ui, "choose", lambda title, *a, **k: (titles.append(title.plain), ("quit", 0))[1])
+    console.start_screen(session)
+    assert titles[0].startswith(f"imurd AI {core.VERSION} · 3fc3ebe · {core.ROOT}")
+
+
+@pytest.mark.parametrize("layout", ["loose", "packed", "detached", "archive"])
+def test_the_commit_of_a_folder(tmp_path, layout):
+    sha = "3fc3ebe1234567890abcdef1234567890abcdef"
+    git = tmp_path / ".git"
+    if layout != "archive":
+        (git / "refs" / "heads").mkdir(parents=True)
+        (git / "HEAD").write_text(sha + "\n" if layout == "detached" else "ref: refs/heads/main\n")
+    if layout == "loose":
+        (git / "refs" / "heads" / "main").write_text(sha + "\n")
+    if layout == "packed":
+        (git / "packed-refs").write_text("# pack-refs with: peeled\n" + sha + " refs/heads/main\n")
+    assert core.commit(tmp_path) == ("" if layout == "archive" else "3fc3ebe")

@@ -29,6 +29,24 @@ class SettingsError(ValueError):
     """settings.json cannot be read. The program must not start and must not overwrite it."""
 
 
+def commit(root=None):
+    """The commit a folder of the program was taken from, 7 characters; "" in an archive, which has no .git."""
+    git = Path(root or ROOT) / ".git"
+    try:
+        head = (git / "HEAD").read_text(encoding="utf8").strip()
+        if not head.startswith("ref: "):
+            return head[:7]
+        ref = head[5:]
+        if (git / ref).is_file():
+            return (git / ref).read_text(encoding="utf8").strip()[:7]
+        for line in (git / "packed-refs").read_text(encoding="utf8").splitlines():
+            if line.endswith(" " + ref):
+                return line[:7]
+    except OSError:
+        pass
+    return ""
+
+
 def load_settings(path=SETTINGS):
     """Settings of the person, or the example before the first start. Reads only: init() writes the file."""
     try:

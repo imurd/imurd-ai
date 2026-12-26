@@ -1013,7 +1013,9 @@ def start_screen(session):
     while True:
         items, rows = model_rows(session.hw, session.backend, session.model)
         index = items.index(session.model) if session.model in items else 0
-        title = Text("imurd AI", style="bold cyan")
+        # The version, its commit and the folder of the program: which copy of imurd runs is seen at once.
+        title = Text(f"{core.NAME} {core.VERSION}", style="bold cyan")
+        title.append("".join(" · " + x for x in (core.commit(), str(core.ROOT)) if x), style="dim")
         title.append("   " + short_pc(session.hw), style="dim")
         here = launch_folder()
         if here:
