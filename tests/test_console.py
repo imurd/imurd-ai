@@ -154,6 +154,27 @@ def test_start_screen_lists_the_disk_first_and_marks_the_best(monkeypatch, optio
     assert "выбрана" in text[0] and "устарела: есть" in text[1] and text[2].startswith("★") and "↓ 20" in text[2]
 
 
+def test_models_to_download_fold_into_one_row_but_the_best(monkeypatch, options, tmp_path):
+    best = {"file": "Best-Q4_K_M.gguf", "gib": 20, "note": "", "repo": "r/r"}
+    other = {"file": "Other-Q4_K_M.gguf", "gib": 9, "note": "", "repo": "r/o"}
+    monkeypatch.setattr(console.core, "model_size", lambda p: 2**30)
+    monkeypatch.setattr(console.shelf, "offer", lambda hw, b: (best, None, [options.model], {}, [best, other]))
+    items, rows = console.model_rows(HW, "cuda", options.model)
+    assert items == [options.model, best, console.MORE] and "Скачать другую модель" in rows[-1].plain
+    assert console.model_rows(HW, "cuda", options.model, only_downloads=True)[0] == [best, other]
+    # The first start lists everything: there is no list to come back to.
+    assert console.model_rows(HW, "cuda", None, fold=False)[0] == [options.model, best, other]
+
+
+def test_a_newer_model_on_the_disk_takes_its_older_one_off_the_downloads(monkeypatch, tmp_path):
+    disk = tmp_path / "Qwen4-35B-A3B-Q3_K.gguf"
+    old = {"file": "Qwen3.6-35B-A3B-Q4_K_M.gguf", "gib": 19, "active_gib": 2, "repo": "r/q"}
+    monkeypatch.setattr(console.shelf.core, "models", lambda: [disk])
+    monkeypatch.setattr(console.shelf, "provision_local", lambda e: None)
+    assert console.shelf.newer(Path(old["file"]), [disk]) == disk
+    assert old not in console.shelf.offer(HW, "cuda", [old])[4]
+
+
 @pytest.mark.parametrize("yes, removed", [(True, True), (False, False)])
 def test_delete_after_yes(monkeypatch, options, tmp_path, yes, removed):
     other = tmp_path / "other.gguf"
@@ -474,7 +495,7 @@ def test_first_model_offers_the_list_after_a_no(monkeypatch, agree, action, got)
     monkeypatch.setattr(console.provision, "local_model", lambda e: None)
     monkeypatch.setattr(console.core, "models", lambda: [])
     monkeypatch.setattr(console.ui, "confirm", lambda prompt, default: agree)
-    monkeypatch.setattr(console, "model_rows", lambda hw, b, current: ([best, small], ["best", "small"]))
+    monkeypatch.setattr(console, "model_rows", lambda hw, b, current, fold=True: ([best, small], ["best", "small"]))
     monkeypatch.setattr(console.ui, "choose", lambda title, rows, keys, actions: (action, 1))
     monkeypatch.setattr(console.provision, "model", lambda e, update: Path(e["file"]).stem)
     assert console.first_model({}, "cpu") == got

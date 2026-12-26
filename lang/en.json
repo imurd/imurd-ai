@@ -558,5 +558,9 @@
 "Показать, как работает Искин? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут.": "See how Iskin works? The agent fixes a bug in a demo project and the program checks its work with tests, about 2 minutes.",
 "Файла нет на диске: перезапустите Искин, список моделей обновится.": "The file is not on the disk: start Iskin again, the list of models is refreshed.",
 "Искин": "Iskin",
-"Эта модель не скачана — удалять нечего.": "This model is not downloaded: there is nothing to delete."
+"Эта модель не скачана — удалять нечего.": "This model is not downloaded: there is nothing to delete.",
+"Подходящих этому ПК моделей для скачивания сейчас нет.": "There are no models to download that suit this PC now.",
+"Скачать модель · подобраны по памяти этого ПК": "Download a model · picked by the memory of this PC",
+"＋ Скачать другую модель…": "＋ Download another model…",
+"подходящих этому ПК: {n}": "suiting this PC: {n}"
 }

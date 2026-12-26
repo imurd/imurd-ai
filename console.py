@@ -181,10 +181,33 @@ def short_pc(hw):
     return card + " · " + tr("ОЗУ {gib:.0f} ГБ", gib=hw["ram_gib"])
 
 
-def model_rows(hw, backend, current):
-    """(items, rows, outdated): the models on the disk, ranked, then up to ten in all to download; rows to show."""
+# The row under the models on the disk that opens the list of models to download.
+MORE = "more"
+
+
+def model_rows(hw, backend, current, only_downloads=False, fold=True):
+    """(items, rows): the models on the disk, ranked, and one row «Скачать другую модель…» for the ones to download;
+    with no model on the disk yet, those are listed at once. The best one for this PC stays in sight when it is not
+    downloaded. only_downloads: only the models to download."""
     best, best_path, here, outdated, missing = shelf.offer(hw, backend)
-    items = [*here, *missing]
+    if only_downloads:
+        here = []
+    elif fold and here and missing:
+        shown = [e for e in missing if e is best]
+        items, rows = model_rows_of([*here, *shown], best, best_path, outdated, current)
+        rest = len(missing) - len(shown)
+        if not rest:
+            return items, rows
+        more = Text("  ")
+        more.append(tr("＋ Скачать другую модель…"), style="cyan")
+        more.append("  " + tr("подходящих этому ПК: {n}", n=rest), style="dim")
+        return [*items, MORE], [*rows, more]
+    return model_rows_of([*here, *missing], best, best_path, outdated, current)
+
+
+def model_rows_of(items, best, best_path, outdated, current):
+    here = [i for i in items if isinstance(i, Path)]
+    missing = [i for i in items if not isinstance(i, Path)]
     names = [router.short_name(p) for p in here] + [router.short_name(e["file"]) for e in missing]
     width = max([len(n) for n in names] + [10])
     rows = []
@@ -216,6 +239,19 @@ def model_rows(hw, backend, current):
             row.append(" · " + tr("видит фото"), style="dim")
         rows.append(row)
     return items, rows
+
+
+def downloads(session):
+    """The models to download that suit this PC; Enter downloads one and chooses it. Returns a message or None."""
+    items, rows = model_rows(session.hw, session.backend, session.model, only_downloads=True)
+    if not items:
+        return tr("Подходящих этому ПК моделей для скачивания сейчас нет.")
+    title = Text(tr("Скачать модель · подобраны по памяти этого ПК"), style="bold")
+    keys = [("↑↓", tr("модель")), ("Enter", tr("скачать")), ("q", tr("назад"))]
+    action, index = ui.choose(title, rows, keys, {"enter": "take", "q": "back"})
+    if action == "take":
+        take(session, items[index])
+    return None
 
 
 def settings_screen(options):
@@ -1153,6 +1189,9 @@ def start_screen(session):
         try:
             if action == "quit":
                 return
+            if item == MORE and action in ("code", "chat", "research", "task"):
+                note = downloads(session)
+                continue
             if action == "delete":
                 note = remove(session, item)
                 stay = index
@@ -1245,7 +1284,7 @@ def first_model(hw, backend):
     ):
         item = best
     else:
-        items, rows = model_rows(hw, backend, None)
+        items, rows = model_rows(hw, backend, None, fold=False)
         title = Text(tr("Выберите модель для скачивания"), style="bold cyan")
         action, index = ui.choose(title, rows, FIRST_KEYS, FIRST_ACTIONS)
         if action == "quit":
