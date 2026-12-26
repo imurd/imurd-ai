@@ -52,6 +52,8 @@ A local model is weaker than cloud models: keep each task small and clear.
 
 [The full guide](docs/guide.md): the keys, models, settings and measurements, working on a project and what is not copied, how full the context is, research, checked tasks and how their checks are isolated.
 
+[A note for testers](docs/testers.md): what to check on your computer and how to send a report.
+
 ## Development
 
 `run-checks.bat` runs all self-checks (`check*.py`). They need no GPU: mock servers and a stub agent stand in. The same checks run in GitHub Actions on Windows and Linux.
