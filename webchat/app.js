@@ -9,13 +9,13 @@ const TEXT = {
     older: "Раньше", hello: "Чем помочь?", ask: "Напишите сообщение…", copy: "Копировать", copied: "Скопировано",
     again: "Ещё раз", edit: "Изменить", save: "Отправить", cancel: "Отмена", rename: "Переименовать",
     remove: "Удалить", sure: "Удалить разговор «{t}»?", title: "Новое название:", think: "Размышления",
-    thinking: "Размышляет…", stopped: "Остановлено.", noModels: "Сервер не отвечает: запустите чат из imurd (клавиша c).",
-    photoModel: "Для фото выбрана модель {m}.", noPhoto: "Эта модель не читает фото: в imurd нужна модель с файлом mmproj.",
+    thinking: "Размышляет…", stopped: "Остановлено.", noModels: "Сервер не отвечает: запустите чат из Искина (клавиша c).",
+    photoModel: "Для фото выбрана модель {m}.", noPhoto: "Эта модель не читает фото: в Искине нужна модель с файлом mmproj.",
     hint: "Enter — отправить, Shift+Enter — новая строка. Всё работает на этом компьютере.",
     hintWeb: "Enter — отправить, Shift+Enter — новая строка. Поиск в интернете включён: запросы уходят в Exa.",
     theme: { auto: "Тема: как в системе", light: "Тема: светлая", dark: "Тема: тёмная" },
     tokens: "{n} ток. · {s} ток/с", error: "Ошибка: ", attach: "Прикрепить фото", hide: "Скрыть список",
-    show: "Показать список", send: "Отправить", stop: "Остановить",
+    brand: "Искин", show: "Показать список", send: "Отправить", stop: "Остановить",
     web: "Интернет", webOn: "Поиск в интернете включён: модель сама ищет через Exa, запросы и адреса страниц уходят туда.",
     webOff: "Поиск в интернете выключен: всё остаётся на этом компьютере.", searched: "Искал: «{q}»",
     read: "Читал: {u}", steps: "Интернет: {n}", offline: "Нет связи с поиском Exa: нужен интернет.",
@@ -31,20 +31,20 @@ const TEXT = {
     docReady: "Готово. Документов: {n}.", docFailed: "Не прочитаны:", docEmpty: "{f}: текста нет",
     docUnknown: "{f}: такой формат не читается", docScan: "{f}: в PDF нет текста (скан?), его нужно распознать",
     docRemove: "Убрать документ «{f}» из рабочей области?", docPage: "стр. {n}", docSources: "Документы: {n} фрагм.",
-    docServer: "Поиск по документам не ответил:", docNoServer: "Поиск по документам не запущен: откройте чат из imurd (клавиша c), он предложит скачать модель поиска.",
+    docServer: "Поиск по документам не ответил:", docNoServer: "Поиск по документам не запущен: откройте чат из Искина (клавиша c), он предложит скачать модель поиска.",
   },
   en: {
     new: "＋ New chat", search: "Search chats", today: "Today", yesterday: "Yesterday", week: "This week",
     older: "Older", hello: "How can I help?", ask: "Write a message…", copy: "Copy", copied: "Copied",
     again: "Retry", edit: "Edit", save: "Send", cancel: "Cancel", rename: "Rename", remove: "Delete",
     sure: "Delete the chat “{t}”?", title: "New title:", think: "Thinking", thinking: "Thinking…",
-    stopped: "Stopped.", noModels: "The server does not answer: open the chat from imurd (key c).",
-    photoModel: "Model {m} picked for the photo.", noPhoto: "This model does not read photos: imurd needs a model with its mmproj file.",
+    stopped: "Stopped.", noModels: "The server does not answer: open the chat from Iskin (key c).",
+    photoModel: "Model {m} picked for the photo.", noPhoto: "This model does not read photos: Iskin needs a model with its mmproj file.",
     hint: "Enter to send, Shift+Enter for a new line. Everything runs on this computer.",
     hintWeb: "Enter to send, Shift+Enter for a new line. Web search is on: the queries go to Exa.",
     theme: { auto: "Theme: system", light: "Theme: light", dark: "Theme: dark" },
     tokens: "{n} tok · {s} tok/s", error: "Error: ", attach: "Attach a photo", hide: "Hide the list",
-    show: "Show the list", send: "Send", stop: "Stop",
+    brand: "Iskin", show: "Show the list", send: "Send", stop: "Stop",
     web: "Web", webOn: "Web search is on: the model searches through Exa itself, the queries and page addresses go there.",
     webOff: "Web search is off: everything stays on this computer.", searched: "Searched: “{q}”",
     read: "Read: {u}", steps: "Web: {n}", offline: "No connection to Exa search: the internet is needed.",
@@ -60,7 +60,7 @@ const TEXT = {
     docReady: "Done. Documents: {n}.", docFailed: "Not read:", docEmpty: "{f}: no text",
     docUnknown: "{f}: this format is not read", docScan: "{f}: the PDF has no text (a scan?), it needs recognition first",
     docRemove: "Remove the document “{f}” from the workspace?", docPage: "p. {n}", docSources: "Documents: {n} pieces",
-    docServer: "The document search did not answer:", docNoServer: "The document search is not running: open the chat from imurd (key c), it offers to download the search model.",
+    docServer: "The document search did not answer:", docNoServer: "The document search is not running: open the chat from Iskin (key c), it offers to download the search model.",
   },
 };
 const T = TEXT[CFG.lang] || TEXT.en;
@@ -310,7 +310,7 @@ function renderList() {
 }
 function renderTitle() {
   $("chat-title").textContent = state.chat ? state.chat.title : "";
-  document.title = state.chat ? state.chat.title + " · imurd AI" : "imurd AI";
+  document.title = state.chat ? state.chat.title + " · " + T.brand : T.brand;
 }
 
 // The conversation.
@@ -729,6 +729,7 @@ function applyTheme(theme) {
 
 async function start() {
   document.documentElement.lang = CFG.lang;
+  $("brand").textContent = T.brand;
   $("new-chat").textContent = T.new;
   $("search").placeholder = T.search;
   $("hello").textContent = T.hello;

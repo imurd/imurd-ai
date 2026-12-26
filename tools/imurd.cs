@@ -6,9 +6,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 
-[assembly: AssemblyTitle("imurd AI")]
-[assembly: AssemblyProduct("imurd AI")]
-[assembly: AssemblyDescription("imurd AI: local models and a coding agent")]
+[assembly: AssemblyTitle("Iskin")]
+[assembly: AssemblyProduct("Iskin")]
+[assembly: AssemblyDescription("Iskin: local models and a coding agent")]
 [assembly: AssemblyCompany("Anatoli Drumi")]
 [assembly: AssemblyCopyright("Anatoli Drumi")]
 [assembly: AssemblyVersion(Imurd.Version)]
@@ -29,7 +29,7 @@ static class Imurd
         string script = Path.Combine(root, "manager.py");
         if (args.Length > 0 && args[0] == "--version")
         {
-            Console.WriteLine("imurd AI " + Label);
+            Console.WriteLine("Iskin " + Label);
             return 0;
         }
         if (!File.Exists(python) || !File.Exists(script))

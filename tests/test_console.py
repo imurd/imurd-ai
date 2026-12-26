@@ -515,7 +515,7 @@ def test_the_start_screen_says_which_copy_of_imurd_runs(monkeypatch, options, tm
     titles = []
     monkeypatch.setattr(console.ui, "choose", lambda title, *a, **k: (titles.append(title.plain), ("quit", 0))[1])
     console.start_screen(session)
-    assert titles[0].startswith(f"imurd AI {core.VERSION} · 3fc3ebe · {core.ROOT}")
+    assert titles[0].startswith(f"{core.NAME} {core.VERSION} · 3fc3ebe · {core.ROOT}")
 
 
 @pytest.mark.parametrize("layout", ["loose", "packed", "detached", "archive"])

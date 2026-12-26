@@ -1,4 +1,6 @@
-# imurd AI (alpha)
+# Iskin (alpha)
+
+The command, the archives and the folders keep the technical name `imurd`.
 
 [Русская версия](README.ru.md)
 

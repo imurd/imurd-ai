@@ -1,4 +1,6 @@
-# imurd AI: the full guide
+# Iskin: the full guide
+
+The command, the archives and the folders keep the technical name `imurd`.
 
 [Short overview](../README.md) · [Русская версия](guide.ru.md)
 
@@ -18,7 +20,7 @@
 
 ## The start screen
 
-At the top: the computer (graphics, memory), the project folder when imurd was started in one, "● server running" and how full the context is. Below, the models.
+At the top: the computer (graphics, memory), the project folder when Iskin was started in one, "● server running" and how full the context is. Below, the models.
 
 | Key | What it does |
 |---|---|
@@ -70,9 +72,9 @@ The MTP row is missing when the chosen model has no MTP layer.
 
 ## Working on a project (Enter)
 
-1. The folder: the one imurd was started in, else the program asks for a path. A name without a path is a new project in the program's projects folder. A missing folder is made after a yes.
+1. The folder: the one Iskin was started in, else the program asks for a path. A name without a path is a new project in the program's projects folder. A missing folder is made after a yes.
 2. If the project had conversations already, the program lists them: "+ New conversation" and the earlier ones, with their title and date. An earlier conversation opens in its own copy, with that copy's edits; if the copy was removed by the cleanup, a new conversation starts.
-3. OpenCode opens in a **copy** of the project, in this terminal. Write what to do. Ctrl+C leaves. Do not switch conversations inside OpenCode (`/sessions`): the edits would go to the copy of the other conversation. Leave and pick the conversation in imurd's list.
+3. OpenCode opens in a **copy** of the project, in this terminal. Write what to do. Ctrl+C leaves. Do not switch conversations inside OpenCode (`/sessions`): the edits would go to the copy of the other conversation. Leave and pick the conversation in Iskin's list.
 4. The program lists the edits and asks whether to bring them into your folder. Without a yes your folder stays as it was, and the copy stays in `jobs\<date-time>\<project name>`. Edits brought over once are not brought again: going on with a conversation gives only the new ones.
 
 Conversations are kept in the program's folder, in `history\<project name>-…`, one folder a project. Your own OpenCode does not see them, nor they it.
@@ -104,11 +106,11 @@ The report is shown on screen and, after a yes, saved into the project folder as
 
 The question and the page addresses go to Exa. When the web option is off, the program asks before the first research. The model sometimes slips in a word of another language; check the facts against the links.
 
-**Exa key.** Without a key Exa limits the number of requests: when the limit runs out, the program asks to wait a few minutes. Your own free key (no card) lifts the limit: create it at dashboard.exa.ai/api-keys and put it in `settings.json`: `"exa_key": "…"`. Research, OpenCode's search and the browser chat use it. imurd's chat takes it at each opening (llama.cpp's chat on its first visit only, later the key goes in its settings, MCP).
+**Exa key.** Without a key Exa limits the number of requests: when the limit runs out, the program asks to wait a few minutes. Your own free key (no card) lifts the limit: create it at dashboard.exa.ai/api-keys and put it in `settings.json`: `"exa_key": "…"`. Research, OpenCode's search and the browser chat use it. Iskin's chat takes it at each opening (llama.cpp's chat on its first visit only, later the key goes in its settings, MCP).
 
 ## Chat in the browser (`c`)
 
-Opens imurd's chat in the browser. On the left, the conversations by day with a search; on the right, the answer: Markdown, code with highlighting and a Copy button, the model's thinking folded. Your own message can be edited and sent again, the last answer retried, an answer stopped with ■. Enter sends, Shift+Enter starts a new line. The theme follows the system, or is light or dark (bottom left).
+Opens Iskin's chat in the browser. On the left, the conversations by day with a search; on the right, the answer: Markdown, code with highlighting and a Copy button, the model's thinking folded. Your own message can be edited and sent again, the last answer retried, an answer stopped with ■. Enter sends, Shift+Enter starts a new line. The theme follows the system, or is light or dark (bottom left).
 
 Conversations are kept only in this browser, on this computer. Models are switched in the list below the input field: a new model loads in 4–20 seconds, memory holds one. The chat works without the internet: everything the page needs is in the program's folder `webchat`.
 
@@ -118,7 +120,7 @@ Conversations are kept only in this browser, on this computer. Models are switch
 
 **The panel on the right**, as Claude's artifacts. When the model writes a page, a game, an SVG picture or a Markdown document, the answer shows a card in place of the code, and the panel opens on the right: the page runs right in it. The "Code" tab shows the text, ⧉ copies, ⤓ downloads the file (`.html`, `.svg`, `.md`). Long code (40 lines and more) stays in the answer with an "Open in the panel" button. The ‹ › arrows go through all such results of the conversation, a card opens its own. The page in the panel is shut off from the chat: it does not see your conversations. The model is told to keep everything inside one file, without links to other sites, so the page works without the internet too.
 
-**Workspaces.** On the left, "Workspaces" → "＋", give a name (say, "Petitions law") and add documents: "＋ Files", "＋ Folder", or drop them on the page. PDFs with text (scans need recognition first), Word (`.docx`), TXT, Markdown and HTML are read. Documents are cut into pieces by paragraphs and articles, and the small search model Qwen3-Embedding 0.6B (0.6 GB, Apache-2.0) computes the "meaning" of each. It runs on the processor in its own server on the chat's port + 1, the video card stays with the main model. On the first opening of the chat imurd offers to download it.
+**Workspaces.** On the left, "Workspaces" → "＋", give a name (say, "Petitions law") and add documents: "＋ Files", "＋ Folder", or drop them on the page. PDFs with text (scans need recognition first), Word (`.docx`), TXT, Markdown and HTML are read. Documents are cut into pieces by paragraphs and articles, and the small search model Qwen3-Embedding 0.6B (0.6 GB, Apache-2.0) computes the "meaning" of each. It runs on the processor in its own server on the chat's port + 1, the video card stays with the main model. On the first opening of the chat Iskin offers to download it.
 
 A conversation started on the workspace's page answers from its documents: the 6 pieces closest to the question (and the one before it) are found, and the model gets them with the instruction to answer only from them, or to say that they hold no answer. The numbers [1], [2] in the answer are links: the piece opens in the panel on the right, and all pieces found show in the "Documents" line above the answer. Such conversations are marked 📁 in the list. A changed file added again replaces its older version. The text of the documents and the index are kept only in this browser; the files on the disk are not changed. The model can be wrong: check the answer against the piece, laws above all.
 

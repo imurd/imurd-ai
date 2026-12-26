@@ -52,7 +52,7 @@ $source = Join-Path $dist 'imurd.cs'
 & $csc -nologo -codepage:65001 -optimize -target:exe -platform:anycpu "-out:$(Join-Path $app 'imurd.exe')" $source
 if ($LASTEXITCODE) { throw 'csc failed' }
 Remove-Item $source
-if ((& (Join-Path $app 'imurd.exe') --version) -ne "imurd AI $version") { throw 'imurd.exe does not report its version' }
+if ((& (Join-Path $app 'imurd.exe') --version) -ne "Iskin $version") { throw 'imurd.exe does not report its version' }
 
 $archive = Join-Path $dist "$name.zip"
 if (Test-Path $archive) { Remove-Item -Force $archive }

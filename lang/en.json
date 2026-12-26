@@ -456,7 +456,6 @@
 "Читаю {i} из {n}: {title}": "Reading {i} of {n}: {title}",
 "На найденных страницах нет ответа на вопрос.": "The pages found do not answer the question.",
 "Пишу итог по {n} источникам": "Writing the summary from {n} sources",
-"Исследование imurd AI от {day}: поиск Exa, выводы локальной модели.": "imurd AI research of {day}: Exa search, conclusions of the local model.",
 "Источники": "Sources",
 "Составляю поисковые запросы": "Writing search queries",
 "Исследую…": "Researching…",
@@ -468,7 +467,6 @@
 "Выберите модель для скачивания": "Choose a model to download",
 "MoE · видеокарта от 40 ГБ: целиком в ней, 4 бита вместо 3; на 8 ГБ в 5 раз медленнее Q3_K": "MoE · graphics card from 40 GB: all of it there, 4 bits instead of 3; 5 times slower than the Q3_K on 8 GB",
 "Продолжаю разговор «{title}» в его копии.": "Going on with the conversation “{title}” in its copy.",
-"Другие разговоры этого проекта — в списке imurd по Enter. В OpenCode не переключайте их через /sessions: правки уйдут в другую копию.": "Other conversations of this project are in imurd's list on Enter. Do not switch them in OpenCode with /sessions: the edits would go to another copy.",
 "Копия разговора «{title}» уже удалена: начинаю новый разговор.": "The copy of the conversation “{title}” is removed already: starting a new conversation.",
 "разговор": "conversation",
 "открыть": "open",
@@ -504,7 +502,6 @@
 "Ключ Exa не подошёл: проверьте \"exa_key\" в settings.json. Новый ключ: dashboard.exa.ai/api-keys.": "The Exa key was refused: check \"exa_key\" in settings.json. A new key: dashboard.exa.ai/api-keys.",
 "устарела: есть {name} · удалить — d": "outdated: you have {name} · delete: d",
 "Проверки проекта падают. Найди причину в коде и исправь её, тесты не меняй.": "The project's checks fail. Find the cause in the code and fix it; do not change the tests.",
-"Показать, как работает imurd? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут.": "See how imurd works? The agent fixes a bug in a demo project and the program checks its work with tests, about 2 minutes.",
 "Учебный проект: ": "Demo project: ",
 "Так работает клавиша t: задание, проверки, правки после «да». Enter — работа с проектом вместе с моделью.": "This is the t key: a task, checks, edits after a yes. Enter: work on a project together with the model.",
 "Нажмите Enter, чтобы продолжить.": "Press Enter to continue.",
@@ -557,5 +554,9 @@
 "Фото: прикрепите плюсом, вставьте или перетащите в поле ввода, модель для фото выберется сама.": "Photos: attach with the plus, paste or drop them into the input field; the model for photos is picked by itself.",
 "Поиск в интернете: кнопка «Интернет» под полем ввода, модель сама ищет через Exa. Запросы уходят в Exa и на сайты.": "Web search: the “Web” button under the input field, the model searches through Exa itself. The queries go to Exa and to the sites.",
 "Рабочие области в чате ищут по вашим документам с помощью модели поиска Qwen3-Embedding ({gib:.1f} ГБ, работает на процессоре). Скачать?": "Workspaces in the chat search your documents with the Qwen3-Embedding search model ({gib:.1f} GB, runs on the processor). Download it?",
-"Файла нет на диске: перезапустите imurd, список моделей обновится.": "The file is not on the disk: start imurd again, the list of models is refreshed."
+"Исследование Искина от {day}: поиск Exa, выводы локальной модели.": "Iskin research of {day}: Exa search, conclusions of the local model.",
+"Другие разговоры этого проекта — в списке Искина по Enter. В OpenCode не переключайте их через /sessions: правки уйдут в другую копию.": "Other conversations of this project are in Iskin's list on Enter. Do not switch them in OpenCode with /sessions: the edits would go to another copy.",
+"Показать, как работает Искин? Агент исправит ошибку в учебном проекте, программа проверит его работу тестами, около 2 минут.": "See how Iskin works? The agent fixes a bug in a demo project and the program checks its work with tests, about 2 minutes.",
+"Файла нет на диске: перезапустите Искин, список моделей обновится.": "The file is not on the disk: start Iskin again, the list of models is refreshed.",
+"Искин": "Iskin"
 }

@@ -66,7 +66,7 @@ def removable(p, running=None):
     running: the model the program's own server has loaded. projects.json and default.json of the removed window with
     tabs are not read: they named models nothing in the console can change any more."""
     if p not in core.models():
-        raise ValueError(tr("Файла нет на диске: перезапустите imurd, список моделей обновится."))
+        raise ValueError(tr("Файла нет на диске: перезапустите Искин, список моделей обновится."))
     if share.owner(p):
         raise ValueError(tr("Файл принадлежит {share}. Удалите модель в этой программе.", share=share.owner(p)))
     m = core.PART.search(p.name)

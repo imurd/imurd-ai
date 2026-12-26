@@ -217,7 +217,7 @@ def run(question, ask, ctx, count=4, update=lambda text: None, find=search, read
     )
     return (
         f"# {question}\n\n"
-        + tr("Исследование imurd AI от {day}: поиск Exa, выводы локальной модели.", day=date.today().isoformat())
+        + tr("Исследование Искина от {day}: поиск Exa, выводы локальной модели.", day=date.today().isoformat())
         + f"\n\n{text}\n\n## "
         + tr("Источники")
         + f"\n\n{listing}\n"

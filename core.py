@@ -15,7 +15,8 @@ import children
 import system
 import share
 
-NAME = "imurd AI"
+# The name people see; the command, the files and the folders keep the technical name imurd.
+NAME = tr("Искин")
 VERSION = "0.1.0-alpha.4"
 ROOT = Path(__file__).resolve().parent
 # Personal data: settings.json, logs, the results database and the saved selection. The program folder by
