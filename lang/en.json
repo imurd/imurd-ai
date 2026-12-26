@@ -180,11 +180,9 @@
 "Жёсткая ссылка возможна только на том же диске, что и LM Studio": "A hard link is only possible on the same disk as LM Studio",
 "LM Studio не принял файл: ": "LM Studio did not accept the file: ",
 "{anchor} свободно {free:.1f} ГиБ": "{anchor} free {free:.1f} GiB",
-"Файл отсутствует. Нажмите F6.": "The file is missing. Press F6.",
 "Файл принадлежит {share}. Удалите модель в этой программе.": "The file belongs to {share}. Delete the model in that program.",
 "Удаление отдельной части модели отключено: удаляйте модель целиком, по первой части.": "Deleting a single part of a model is off: delete the whole model by its first part.",
 "Модель работает. Сначала остановите сервер.": "The model is running. Stop the server first.",
-"Сначала снимите выбор по умолчанию или назначьте другую модель.": "First clear the default choice or set another model as default.",
 "Модель сохранена для проекта. Сначала сохраните проект с другой моделью.": "The model is saved for a project. First save the project with another model.",
 "Моделей {paths}  /  {sizes:.2f} ГиБ": "Models {paths}  /  {sizes:.2f} GiB",
 "Для удаления откройте настоящий каталог без ссылок.": "To delete, open the real folder without links.",
@@ -559,5 +557,6 @@
 "Чат открыт в браузере: {url}. Разговоры хранятся в этом браузере, модель меняется под полем ввода.": "The chat is open in the browser: {url}. Conversations are kept in this browser; the model is changed below the input field.",
 "Фото: прикрепите плюсом, вставьте или перетащите в поле ввода, модель для фото выберется сама.": "Photos: attach with the plus, paste or drop them into the input field; the model for photos is picked by itself.",
 "Поиск в интернете: кнопка «Интернет» под полем ввода, модель сама ищет через Exa. Запросы уходят в Exa и на сайты.": "Web search: the “Web” button under the input field, the model searches through Exa itself. The queries go to Exa and to the sites.",
-"Рабочие области в чате ищут по вашим документам с помощью модели поиска Qwen3-Embedding ({gib:.1f} ГБ, работает на процессоре). Скачать?": "Workspaces in the chat search your documents with the Qwen3-Embedding search model ({gib:.1f} GB, runs on the processor). Download it?"
+"Рабочие области в чате ищут по вашим документам с помощью модели поиска Qwen3-Embedding ({gib:.1f} ГБ, работает на процессоре). Скачать?": "Workspaces in the chat search your documents with the Qwen3-Embedding search model ({gib:.1f} GB, runs on the processor). Download it?",
+"Файла нет на диске: перезапустите imurd, список моделей обновится.": "The file is not on the disk: start imurd again, the list of models is refreshed."
 }

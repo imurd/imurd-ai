@@ -986,6 +986,12 @@ def remove(session, item):
     gib = sum(f.stat().st_size for f in storage.erasable(item)) / 2**30
     if not ui.confirm(tr("Удалить {name} ({gib:.1f} ГБ) с диска?", name=router.short_name(item), gib=gib)):
         return None
+    # The checks first: a refused removal leaves the model running. The router serves only the chosen model, so a
+    # process found holding this file is someone else's.
+    try:
+        storage.removable(item)
+    except (OSError, ValueError) as e:
+        return tr("Не удалено: ") + str(e)
     session.stop()
     try:
         storage.removable(item)

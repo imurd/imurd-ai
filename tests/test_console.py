@@ -171,6 +171,34 @@ def test_delete_after_yes(monkeypatch, options, tmp_path, yes, removed):
     assert (note or "").startswith("Удалено") is removed
 
 
+def test_a_refused_delete_leaves_the_model_running(monkeypatch, options, tmp_path):
+    other = tmp_path / "other.gguf"
+    other.write_bytes(b"GGUF" * 256)
+    session = session_for(options, tmp_path, [])
+    session.server.running = True
+
+    def refuse(p):
+        raise ValueError("Модель сохранена для проекта.")
+
+    monkeypatch.setattr(console.storage, "removable", refuse)
+    monkeypatch.setattr(console.storage, "erasable", lambda p: [p])
+    monkeypatch.setattr(console.ui, "confirm", lambda prompt, default=False: True)
+    assert console.remove(session, other).startswith("Не удалено") and other.exists()
+    assert session.server.stops == 0
+
+
+def test_an_old_default_json_does_not_block_a_delete(monkeypatch, tmp_path):
+    """default.json of the removed window with tabs named a model; nothing can clear it now, so it must not count."""
+    model = tmp_path / "old.gguf"
+    model.write_bytes(b"GGUF")
+    (tmp_path / "default.json").write_text('{"model": "%s"}' % str(model).replace("\\", "\\\\"), encoding="utf8")
+    monkeypatch.setattr(console.storage.core, "ROOT", tmp_path)
+    monkeypatch.setattr(console.storage.core, "models", lambda: [model])
+    monkeypatch.setattr(console.storage.share, "owner", lambda p: None)
+    monkeypatch.setattr(console.storage.psutil, "process_iter", lambda attrs: [])
+    console.storage.removable(model, projectdb={})
+
+
 def test_delete_refuses_the_chosen_and_not_downloaded(monkeypatch, options, tmp_path):
     session = session_for(options, tmp_path, [])
     monkeypatch.setattr(console.storage, "remove", lambda p: pytest.fail("removed"))

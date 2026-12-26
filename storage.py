@@ -11,13 +11,6 @@ import updates
 import share
 
 
-def default():
-    try:
-        return json.loads((core.ROOT / "default.json").read_text("utf8"))
-    except (ValueError, OSError):
-        return {}
-
-
 def identity(path):
     s = path.stat()
     return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns)
@@ -77,7 +70,7 @@ def removable(p, running=None, projectdb=None):
 
         projectdb = json.loads(work.PREF.read_text(encoding="utf8")) if work.PREF.exists() else {}
     if p not in core.models():
-        raise ValueError(tr("Файл отсутствует. Нажмите F6."))
+        raise ValueError(tr("Файла нет на диске: перезапустите imurd, список моделей обновится."))
     if share.owner(p):
         raise ValueError(tr("Файл принадлежит {share}. Удалите модель в этой программе.", share=share.owner(p)))
     m = core.PART.search(p.name)
@@ -85,8 +78,6 @@ def removable(p, running=None, projectdb=None):
         raise ValueError(tr("Удаление отдельной части модели отключено: удаляйте модель целиком, по первой части."))
     if running and Path(running).samefile(p):
         raise ValueError(tr("Модель работает. Сначала остановите сервер."))
-    if default().get("model") == str(p):
-        raise ValueError(tr("Сначала снимите выбор по умолчанию или назначьте другую модель."))
     if any(v.get("model") == str(p) for v in projectdb.values()):
         raise ValueError(tr("Модель сохранена для проекта. Сначала сохраните проект с другой моделью."))
     for proc in psutil.process_iter(["name"]):

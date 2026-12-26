@@ -21,7 +21,6 @@ FILES = (
     "projects.json",
     "last-project.json",
     "results.db",
-    "default.json",
     "release-check.json",
 )
 # Large folders are moved: a rename on the same disk takes no time and no space. companions/mirrors is left: the
