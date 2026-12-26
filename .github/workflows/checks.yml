@@ -14,6 +14,9 @@ jobs:
         with:
           version: '0.17.8'
           args: check
+      # The workflow files themselves: a mistake in them fails the whole run before any check starts. The same version
+      # and options as before a commit (uvx --from actionlint-py==1.7.12.25 actionlint -shellcheck= -pyflakes=).
+      - run: pipx run --spec actionlint-py==1.7.12.25 actionlint -shellcheck= -pyflakes=
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
