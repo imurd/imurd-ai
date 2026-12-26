@@ -106,7 +106,7 @@ def test_a_check_that_cannot_be_isolated_is_skipped(run, monkeypatch, capsys):
     (run.parent / work.LIVE_FILE).write_text(json.dumps(["npm test", "python -m pytest -q"]), encoding="utf8")
     monkeypatch.setattr(work, "isolated", lambda root: True)
     monkeypatch.setattr(work, "attach_modules", lambda *a, **k: None)
-    monkeypatch.setattr(work.sandbox, "suits", lambda args: "npm" not in str(args))
+    monkeypatch.setattr(work.sandbox, "suits", lambda args, folder=None: "npm" not in str(args))
     calls = []
 
     def execute(args, folder, log, abort, report, timeout, isolate=False):
@@ -117,7 +117,7 @@ def test_a_check_that_cannot_be_isolated_is_skipped(run, monkeypatch, capsys):
     assert work.live_check(run.parent) == 0
     out = capsys.readouterr().out
     assert calls == [True] and work.SKIPPED in out and "1 passed" in out
-    monkeypatch.setattr(work.sandbox, "suits", lambda args: False)
+    monkeypatch.setattr(work.sandbox, "suits", lambda args, folder=None: False)
     assert work.live_check(run.parent) == 3 and calls == [True]
 
 
@@ -128,3 +128,40 @@ def test_a_second_probe_gets_its_folder_again(tmp_path):
     (tmp_path / sandbox.GRANTS).write_text(json.dumps([[str(folder), "M"], [str(tmp_path / "x"), "M"]]))
     sandbox.forget(tmp_path, folder)
     assert json.loads((tmp_path / sandbox.GRANTS).read_text()) == [[str(tmp_path / "x"), "M"]]
+
+
+@pytest.mark.parametrize(
+    "command, script, version, safe",
+    [
+        ("python -m pytest", None, (24, 14), True),
+        ("node --check app.js", None, (24, 14), True),
+        ("node --test", None, (22, 8), True),
+        ("node --test", None, (20, 11), False),
+        ("npm test", "node --test", (24, 14), True),
+        ("npm run check", "node --test test/", (24, 14), True),
+        ("npm test", "jest", (24, 14), False),
+        ("npm test", "node --test && vite build", (24, 14), False),
+        ("npx vitest", None, (24, 14), False),
+        ("npm test", None, (24, 14), False),
+    ],
+)
+def test_node_checks_run_isolated_on_windows_when_they_only_run_node(
+    monkeypatch, tmp_path, command, script, version, safe
+):
+    # Node stopped at C:\ in the container; with NODE_FLAGS node itself runs there, other test runners do not.
+    monkeypatch.setattr(work.sandbox, "WINDOWS", True)
+    monkeypatch.setattr(work.sandbox, "node_version", lambda env=None: version)
+    if script:
+        name = command.split()[-1] if "run" in command else "test"
+        (tmp_path / "package.json").write_text(json.dumps({"scripts": {name: script}}), encoding="utf8")
+    assert work.sandbox.suits(f'cmd.exe /d /s /c "{command}"', tmp_path) is safe
+
+
+def test_the_sandbox_gives_node_its_flags_only_where_node_knows_them(monkeypatch, tmp_path):
+    monkeypatch.setattr(work.sandbox, "WINDOWS", True)
+    monkeypatch.setattr(work.sandbox, "NAME", "imurd-test")
+    monkeypatch.setattr(work.sandbox, "node_version", lambda env=None: (24, 14))
+    env = work.sandbox.environment({"NODE_OPTIONS": "--max-old-space-size=512"}, tmp_path)
+    assert env["NODE_OPTIONS"] == " ".join([*work.sandbox.NODE_FLAGS, "--max-old-space-size=512"])
+    monkeypatch.setattr(work.sandbox, "node_version", lambda env=None: (20, 11))
+    assert "NODE_OPTIONS" not in work.sandbox.environment({}, tmp_path)

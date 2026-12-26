@@ -677,11 +677,11 @@ def prepare(
         if name:
             (root / "accept.txt").write_text(rescue.summary(folder), encoding="utf8")
     # A job without a person gets imurd-check too, when its checks can run isolated.
-    # Node checks cannot run isolated on Windows: then the job keeps running them as the commands themselves.
+    # Node checks with Jest, Vite and the like cannot run isolated on Windows: then the job runs them as before.
     job_live = (
         mode == "dev"
         and test == "project"
-        and any(sandbox.suits(check_args(c, root, folder)) for c in checks)
+        and any(sandbox.suits(check_args(c, root, folder), folder) for c in checks)
         and isolated(root)
     )
     live = (mode == "assist" or job_live) and freeze_checks(root, folder)
@@ -1605,7 +1605,7 @@ def run_checks(checks, folder, root, name, abort, report, only_isolated=False):
         for i, check in enumerate(checks, 1):
             report(tr("проверка {i}/{checks} · {check}", i=i, checks=len(checks), check=check))
             args = check_args(check, root, folder)
-            safe = isolated(root) and sandbox.suits(args)
+            safe = isolated(root) and sandbox.suits(args, folder)
             if not safe and only_isolated:
                 outputs.append(f"$ {check}\n" + SKIPPED)
                 continue
@@ -1642,7 +1642,7 @@ def live_check(root):
             )
             return 3
         folder = copy_folder(root)
-        if not any(sandbox.suits(check_args(c, root, folder)) for c in checks):
+        if not any(sandbox.suits(check_args(c, root, folder), folder) for c in checks):
             print("\n".join(f"$ {c}\n{SKIPPED}" for c in checks))
             return 3
         try:

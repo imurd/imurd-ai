@@ -296,19 +296,69 @@ def environment(env, root):
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONUTF8="1",
     )
+    if WINDOWS and node_version(env) >= NODE_MIN:
+        env["NODE_OPTIONS"] = " ".join([*NODE_FLAGS, *([env["NODE_OPTIONS"]] if env.get("NODE_OPTIONS") else [])])
     return env
 
 
 NODE = ("node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "corepack")
+# Node resolves the real path of every module from the drive root, and an AppContainer may not read C:\ (EPERM on
+# lstat 'C:\'). With these flags it keeps the paths it was given; node --test runs its files in its own process
+# instead of one child per file, which hung in the container. --test-isolation came in Node 22.8.
+NODE_FLAGS = ("--preserve-symlinks", "--preserve-symlinks-main", "--test-isolation=none")
+NODE_MIN = (22, 8)
+_node = {}
 
 
-def suits(command):
-    """Whether this check can run isolated here. Node in a Windows AppContainer cannot start a child process (the
-    test runner, Vite, Jest and esbuild all do): such checks run as before, and the job says so."""
+def node_version(env=None):
+    """(major, minor) of node in PATH, (0, 0) without one."""
+    found = shutil.which("node", path=(env or os.environ).get("PATH"))
+    if found not in _node:
+        try:
+            text = subprocess.run([found, "--version"], capture_output=True, text=True, timeout=10).stdout
+            _node[found] = tuple(int(x) for x in text.strip().lstrip("v").split(".")[:2])
+        except (TypeError, OSError, ValueError, subprocess.SubprocessError):
+            _node[found] = (0, 0)
+    return _node[found]
+
+
+def suits(command, folder=None):
+    r"""Whether this check can run isolated here. On Windows, Node 22.8 and later runs isolated with NODE_FLAGS: node
+    itself, and npm scripts of package.json in folder that only run node (node --test). Jest, Vite, esbuild and other
+    runners resolve real paths themselves and stop at C:\: such checks run as before, and the job says so."""
     if not WINDOWS:
         return True
-    words = _words(command if isinstance(command, str) else subprocess.list2cmdline(command))
-    return not any(Path(w).stem.lower() in NODE for w in words)
+    words = _argv(command if isinstance(command, str) else subprocess.list2cmdline(command))
+    stems = [Path(w).stem.lower() for w in words]
+    if not any(s in NODE for s in stems[:1]):
+        return True
+    if node_version() < NODE_MIN or not stems:
+        return False
+    if stems[0] == "node":
+        return not any(s in NODE for s in stems[1:])
+    return stems[0] == "npm" and node_script(words[1:], folder)
+
+
+def node_script(args, folder):
+    """Whether npm test, npm run NAME or npm run-script NAME runs a script of folder/package.json that is one node
+    command and nothing else."""
+    name = (
+        "test"
+        if args[:1] in (["test"], ["t"])
+        else args[1]
+        if args[:1] in (["run"], ["run-script"]) and len(args) > 1
+        else None
+    )
+    if not name or folder is None:
+        return False
+    try:
+        script = json.loads((Path(folder) / "package.json").read_text(encoding="utf8"))["scripts"][name]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    if not isinstance(script, str) or any(c in script for c in "&|;<>`$"):
+        return False
+    stems = [Path(w).stem.lower() for w in _argv(script)]
+    return stems[:1] == ["node"] and not any(s in NODE for s in stems[1:])
 
 
 def tools(command, env):
@@ -347,6 +397,11 @@ def tools(command, env):
 
 
 def _words(line):
+    """The program of a command line: its first word, past cmd.exe /d /s /c."""
+    return _argv(line)[:1]
+
+
+def _argv(line):
     import shlex
 
     try:
@@ -355,7 +410,7 @@ def _words(line):
         return []
     if WINDOWS and words[:4] == ["cmd.exe", "/d", "/s", "/c"]:
         words = shlex.split(words[4].strip('"'), posix=False) if len(words) > 4 else []
-    return [w.strip('"') for w in words[:1]]
+    return [w.strip('"') for w in words]
 
 
 def start(command, cwd, log, env, root, folder):
